@@ -48,9 +48,6 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public IReadOnlyList<RewardChoice> RewardChoices { get; init; } = [];
     /// <summary>Factions (indices) your fight quests are after: their people are never asked for rumours (his rule, 2026-11-25).</summary>
     public IReadOnlySet<int> TargetFactions { get; init; } = new HashSet<int>();
-    /// <summary>The last townsperson asked about your work, and their answer's lines (shown in that conversation).</summary>
-    public CharacterId TownAnswerNpc { get; init; }
-    public IReadOnlyList<string> TownAnswer { get; init; } = [];
     /// <summary>The pick window's list (a hand-in of goods being chosen), or null.</summary>
     public HandInView? HandIn { get; init; }
 }
@@ -425,6 +422,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         if (HasRumours(q) && !IsFight(q))
         {
             Heard(q, RumourOf(world, q, 0), Day(world));
+            RevealNamed(world);
             RadiantQuestsMod.Detail($"quest #{q.Id} rumour: {q.Rumour}");
         }
         _s.NextId++;
@@ -977,8 +975,6 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RewardsDue = [.. _s.RewardsDue],
             RewardChoices = _s.RewardsDue.Count > 0 ? (_rewardChoices ??= RewardChoices()) : [],
             TargetFactions = TargetFactionSet(),
-            TownAnswerNpc = _townAnswer.Npc,
-            TownAnswer = _townAnswer.Lines,
         });
     }
 

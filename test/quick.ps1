@@ -6,7 +6,8 @@
 [CmdletBinding(PositionalBinding = $false)]
 param([string]$Save = "", [switch]$NoStart, [switch]$KeepOpen, [switch]$NoManualCombat, [double]$WaitFirst = 0, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Commands)
 $ErrorActionPreference = "Continue"
-if (-not $Save) { $Save = & (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "pick-save.ps1") -Name }
+# His rule (2026-11-25): test on the save rqtestnew from now on (pick-save.ps1 still ranks saves by mod list).
+if (-not $Save) { $Save = "rqtestnew" }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $D = "C:\Kenshi_Meitou\ctl"
 $launcher = Get-Content (Join-Path $env:LOCALAPPDATA "Meitou\launcher.json") -Raw | ConvertFrom-Json

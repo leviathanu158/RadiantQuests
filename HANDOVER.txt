@@ -261,6 +261,22 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.11.6 (2026-11-25, his rules): (1) The conversation reply did nothing when clicked (the reply list isn't rebuilt after a press)
+and it was hard to tell who would talk, so asking is BACK on the right-click menu: "Ask about guild work" shows ONLY on people who will
+talk about it today (GuildUi.WillTalk, half, same per person per day; never enemies/animals/targets), so the row itself tells you who.
+One of yours walks over (TalkOrder); as the talk starts it ends and AskTownsfolk runs; the answer is a message (toast + log) and the
+journal keeps it. GuildView.TownAnswer is gone. (2) Rumours give both: the region (vaguer) and, at the better levels, a town/landmark.
+Any town or landmark a rumour NAMES is put on your map as if found (world.Player.Know(site, Discovered|Recent), as a map item does:
+GuildSystem.RevealNamed after each told rumour; Landmark() and the item rumours' "Shops in X"/"Try X" add to _named). Your squad's own
+sighting reveals nothing. VERIFIED on rqtestnew: paid item rumour -> "Shops in Treefall and Hive Village E ... Try Ridgehold" revealed
+sites 50, 58, 442. Fight rumours near Squin named no landmark (none within 8000 of the targets), so their reveal path was not hit.
+mod-check PASS (rqtestnew). (3) TEST SAVE: rqtestnew from now on (quick.ps1/scenario.ps1 default). Test channel "open" now prints the
+clerk's spot ("stand at: tp x z") so rumour buys can be tested (they need a character at the clerk).
+(4) He asked for a look at "The Mercenarie Port" (Workshop 3845650896, dxseba.mercenarie, a Meitou port of Workshop 3798671709; needs the
+original's .mod for its clients): escorts (client follows you), caravan escort, scientific expedition to a ruin, bounty, message delivery;
+negotiation -20..+25 % with a hidden budget and two tries; guild XP/levels; renting/buying town houses; Guild Houses with chairs where
+clients walk in. Suggestions given to him; his choices pending (study only, never copy code).
+
 STATE 0.11.5 (2026-11-25, his rule): asking townsfolk happens IN THE CONVERSATION only (the right-click "Ask about guild work" row is
 gone): the reply "Heard anything about the work I'm on? (Guild)" shows only with some people (GuildUi.WillTalk: half, the same per person
 per game day), never enemies/targets/animals; the answer comes back as reply lines in quotes (GuildView.TownAnswer, up to 3; any of them

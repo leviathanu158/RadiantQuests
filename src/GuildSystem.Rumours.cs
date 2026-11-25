@@ -57,6 +57,7 @@ public sealed partial class GuildSystem
         Access.Pay(world, -cost);
         q.RumourLevel = Math.Min(MostRumour, q.RumourLevel + 1);
         Heard(q, RumourOf(world, q, q.RumourLevel, new Vector2(clerk.Position.X, clerk.Position.Z)), Day(world));
+        RevealNamed(world);
         _dirty = true;
         RadiantQuestsMod.Toast($"-{cost} cats. {q.Rumour}");
     }
@@ -114,6 +115,7 @@ public sealed partial class GuildSystem
                 1 => $"Some shops sell them, {Far(near.At, from)} to the {Way(near.At, from)}{InRegion(near.At)}.",
                 _ => $"Shops in {Join([.. shops.Take(2).Select(s => s.Name.Trim())])} sell them ({Way(near.At, from)}).",
             });
+            if (level >= MostRumour) _named.AddRange(shops.Take(2).Select(s => s.Index));
             if (level >= MostRumour) Hint(q, near.At);
         }
         if (loot.Count > 0 && (shops.Count == 0 || level == MostRumour || q.Kind == ItemQuestKinds.Find))
@@ -125,6 +127,7 @@ public sealed partial class GuildSystem
                 1 => $"Said to turn up in {Places(loot)}, {Far(near.At, from)} to the {Way(near.At, from)}{InRegion(near.At)}.",
                 _ => $"Try {near.Name.Trim()}, {Far(near.At, from)} to the {Way(near.At, from)}{InRegion(near.At)}.",
             });
+            if (level >= MostRumour) _named.Add(near.Index);
             if (level >= MostRumour && !q.HasHint) Hint(q, near.At);
         }
         if (parts.Count == 0) parts.Add("The clerk has heard nothing of where to get them.");
@@ -232,8 +235,27 @@ public sealed partial class GuildSystem
     };
 
     /// <summary>", near Shark" (the nearest named place within 8000 units, never <paramref name="skip"/>: the quest's own town), or "".</summary>
-    string Landmark(Vector2 at, int skip = -1) => Access.SitesNear(at, 8000).Where(s => s.Index != skip)
-        .OrderBy(s => Vector2.Distance(s.At, at)).FirstOrDefault() is { } site ? $", near {site.Name.Trim()}" : "";
+    string Landmark(Vector2 at, int skip = -1)
+    {
+        if (Access.SitesNear(at, 8000).Where(s => s.Index != skip).OrderBy(s => Vector2.Distance(s.At, at)).FirstOrDefault() is not { } site) return "";
+        _named.Add(site.Index);
+        return $", near {site.Name.Trim()}";
+    }
+
+    /// <summary>The places named by the rumour being made (site indices); <see cref="RevealNamed"/> puts them on the map.</summary>
+    readonly List<int> _named = [];
+
+    /// <summary>
+    /// A rumour that names a town or landmark puts it on your map, as if you had found it (his rule, 2026-11-25): discovered and marked new,
+    /// as a map item does. The region alone is the vaguer word and reveals nothing.
+    /// </summary>
+    void RevealNamed(World world)
+    {
+        foreach (int site in _named.Distinct())
+            if (world.Player.Know(site, Meitou.Simulation.Player.TownKnowledge.Discovered | Meitou.Simulation.Player.TownKnowledge.Recent))
+                RadiantQuestsMod.Detail($"rumour revealed site {site} on the map");
+        _named.Clear();
+    }
 
     /// <summary>
     /// Fight quests (each look): the first rumour once the targets are known (told at the clerk); and when one of yours sees a target (within
@@ -242,13 +264,18 @@ public sealed partial class GuildSystem
     void FightNews(World world, Quest q, List<Vector2> markers)
     {
         if (!IsFight(q) || q.Done) return;
-        if (q.Rumour.Length == 0 && markers.Count > 0) Heard(q, FightRumour(world, q, 0, new Vector2(q.AnchorX, q.AnchorZ)), Day(world));
+        if (q.Rumour.Length == 0 && markers.Count > 0)
+        {
+            Heard(q, FightRumour(world, q, 0, new Vector2(q.AnchorX, q.AnchorZ)), Day(world));
+            RevealNamed(world);
+        }
         var near = markers.FirstOrDefault(m => Access.YoursNearPoint(world, m, SightReach));
         if (near == default) return;
         bool news = q.SightHours < 0 || world.GameHours - q.SightHours > 2;
         q.SightHours = world.GameHours;
         (q.SeenX, q.SeenZ) = (near.X, near.Y);
         if (news) Heard(q, $"Your squad spotted {Who(q).ToLowerInvariant()[..1] + Who(q)[1..]}{InRegion(near)}{Landmark(near, q.Site)}.", Day(world));
+        _named.Clear();   // (your own squad's sighting names a place you are next to: nothing to reveal)
     }
 
     /// <summary>
@@ -284,13 +311,11 @@ public sealed partial class GuildSystem
             }
             told.Add(line);
         }
-        // The answer is shown in the conversation itself (his rule, 2026-11-25), as reply lines; the journal keeps it (Heard above).
-        _townAnswer = (a.Npc, told.Count == 0 ? ["I haven't heard anything about that."] : [.. told.Take(3)], world.Tick);
+        RevealNamed(world);
         _dirty = true;
+        RadiantQuestsMod.Toast(told.Count == 0 ? $"{name} hasn't heard anything about your work."
+            : $"{name}: \"{string.Join(" ", told.Take(2))}\"");
     }
-
-    /// <summary>The last townsperson's answer: who, its lines, and when (shown in that conversation; not saved, not hashed: display only).</summary>
-    (CharacterId Npc, List<string> Lines, long Tick) _townAnswer = (CharacterId.None, [], 0);
 
     /// <summary>How likely a townsperson is to have heard anything of one of your quests (the rest know nothing).</summary>
     const double VillagerKnows = 0.4;

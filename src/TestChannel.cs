@@ -88,7 +88,7 @@ internal static class TestChannel
                 if (Arg(1) is var n && (n < 0 || n >= clerks.Count)) return "no such clerk";
                 s_openIndex = n;
                 GuildUi.OpenAt(clerks[n]);
-                return $"opened at {clerks[n].FactionName} / {clerks[n].TownName}";
+                return $"opened at {clerks[n].FactionName} / {clerks[n].TownName} (stand at: tp {clerks[n].Position.X + 40:0} {clerks[n].Position.Z:0})";
             case "close":
                 GuildUi.Close();
                 return "closed";
