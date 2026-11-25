@@ -76,7 +76,8 @@ public sealed partial class GuildSystem
         var ids = members.OrderBy(m => m, StringComparer.Ordinal).ToList();
         // Only shops you can really use (his report: a rumour named New Kralia, where the Kral's Chosen attack you): a town or village with
         // a market, owned by a faction not hostile to you now. Checked when the rumour is told, so mods that change places are followed.
-        var shops = ids.SelectMany(id => SitesSelling(id, from)).DistinctBy(s => s.Index).Where(Usable)
+        // (Only towns whose shops usually have it in stock: his report, 2026-11-25.)
+        var shops = ids.SelectMany(id => SitesSelling(id, from, LikelyStock)).DistinctBy(s => s.Index).Where(Usable)
             .OrderBy(s => Vector2.Distance(s.At, from)).ThenBy(s => s.Index).ToList();
         var loot = ids.SelectMany(id => SitesHolding(id, from)).DistinctBy(s => s.Index).OrderBy(s => Vector2.Distance(s.At, from)).ThenBy(s => s.Index).ToList();
         // A place with a shop that sells it is named as a shop, not again as a place to search.
@@ -111,12 +112,17 @@ public sealed partial class GuildSystem
             var near = shops[0];
             parts.Add(level switch
             {
-                0 => $"Some shops sell them, {Far(near.At, from)}.",
-                1 => $"Some shops sell them, {Far(near.At, from)} to the {Way(near.At, from)}{InRegion(near.At)}.",
-                _ => $"Shops in {Join([.. shops.Take(2).Select(s => s.Name.Trim())])} sell them ({Way(near.At, from)}).",
+                0 => $"Some shops usually have them, {Far(near.At, from)}.",
+                1 => $"Some shops usually have them, {Far(near.At, from)} to the {Way(near.At, from)}{InRegion(near.At)}.",
+                _ => $"Shops in {Join([.. shops.Take(2).Select(s => s.Name.Trim())])} usually have them ({Way(near.At, from)}).",
             });
-            if (level >= MostRumour) _named.AddRange(shops.Take(2).Select(s => s.Index));
-            if (level >= MostRumour) Hint(q, near.At);
+            if (level >= MostRumour)
+            {
+                _named.AddRange(shops.Take(2).Select(s => s.Index));
+                // The towns named really have it (his rule, 2026-11-25): StockSure fills their shops when your squad comes near.
+                foreach (var s in shops.Take(2))
+                    if (!q.StockSites.Contains(s.Index)) q.StockSites.Add(s.Index);
+            }
         }
         if (loot.Count > 0 && (shops.Count == 0 || level == MostRumour || q.Kind == ItemQuestKinds.Find))
         {
@@ -128,7 +134,6 @@ public sealed partial class GuildSystem
                 _ => $"Try {near.Name.Trim()}, {Far(near.At, from)} to the {Way(near.At, from)}{InRegion(near.At)}.",
             });
             if (level >= MostRumour) _named.Add(near.Index);
-            if (level >= MostRumour && !q.HasHint) Hint(q, near.At);
         }
         if (parts.Count == 0) parts.Add("The clerk has heard nothing of where to get them.");
         return string.Join(" ", parts);
@@ -143,7 +148,7 @@ public sealed partial class GuildSystem
 
     /// <summary>How far the nearest shop you can use that sells <paramref name="item"/> is from <paramref name="from"/> (null: none).</summary>
     public float? NearestShop(string item, Vector2 from) =>
-        SitesSelling(item, from).Where(Usable).Select(s => (float?)Vector2.Distance(s.At, from)).FirstOrDefault();
+        SitesSelling(item, from, LikelyStock).Where(Usable).Select(s => (float?)Vector2.Distance(s.At, from)).FirstOrDefault();
 
     /// <summary>
     /// The lead a quest's goods come with when taken (his call, 2026-11-25: item work shouldn't be a hunt): Supply the best (the shops' towns by
@@ -157,7 +162,8 @@ public sealed partial class GuildSystem
     /// </summary>
     void StockNews(World world, Quest q)
     {
-        if (q.Kind != ItemQuestKinds.Supply || q.Done || q.Have >= q.Need) return;
+        StockSure(world, q);
+        if (q.Kind is not (ItemQuestKinds.Supply or ItemQuestKinds.Find) || q.Done || q.Have >= q.Need) return;
         var need = new WorldAccess.ItemNeed(ItemCat.MembersOf(q.TargetId), 0, "", _data.FactionIndex(q.GiverFaction));
         var shops = Access.ShopsStocking(world, need, StockLook);
         if (shops.Count == 0) return;
@@ -166,13 +172,67 @@ public sealed partial class GuildSystem
         if (best.Site == q.Site) return;   // (the town that asked lacks it: its own shops are no news)
         q.StockNewsSite = best.Site;
         q.StockNewsHours = world.GameHours;
-        string town = Access.Site(best.Site)?.Name.Trim() ?? "town";
+        // (Named by the rumour's town when the shop stands in it: two towns can share a place.)
+        int named = q.StockSites.FirstOrDefault(st => Access.YoursAtSite(world, st, StockLook), -1);
+        string town = Access.Site(named >= 0 ? named : best.Site)?.Name.Trim() ?? "town";
         string others = shops.Count > 1 ? $" ({shops.Count - 1} more shop{(shops.Count > 2 ? "s" : "")} here too)" : "";
         string line = $"For sale in {town}: {best.Trader} has {best.Units} {q.TargetName}{others}.";
         Heard(q, line, Day(world));
         _dirty = true;
         RadiantQuestsMod.Toast(line);
     }
+
+    /// <summary>How likely a town's shops must be to stock an item for a rumour to name it, or for Supply to ask it (stock is a roll).</summary>
+    const float LikelyStock = 0.6f;
+
+    /// <summary>
+    /// A shop town a rumour named for the goods (his rule, 2026-11-25: "it should be in stock somewhere, not just a possibility"): once its shops
+    /// are loaded (your squad near), they get what is still needed if none has it. Once per town and quest.
+    /// </summary>
+    void StockSure(World world, Quest q)
+    {
+        if (q.Kind is not (ItemQuestKinds.Supply or ItemQuestKinds.Find) || q.Done || q.Have >= q.Need) return;
+        // A quest taken before 0.11.8 (its towns were named on odds alone): its best rumour is told again once, with towns that do stock it.
+        if (q.RumourLevel >= MostRumour && q.StockSites.Count == 0 && !q.StockedSites.Contains(-1))
+        {
+            q.StockedSites.Add(-1);
+            Heard(q, RumourOf(world, q, q.RumourLevel), Day(world));
+            RevealNamed(world);
+            _dirty = true;
+        }
+        if (q.StockSites.Count == 0) return;
+        string? record = ItemCat.MembersOf(q.TargetId).OrderBy(id => id, StringComparer.Ordinal)
+            .FirstOrDefault(id => ItemCat.TownsSelling.ContainsKey(id));
+        if (record is null) return;
+        foreach (int site in q.StockSites.ToList())
+        {
+            if (q.StockedSites.Contains(site)) continue;
+            int added = Access.SeedStock(world, site, record, Math.Max(1, q.Need - q.Have));
+            if (added < 0)
+            {
+                // No shop of the town is in the world. While nobody of yours is there, it just isn't loaded; but one of yours standing in
+                // it for a quarter game hour with still no shop means it has none now (his report, 2026-11-25: Treefall held only a camp).
+                if (!Access.YoursAtSite(world, site, ShoplessLook)) { if (q.ShoplessSite == site) q.ShoplessSite = -1; continue; }
+                if (q.ShoplessSite != site) { (q.ShoplessSite, q.ShoplessSince) = (site, world.GameHours); continue; }
+                if (world.GameHours - q.ShoplessSince < 0.25) continue;
+                q.ShoplessSite = -1;
+                if (!_s.NoShopSites.Contains(site)) _s.NoShopSites.Add(site);
+                q.StockSites.Remove(site);
+                string town = Access.Site(site)?.Name.Trim() ?? "This town";
+                Heard(q, RumourOf(world, q, q.RumourLevel), Day(world));
+                RevealNamed(world);
+                _dirty = true;
+                RadiantQuestsMod.Toast($"Nobody in {town} sells {q.TargetName} any more. {q.Rumour}");
+                return;
+            }
+            q.StockedSites.Add(site);
+            _dirty = true;
+            if (added > 0) RadiantQuestsMod.Detail($"quest #{q.Id}: {added} {record} put in the shops of site {site}");
+        }
+    }
+
+    /// <summary>How near a town's centre one of yours must stand for its having no shop to be noticed.</summary>
+    const float ShoplessLook = 1500;
 
     /// <summary>How near a trader one of yours must be for its stock to be seen (a town's size).</summary>
     const float StockLook = 2500;
@@ -182,6 +242,7 @@ public sealed partial class GuildSystem
     {
         var town = _data.Sites[site.Index].Town;
         if (town.Type is not (Meitou.Data.Gameplay.TownType.Town or Meitou.Data.Gameplay.TownType.Village)) return false;
+        if (_s.NoShopSites.Contains(site.Index)) return false;
         int owner = town.Faction is { } f ? _data.FactionIndex(f) : -1;
         return owner < 0 || owner == _data.PlayerFaction || !Access.Hostile(owner, _data.PlayerFaction);
     }
@@ -289,7 +350,7 @@ public sealed partial class GuildSystem
     {
         foreach (int site in _named.Distinct())
             if (world.Player.Know(site, Meitou.Simulation.Player.TownKnowledge.Discovered | Meitou.Simulation.Player.TownKnowledge.Recent))
-                RadiantQuestsMod.Detail($"rumour revealed site {site} on the map");
+                RadiantQuestsMod.Detail($"rumour revealed site {site} on the map ({Access.Site(site)?.Name.Trim()} at {Access.Site(site)?.At.X:0} {Access.Site(site)?.At.Y:0})");
         _named.Clear();
     }
 

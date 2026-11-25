@@ -233,6 +233,15 @@ public sealed class Quest
     /// <summary>Supply quests: the town (site) and game hour of the last "for sale here" notice (a real shop's stock seen near your squad).</summary>
     public int StockNewsSite = -1;
     public double StockNewsHours = -1;
+    /// <summary>
+    /// The shop towns (sites) a rumour named for the goods, and those already made sure of (his rule, 2026-11-25: a town the rumour names
+    /// really has them: when your squad comes near, its shops get the goods if none has them).
+    /// </summary>
+    public List<int> StockSites = [];
+    public List<int> StockedSites = [];
+    /// <summary>A named town one of yours stands in whose shops haven't shown yet, and since when (game hours).</summary>
+    public int ShoplessSite = -1;
+    public double ShoplessSince = -1;
     /// <summary>Test channel only: the next ambush roll hits, wherever the courier is.</summary>
     public bool ForceAmbush;
     /// <summary>Item quests: what the clerk told you of where to get it (kept, so it can be read again), and how good it is (0 free, 1, 2).</summary>
@@ -416,6 +425,12 @@ public sealed class Quest
         h.Add(TownAskHours);
         h.Add(StockNewsSite);
         h.Add(StockNewsHours);
+        h.Add(StockSites.Count);
+        foreach (var x in StockSites) h.Add(x);
+        h.Add(ShoplessSite);
+        h.Add(ShoplessSince);
+        h.Add(StockedSites.Count);
+        foreach (var x in StockedSites) h.Add(x);
         h.Add(Rng.StableHash(Rumour));
         h.Add(RumourLevel);
         h.Add(MarkersHidden);
@@ -463,6 +478,8 @@ public sealed class GuildState
     public bool ProgressionSet;
     /// <summary>Ranks whose reward is still to be picked at a clerk.</summary>
     public List<int> RewardsDue = [];
+    /// <summary>Towns (sites) found with no shop when your squad came (taken over, emptied by a mod or the world): rumours never name them.</summary>
+    public List<int> NoShopSites = [];
 
     public long PointsWith(string faction) => FactionPoints.GetValueOrDefault(faction);
 
@@ -475,6 +492,8 @@ public sealed class GuildState
         h.Add(ProgressionSet);
         h.Add(RewardsDue.Count);
         foreach (var r in RewardsDue) h.Add(r);
+        h.Add(NoShopSites.Count);
+        foreach (var x in NoShopSites) h.Add(x);
         h.Add(FactionPoints.Count);
         foreach (var kv in FactionPoints.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {

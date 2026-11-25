@@ -62,6 +62,31 @@ public sealed class ItemCatalog
     /// <summary>The towns (TOWN record ids) whose shops stock each item.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> TownsSelling { get; private init; } = new Dictionary<string, IReadOnlyList<string>>();
 
+    /// <summary>
+    /// How likely a town's shops are to have each item in stock after a fill (item id to TOWN id to 0..1): from its traders' vendor lists, the
+    /// fill's size and each list's share of it, and the item's weight in its list (his report, 2026-11-25: a rumour named towns whose shops
+    /// never had the goods, because an item counted as "sold" there however rare it was in the list).
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, float>> StockChance { get; private init; } = new Dictionary<string, IReadOnlyDictionary<string, float>>();
+
+    /// <summary>Each trader squad template's chance (0..1) to have each item after a fill (template id to item id to chance).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, float>> TemplateChance { get; private init; } = new Dictionary<string, IReadOnlyDictionary<string, float>>();
+
+    /// <summary>
+    /// The chance (0..1) that a town whose squads come from <paramref name="templates"/> (its residents and bar squads, as the town is NOW: a
+    /// taken-over town's replacement) has <paramref name="item"/> in some shop.
+    /// </summary>
+    public float ChanceIn(string item, IEnumerable<string> templates)
+    {
+        double miss = 1;
+        foreach (var t in templates)
+            if (TemplateChance.TryGetValue(t, out var at) && at.TryGetValue(item, out var c)) miss *= 1 - c;
+        return (float)(1 - miss);
+    }
+
+    /// <summary>The chance (0..1) that the shops of TOWN <paramref name="town"/> stock <paramref name="item"/>.</summary>
+    public float ChanceAt(string item, string town) => StockChance.TryGetValue(item, out var at) && at.TryGetValue(town, out var c) ? c : 0;
+
     /// <summary>Contraband in each TOWN record's own trade culture.</summary>
     public IReadOnlyDictionary<string, IReadOnlySet<string>> IllegalAtTown { get; private init; } = new Dictionary<string, IReadOnlySet<string>>();
 
@@ -112,6 +137,7 @@ public sealed class ItemCatalog
 
         // Shops: the trader squads (with vendor lists) living in each town, and every trader anywhere (roaming ones too).
         var vendorOfTemplate = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var stockOfTemplate = new Dictionary<string, (List<RecordLink> Links, int Fill)>(StringComparer.Ordinal);
         var buyMultOf = new Dictionary<string, float>(StringComparer.Ordinal);
         var traderLists = new HashSet<string>(StringComparer.Ordinal);
         foreach (var r in db.OfType(FcsRecordType.SquadTemplate))
@@ -120,6 +146,7 @@ public sealed class ItemCatalog
             try { t = SquadTemplate.From(r); } catch { }
             if (t is null || !t.IsTrader || t.Vendors.Count == 0) continue;
             vendorOfTemplate[t.Id] = [.. t.Vendors.Select(v => v.Id)];
+            stockOfTemplate[t.Id] = ([.. t.Vendors], t.VendorsFillTotalAmount);
             buyMultOf[t.Id] = t.BuyMult;
             traderLists.UnionWith(t.Vendors.Select(v => v.Id));
         }
@@ -132,6 +159,46 @@ public sealed class ItemCatalog
                 try { foreach (var e in VendorList.From(db, rec).Entries) set.Add(e.Id); } catch { }
             return listItems[listId] = set;
         }
+        // Each list's entries as shares of one draw (an item's weight over the list's total).
+        var listDraw = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+        Dictionary<string, double> DrawOf(string listId)
+        {
+            if (listDraw.TryGetValue(listId, out var d)) return d;
+            d = new Dictionary<string, double>(StringComparer.Ordinal);
+            if (db.Find(listId) is { Type: FcsRecordType.VendorList } rec)
+                try
+                {
+                    var entries = VendorList.From(db, rec).Entries;
+                    double total = entries.Sum(e => (double)Math.Max(e.Weight, 0));
+                    if (total > 0)
+                        foreach (var e in entries)
+                            if (e.Weight > 0) d[e.Id] = d.GetValueOrDefault(e.Id) + e.Weight / total;
+                }
+                catch { }
+            return listDraw[listId] = d;
+        }
+        // One trader's fill: the lists share the fill's size by their first value; each draw picks an entry by weight. The chance an item is
+        // there at all is 1 - the chance every draw missed it (Meitou's ShopFiller: n = fill total amount, shares by V0, weighted picks).
+        var templateChance = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+        Dictionary<string, double> ChanceOfTemplate(string id)
+        {
+            if (templateChance.TryGetValue(id, out var c)) return c;
+            var miss = new Dictionary<string, double>(StringComparer.Ordinal);
+            if (stockOfTemplate.TryGetValue(id, out var st))
+            {
+                double totalV0 = st.Links.Sum(l => (double)Math.Max(l.V0, 0));
+                foreach (var link in st.Links)
+                {
+                    double share = totalV0 > 0 ? Math.Max(link.V0, 0) / totalV0 * st.Fill : 0;
+                    if (share <= 0) continue;
+                    foreach (var (item, p) in DrawOf(link.Id))
+                        miss[item] = miss.GetValueOrDefault(item, 1) * Math.Pow(1 - Math.Min(1, p), share);
+                }
+            }
+            c = miss.ToDictionary(kv => kv.Key, kv => 1 - kv.Value, StringComparer.Ordinal);
+            return templateChance[id] = c;
+        }
+        var stockChance = new Dictionary<string, Dictionary<string, float>>(StringComparer.Ordinal);
         var soldAtTown = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var illegalAtTown = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
         foreach (var r in db.OfType(FcsRecordType.Town))
@@ -144,6 +211,17 @@ public sealed class ItemCatalog
                 if (vendorOfTemplate.TryGetValue(link.Id, out var lists))
                     foreach (var l in lists) sold.UnionWith(ItemsOf(l));
             if (sold.Count > 0) soldAtTown[r.StringId] = sold;
+            // The town's odds: 1 - the chance none of its traders has it.
+            var townMiss = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var link in town.Residents.Concat(town.BarSquads))
+                if (stockOfTemplate.ContainsKey(link.Id))
+                    foreach (var (item, ch) in ChanceOfTemplate(link.Id))
+                        townMiss[item] = townMiss.GetValueOrDefault(item, 1) * (1 - ch);
+            foreach (var (item, m) in townMiss)
+            {
+                if (!stockChance.TryGetValue(item, out var at)) stockChance[item] = at = new Dictionary<string, float>(StringComparer.Ordinal);
+                at[r.StringId] = (float)(1 - m);
+            }
             if (TradeCulture.From(db, town.TradeCulture) is { Illegal.Count: > 0 } culture)
                 illegalAtTown[r.StringId] = new HashSet<string>(culture.Illegal, StringComparer.Ordinal);
         }
@@ -295,6 +373,8 @@ public sealed class ItemCatalog
             Items = items,
             SoldAtTown = soldAtTown.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<string>)kv.Value, StringComparer.Ordinal),
             TownsSelling = townsSelling.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value, StringComparer.Ordinal),
+            TemplateChance = templateChance.ToDictionary(kv => kv.Key, kv => (IReadOnlyDictionary<string, float>)kv.Value.ToDictionary(x => x.Key, x => (float)x.Value, StringComparer.Ordinal), StringComparer.Ordinal),
+            StockChance = stockChance.ToDictionary(kv => kv.Key, kv => (IReadOnlyDictionary<string, float>)kv.Value, StringComparer.Ordinal),
             FoundAtTowns = foundAtTowns.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value, StringComparer.Ordinal),
             IllegalAtTown = illegalAtTown,
             IllegalForFaction = illegalForFaction,

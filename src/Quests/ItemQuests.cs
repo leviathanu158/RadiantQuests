@@ -175,8 +175,9 @@ public sealed class SupplyQuest : BringItemsQuest
     /// The themes (his rule: variety like the kill quests): trade goods (goods, food, medicine, drugs, raw meat that is sold somewhere) and
     /// animal parts (what animals' bodies give, from the data: modded animals' parts join by themselves).
     /// </summary>
-    static bool Suits(ItemFacts i) => (i.AnimalPart
-        || i.Rarity is ItemRarity.Common or ItemRarity.Uncommon && i.Kind is ItemKind.Goods or ItemKind.Food or ItemKind.Medical or ItemKind.Drug or ItemKind.RawMeat);
+    static bool Suits(ItemFacts i, bool food) => (i.AnimalPart && (food || i.Kind is not (ItemKind.Food or ItemKind.RawMeat))
+        || i.Rarity is ItemRarity.Common or ItemRarity.Uncommon && (i.Kind is ItemKind.Goods or ItemKind.Medical or ItemKind.Drug
+            || food && i.Kind is ItemKind.Food or ItemKind.RawMeat));
 
     public override IEnumerable<Candidate> Candidates(BoardContext ctx, int rank)
     {
@@ -185,7 +186,9 @@ public sealed class SupplyQuest : BringItemsQuest
         var soldHere = townId is not null && Items.SoldAtTown.TryGetValue(townId, out var s) ? s : null;
         var from = ctx.Guild.Access.Site(ctx.Site) is { } site ? site.At : ctx.Survey.At;
         // Goods (not animal parts) only when a shop you can use sells them within a good walk (his call, 2026-11-25).
-        var pool = Items.Items.Values.Where(i => Suits(i) && i.Value >= 20 && !(soldHere?.Contains(i.Id) ?? false)
+        // Food only with the setting on (his worry, 2026-11-25: your squad eats food it carries, so a food order could be eaten on the way).
+        bool food = ctx.Guild.Settings.SupplyFood;
+        var pool = Items.Items.Values.Where(i => Suits(i, food) && i.Value >= 20 && !(soldHere?.Contains(i.Id) ?? false)
             && !Items.IllegalIn(i.Id, townId, owner)).OrderBy(i => i.Id, StringComparer.Ordinal)
             .Where(i => i.AnimalPart || ctx.Guild.NearestShop(i.Id, from) is { } d && d <= ItemQuestKinds.SupplyReach).ToList();
         if (pool.Count == 0) yield break;

@@ -1,4 +1,4 @@
-# Radiant Quests for Meitou (v0.11.7)
+# Radiant Quests for Meitou (v0.11.8)
 
 Repeatable guild work for Kenshi on **Meitou** (the open-source Kenshi engine). Talk to a bartender, choose *Adventurers' Guild*, take a
 job, do it, and get paid in cats and guild rep. Rep raises your guild rank from E to SS, and higher ranks open harder, better-paid work.
@@ -29,7 +29,7 @@ patch needed.
 | **Defeat** | Defeat a number of a bandit-type faction, or one lone outlaw. Knockouts count, not only kills. |
 | **Wipe out a group** | Break one particular group. If others beat most of it, you're paid for your share. |
 | **Clear a camp** | Defeat everyone at a hostile camp or nest. |
-| **Supply** | Bring goods the town lacks: trade goods or animal parts. The clerk tells you which towns sell them (they go on your map), and when you pass a shop that has some, you hear of it. Shop goods that count get a gold check in the trade window. |
+| **Supply** | Bring goods the town lacks: trade goods or animal parts. The clerk tells you which towns sell them (they go on your map, and their shops will have them when you get there); when you pass a shop that has some, you hear of it. Shop goods that count get a gold check in the trade window. |
 | **Gear** | Bring a weapon or armour of a kind, worth at least a set amount (grade and maker count). A better piece earns a tip. |
 | **Find** | Track down something hard to get. |
 | **Courier** | Carry a sealed guild parcel to another town. Ambushes may wait on the road; if they knock you out they take the parcel, and you have an hour to win it back. |

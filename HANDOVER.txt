@@ -261,6 +261,25 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.11.8 (2026-11-25, his play test: a Supply food quest's marked spot and both rumour towns never had the item).
+CAUSE: a town counted as "selling" an item if it was anywhere on a trader's vendor list, however rare. FIXES (his rules):
+- Stock odds: ItemCatalog.TemplateChance (per trader template: the fill's size, each list's share by V0, the item's weight; 1 - every
+  draw missing it) and ChanceIn(item, templates); GuildSystem.SitesSelling(item, from, least) judges each site by its CURRENT town
+  (TownSite.Town: a taken-over town's replacement squads). Rumours and Supply only use towns at LikelyStock 0.6+. Wording "usually have".
+- His rule "if the rumour points you to a town it should be in stock, not just a possibility": the towns a rumour names for Supply/Find
+  are kept (Quest.StockSites); when your squad comes near, WorldAccess.SeedStock tops their shops up to what is still needed (one unit at
+  a time into a squad shop's Stock or a building shop's loaded containers; shops matched by POSITION within the town radius + 500, since
+  his list has two towns on one spot (Treefall/Wash) and duplicate names (two "Hive Village E", two "Treefall")). Once per town and quest
+  (StockedSites). Quests taken before 0.11.8 get their rumour told again once (StockedSites -1 marker).
+- Failsafe: one of yours standing within 1500 of a named town for 0.25 game h with no shop loaded -> GuildState.NoShopSites (never named
+  again, Usable() refuses it), the town dropped, a fresh rumour told ("Nobody in X sells Y any more. ...").
+- No map mark (HasHint) for named places any more: they are revealed on the map instead (his call).
+- Food: setting "Food in supply quests" (SupplyFood), default ON (his call once stock is sure; the hint warns your squad eats carried food).
+VERIFIED on rqtestnew: "Bring 2 Wool" named Midland Hive Village E (-79718 -4412) and Sludge; there: "6 shop(s), 1 of 2 there", 1 put in,
+"For sale in Midland Hive Village E: Barman Beat has 1 Wool (1 more shop here too)"; The Hub topped up 3 Wheatstraw. Shopless failsafe
+NOT seen in game (no shopless named town found). mod-check PASS. Test tip: rumour reveal log lines now give the place's coordinates
+(agent "tp <name>" picks the FIRST town of that name, which can be another placement).
+
 STATE 0.11.7 (2026-11-25, his call: he took item quests less than kill quests, "annoying to find"; he chose all five fixes):
 (A) A free lead when taken (GuildSystem.FreeRumourLevel): Supply gets the best rumour at once (shop towns by name, revealed on the map,
 nothing more to buy); Find level 1 (direction + region); Gear only the vague word (his rule: gear needn't point to a shop).

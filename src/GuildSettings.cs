@@ -161,6 +161,9 @@ public sealed class GuildSettings
     [Setting("Item quests", Hint = "Supply, find, courier and recover quests (the item framework). Off: only the fighting quests.")]
     public bool ItemQuests { get; set; } = true;
 
+    [Setting("Food in supply quests", Hint = "Supply quests may ask for food and meat. Your squad eats food it carries when hungry, so keep other food on them or an order may be eaten on the way.")]
+    public bool SupplyFood { get; set; } = true;
+
     [Setting("Quest tracker", Hint = "A small list of your guild quests on screen. Drag its :: grip to move it, its corner to resize it; A- / A+ change the text size.")]
     public bool Tracker { get; set; } = true;
 
@@ -173,7 +176,7 @@ public sealed class GuildSettings
     /// <summary>The settings the world reads, copied in a serial step (one value per tick on every machine).</summary>
     public SettingsCopy Copy() => new(RankD, RankC, RankB, RankA, RankS, RankSS, CatsMult, RepMult, KillHours, KillRefreshHours, FailCost, AbandonCost, TargetRange, Hunts, Culls, SpawnTargets, FactionQuests,
         GroupQuests, WarBonus, SpawnLimit, RefreshDays, RerollCost, ReduceBelowRank, LairQuests, MostPerRank, StrayChance, StragglerHours, DangerShare, StuckHours, DefeatedHours,
-        Math.Clamp(FactionFromRank, 0, 6), FactionRankScale, FactionGuildRep, ItemQuests);
+        Math.Clamp(FactionFromRank, 0, 6), FactionRankScale, FactionGuildRep, ItemQuests, SupplyFood);
 }
 
 /// <summary>The settings as the world saw them this tick.</summary>
@@ -182,7 +185,7 @@ public sealed record SettingsCopy(int RankD, int RankC, int RankB, int RankA, in
     bool SpawnTargets, bool FactionQuests, bool GroupQuests, double WarBonus, int SpawnLimit,
     int RefreshDays, int RerollCost, bool ReduceBelowRank, bool LairQuests, int MostPerRank = 7, double StrayChance = 0.15,
     double StragglerHours = 2, double DangerShare = 0.25, double StuckHours = 1, double DefeatedHours = 3.5, int FactionFromRank = 2,
-    double FactionRankScale = 0.5, double FactionGuildRep = 0.5, bool ItemQuests = true)
+    double FactionRankScale = 0.5, double FactionGuildRep = 0.5, bool ItemQuests = true, bool SupplyFood = true)
 {
     public static SettingsCopy Defaults { get; } = new GuildSettings().Copy();
 

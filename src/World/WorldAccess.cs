@@ -505,6 +505,56 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         return found;
     });
 
+    /// <summary>
+    /// Makes sure the shops of town <paramref name="site"/> hold <paramref name="units"/> of <paramref name="record"/> between them: what is short
+    /// goes into one shop's stock (a squad shop's goods, or the first loaded stock container of a building shop that takes it), the shop whose
+    /// trader stands nearest the town first. -1: no shop of the town is loaded yet (try again later); else the units added (0: they had enough).
+    /// </summary>
+    /// <summary>Whether one of your characters stands within <paramref name="reach"/> of site <paramref name="site"/>'s centre.</summary>
+    public bool YoursAtSite(World world, int site, float reach) => Site(site) is { } s && YoursNearPoint(world, s.At, reach);
+
+    public int SeedStock(World world, int site, string record, int units) => Guard(Area.Items, -1, () =>
+    {
+        if (Site(site) is not { } where) return -1;
+        var table = world.Characters;
+        var shops = new List<(Meitou.Simulation.Trading.Shop Shop, List<Meitou.Simulation.Items.Inventory> Boxes)>();
+        int have = 0;
+        foreach (var squad in world.Squads.All)
+        {
+            // By where the trader stands, not by the squad's town (his save: a mod's town lies on top of Treefall and holds its shops).
+            if (squad.Shop is not { } shop || squad.Dead || !table.TryResolveNext(squad.Leader, out int ls)
+                || Vector2.Distance(new Vector2(table.Next[ls].Position.X, table.Next[ls].Position.Z), where.At) > where.Radius + 500) continue;
+            var boxes = shop.Building is null ? [shop.Stock]
+                : shop.Containers.Select(id => world.Fixtures.Find(id)?.Contents).OfType<Meitou.Simulation.Items.Inventory>().ToList();
+            if (boxes.Count == 0) continue;
+            foreach (var box in boxes)
+                foreach (var item in box.All())
+                    if (item.Record == record) have += Math.Max(1, item.Quantity);
+            shops.Add((shop, boxes));
+        }
+        if (shops.Count == 0) return -1;
+        int missing = units - have;
+        RadiantQuestsMod.Detail($"stock check at site {site}: {shops.Count} shop(s), {have} of {units} {record} there");
+        if (missing <= 0) return 0;
+        // One unit at a time, so a full box or a stack limit doesn't lose the rest: each goes to the first box that takes it.
+        int added = 0;
+        for (int u = 0; u < missing; u++)
+        {
+            if (data.Items.Create(record, 1) is not { } one) { RadiantQuestsMod.Log($"stock check: can't make {record}"); break; }
+            bool placed = false;
+            foreach (var (_, boxes) in shops)
+            {
+                foreach (var box in boxes)
+                    if (box.Add(one)) { placed = true; break; }
+                if (placed) break;
+            }
+            if (!placed) break;
+            added++;
+        }
+        if (added < missing) RadiantQuestsMod.Detail($"stock check at site {site}: only {added} of {missing} fitted in the shops");
+        return added;
+    });
+
     List<(int Slot, CharacterId Id)> YoursWithin(World world, Vector2 at, float reach)
     {
         var table = world.Characters;

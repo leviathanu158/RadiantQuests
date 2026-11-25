@@ -31,13 +31,20 @@ public sealed partial class GuildSystem : ITradeObserver
     }
 
     /// <summary>The towns on the map now (sites) whose shops stock <paramref name="item"/>, nearest to <paramref name="from"/> first.</summary>
-    public List<SiteInfo> SitesSelling(string item, Vector2 from)
+    public List<SiteInfo> SitesSelling(string item, Vector2 from, float least = 0)
     {
         if (!ItemCat.TownsSelling.TryGetValue(item, out var towns)) return [];
         var set = new HashSet<string>(towns, StringComparer.Ordinal);
         var list = new List<SiteInfo>();
         for (int i = 0; i < _data.Sites.Count; i++)
-            if (set.Contains(_data.Sites[i].Town.Id) && Access.Site(i) is { } site) list.Add(site);
+        {
+            var town = _data.Sites[i].Town;
+            if (!set.Contains(town.Id) && least <= 0) continue;
+            // With odds asked (rumours, Supply): the town as it is NOW (a taken-over town's replacement squads), so a place emptied or changed by
+            // the world or a mod is judged by who lives there now (his rule, 2026-11-25: robust to a changing mod list).
+            if (least > 0 && ItemCat.ChanceIn(item, town.Residents.Concat(town.BarSquads).Select(l => l.Id)) < least) continue;
+            if (Access.Site(i) is { } site) list.Add(site);
+        }
         return [.. list.OrderBy(s => Vector2.Distance(s.At, from)).ThenBy(s => s.Index)];
     }
 
