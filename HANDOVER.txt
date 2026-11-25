@@ -248,6 +248,24 @@ ITEM FRAMEWORK (2026-11-24, his design; BUILT, compiles, NOT INSTALLED, NOT TEST
  - NEXT: bump version, install, mod-check (pick-save), quick tests per type (test channel has no item commands yet: add e.g. "give",
    "carried"), check boards aren't flooded by item offers (they count as Present), then full scenario, then commit.
 
+MEITOU 0.23.2 (2026-11-25): his install has Meitou 0.23.2 (commit 25c729e4); C:\KenshiRef\MeitouClient checked out at it; build.ps1
+$wantVersion = "0.23.2". Reflected names unchanged (PlayerInterface.Steer/Notice/ExecuteUiAction/FaithfulScreens, MyGuiScreenHost.IsOpen,
+World.ApplyPausedInterfaceCommands, SpawnPlatoon 9 params); the character menu was rebuilt but still adds mod rows. mod-check PASS, loads.
+LESSON: a Windows PowerShell Set-Content -Encoding utf8 wrote a byte-order mark into meitou.json and Meitou refused the mod ("bad
+meitou.json ... '0xEF'"): edit meitou.json/csproj/README with sed or Python, never PowerShell 5.1 Set-Content.
+STATE 0.11.4 (2026-11-25, his play-session file): (1) never ask enemies or a faction your kill quests are after (GuildView.TargetFactions:
+the targets' faction indices incl. variants); (2) NearReveal 4000 -> 2500; (3) a group's place (GroupInfo.At) is its leader only while
+standing, else a standing member (the marker and every rumour pointed at a beaten leader); GroupQuest stragglers: half or more beaten by
+your side and none still standing within 4000 of yours for StragglerHours -> ends with your share (his softlock: 2 of 4 beaten, the rest
+wandered off or were enslaved); (6) Survey never counts groups the mod brought in (ModSpawned + "radiantquests:" tag) as real targets.
+His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
+no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
+print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.11.5 (2026-11-25, his rule): asking townsfolk happens IN THE CONVERSATION only (the right-click "Ask about guild work" row is
+gone): the reply "Heard anything about the work I'm on? (Guild)" shows only with some people (GuildUi.WillTalk: half, the same per person
+per game day), never enemies/targets/animals; the answer comes back as reply lines in quotes (GuildView.TownAnswer, up to 3; any of them
+ends the talk), and the journal keeps it (Heard). README and the Workshop description updated. The conversation look: HE CHECKS.
+
 STATE 0.11.2 (2026-11-25, progression bug test on "Mostly vanilla Test save"): VERIFIED: a second trial can't be taken while one runs;
 abandoning a trial is free and a new one is due at once; rep for several ranks promotes one trial at a time (D Sailback Poacher Loner,
 C 1 Beak Thing, B 5 Dire Hyena, Medium-nearest); titles per promotion; a due reward survives quicksave/quickload; a reward is claimed only

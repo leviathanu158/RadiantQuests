@@ -90,10 +90,13 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
             if (p.SquadId >= 0 && world.Squads.Find(p.SquadId) is { } squad)
             {
                 standing = 0;
+                Vector2? firstStanding = null;
                 foreach (var m in squad.Members)
                 {
                     if (Person(world, m) is not { Down: false, Taken: false }) continue;
                     standing++;
+                    if (firstStanding is null && world.Characters.TryResolveNext(m, out int ms))
+                        firstStanding = new Vector2(world.Characters.Next[ms].Position.X, world.Characters.Next[ms].Position.Z);
                     if (AgeOf(world, m) is { } age)
                     {
                         animals++;
@@ -103,8 +106,11 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
                         strength += MathF.Pow(Math.Max(0, age), 1.5f);
                     }
                 }
-                if (world.Characters.TryResolveNext(squad.Leader, out int slot))
+                // Where the group is: its leader while standing, else one still standing (a beaten leader marks nothing), else the leader.
+                if (world.Characters.TryResolveNext(squad.Leader, out int slot)
+                    && (Person(world, squad.Leader) is { Down: false, Taken: false } || firstStanding is null))
                     at = new Vector2(world.Characters.Next[slot].Position.X, world.Characters.Next[slot].Position.Z);
+                else if (firstStanding is { } fs) at = fs;
             }
             list.Add(new GroupInfo(p.Id, p.Key, p.TemplateId, p.Faction, p.Faction >= 0 ? data.FactionId(p.Faction) : null, at, Math.Max(1, p.Size),
                 standing, p.ModTag, p.ModSpawned, animals > 0 ? ages / animals : 1, animals > 0 ? MathF.Sqrt(strength / animals) : 1));

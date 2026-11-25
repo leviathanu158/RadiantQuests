@@ -35,7 +35,9 @@ public sealed class Survey
     public static Survey Of(World world, WorldAccess wa, Catalog cat, Vector2 at, float range)
     {
         var s = new Survey(at, range);
-        foreach (var g in wa.Groups(world).Where(g => Vector2.Distance(g.At, at) <= range).OrderBy(g => Vector2.Distance(g.At, at)).ThenBy(g => g.Id))
+        // (Groups the mod brought in are never "real" targets for a board: they belong to a quest, or wait to be cleared away after one.)
+        foreach (var g in wa.Groups(world).Where(g => Vector2.Distance(g.At, at) <= range && !(g.ModSpawned && g.Tag.StartsWith("radiantquests:", StringComparison.Ordinal)))
+            .OrderBy(g => Vector2.Distance(g.At, at)).ThenBy(g => g.Id))
         {
             s.Groups.Add(g);
             foreach (var key in KeysOf(cat, g)) s.Standing[key] = s.Standing.GetValueOrDefault(key) + g.Standing;

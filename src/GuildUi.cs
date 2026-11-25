@@ -230,9 +230,18 @@ public sealed class GuildUi : IUiExtension
     /// for the first selected character, so it walks up as for any conversation (counters included); when the conversation opens, the guild
     /// window opens over it (DialogueReplies).
     /// </summary>
-    /// <summary>The townsperson one of yours was sent to ask about guild work (the row below), and until when (host clock).</summary>
-    static Meitou.Simulation.CharacterId s_askingTo;
-    static long s_askUntil;
+    /// <summary>
+    /// Whether this person will talk about your work today (his rule, 2026-11-25: not everyone): half of them, the same all day.
+    /// </summary>
+    static bool WillTalk(Meitou.Simulation.CharacterId npc, double hours)
+    {
+        ulong h = ((ulong)(uint)npc.Slot << 32 | (uint)npc.Generation) * 0x9E3779B97F4A7C15UL ^ (ulong)Math.Floor(hours / 24) * 0xC2B2AE3D27D4EB4FUL;
+        h ^= h >> 29;
+        return h % 100 < 50;
+    }
+
+    /// <summary>A reply line no longer than Meitou takes (200 characters).</summary>
+    static string Clip(string text) => text.Length <= 200 ? text : text[..197] + "...";
 
     /// <summary>Whether you hold quests a townsperson could have heard of.</summary>
     static bool Askable(GuildView view) => view.Quests.Any(q => !q.Done && q.Rumour.Length > 0);
@@ -240,24 +249,8 @@ public sealed class GuildUi : IUiExtension
     static IEnumerable<UiMenuVerb> Verbs(UiMenuContext m)
     {
         if (GuildSystem.View is not { } v) return [];
-        // Townsfolk (his rule, 2026-11-25): free but vague news of your work. Anyone not yours, not an animal, not hostile, not down.
-        if (!v.Clerks.ContainsKey(m.Target.Id))
-        {
-            var t = m.Target;
-            if (t.IsPlayer || t.Animal || t.HostileToPlayer || t.Down || !Askable(v)) return [];
-            var who = m.Selected.ToList();
-            return [new UiMenuVerb("Ask about guild work", () =>
-            {
-                if (who.Count == 0)
-                {
-                    RadiantQuestsMod.Toast("Select a character to ask.");
-                    return;
-                }
-                m.Enqueue(new Meitou.Simulation.Dialogue.TalkOrder(who[0], t.Id) { Tick = m.Tick });
-                s_askingTo = t.Id;
-                s_askUntil = Environment.TickCount64 + 5 * 60 * 1000;
-            })];
-        }
+        // (Townsfolk are asked by talking to them, in the conversation; no menu row: his rule, 2026-11-25.)
+        if (!v.Clerks.ContainsKey(m.Target.Id)) return [];
         var view = v;
         if (!view.Clerks.TryGetValue(m.Target.Id, out var clerk)) return [];
         var selected = m.Selected.ToList();
@@ -282,23 +275,20 @@ public sealed class GuildUi : IUiExtension
     static IEnumerable<UiDialogueReply> Replies(UiDialogueContext d)
     {
         if (GuildSystem.View is not { } view) yield break;
-        // A townsperson: sent to ask (the menu row) answers at once; else a reply line to ask them.
+        // A townsperson (his rules, 2026-11-25): only some people will talk about it (a roll per person per day); never enemies or the
+        // people your quests are after. Their answer shows in the conversation as reply lines (any of them ends the talk); the journal keeps it.
         if (!view.Clerks.ContainsKey(d.Conversation.Npc))
         {
             var npc = d.Conversation.Npc;
-            if (s_askingTo == npc && Environment.TickCount64 <= s_askUntil)
+            if (view.TownAnswerNpc == npc && view.TownAnswer.Count > 0)
             {
-                s_askingTo = default;
-                d.Leave();
-                Send(new AskTownsfolk(npc) { Tick = Tick });
+                foreach (var line in view.TownAnswer.Take(3))
+                    yield return new UiDialogueReply(Clip($"\"{line}\""), () => d.Leave());
                 yield break;
             }
-            if (!Askable(view)) yield break;
-            yield return new UiDialogueReply("Heard anything about the work I'm on? (Guild)", () =>
-            {
-                d.Leave();
-                Send(new AskTownsfolk(npc) { Tick = Tick });
-            });
+            if (!Askable(view) || d.Npc is not { } who || who.HostileToPlayer || who.Animal || view.TargetFactions.Contains(who.Faction)
+                || !WillTalk(npc, view.Hours)) yield break;
+            yield return new UiDialogueReply("Heard anything about the work I'm on? (Guild)", () => Send(new AskTownsfolk(npc) { Tick = Tick }));
             yield break;
         }
         var clerk = view.Clerks[d.Conversation.Npc];

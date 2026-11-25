@@ -460,6 +460,19 @@ public sealed class GroupQuest : IQuestType
                 return TrackResult.Going;
             }
         }
+        // Stragglers (his report, 2026-11-25: 2 of 4 beaten, the rest wandered off or were taken as slaves, nothing finished it): once your side
+        // has beaten half the group or more, if none still standing comes near any of yours for the straggler time, it ends with your share.
+        if (g is not null && g.Standing > 0 && q.Hit && q.Have > 0 && q.Have * 2 >= q.Need)
+        {
+            bool near = guild.Access.Standing(world, g.Id).Any(m => guild.Access.At(world, m) is { } ma && guild.Access.YoursNearPoint(world, ma, 4000))
+                || !guild.Access.Loaded(world, g.Id) && guild.Access.YoursNearPoint(world, g.At, 4000);
+            if (near || q.LastContact < 0) q.LastContact = world.GameHours;
+            else if (world.GameHours - q.LastContact >= guild.Settings.StragglerHours)
+            {
+                RadiantQuestsMod.Toast($"{q.Describe()}: the rest of the group scattered and can't be found.");
+                g = null;   // treated as broken below: your share is paid
+            }
+        }
         if (g is not null && g.Standing > 0)
         {
             // Failsafe: a group you stay near but can never reach ends the quest (counted if you fought it, else no penalty).

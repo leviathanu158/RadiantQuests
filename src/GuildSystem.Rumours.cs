@@ -284,10 +284,13 @@ public sealed partial class GuildSystem
             }
             told.Add(line);
         }
+        // The answer is shown in the conversation itself (his rule, 2026-11-25), as reply lines; the journal keeps it (Heard above).
+        _townAnswer = (a.Npc, told.Count == 0 ? ["I haven't heard anything about that."] : [.. told.Take(3)], world.Tick);
         _dirty = true;
-        RadiantQuestsMod.Toast(told.Count == 0 ? $"{name} hasn't heard anything about your work."
-            : $"{name}: \"{string.Join(" ", told.Take(2))}\"");
     }
+
+    /// <summary>The last townsperson's answer: who, its lines, and when (shown in that conversation; not saved, not hashed: display only).</summary>
+    (CharacterId Npc, List<string> Lines, long Tick) _townAnswer = (CharacterId.None, [], 0);
 
     /// <summary>How likely a townsperson is to have heard anything of one of your quests (the rest know nothing).</summary>
     const double VillagerKnows = 0.4;

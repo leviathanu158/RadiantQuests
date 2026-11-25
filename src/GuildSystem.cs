@@ -46,6 +46,11 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public string TrialDue { get; init; } = "";
     public IReadOnlyList<int> RewardsDue { get; init; } = [];
     public IReadOnlyList<RewardChoice> RewardChoices { get; init; } = [];
+    /// <summary>Factions (indices) your fight quests are after: their people are never asked for rumours (his rule, 2026-11-25).</summary>
+    public IReadOnlySet<int> TargetFactions { get; init; } = new HashSet<int>();
+    /// <summary>The last townsperson asked about your work, and their answer's lines (shown in that conversation).</summary>
+    public CharacterId TownAnswerNpc { get; init; }
+    public IReadOnlyList<string> TownAnswer { get; init; } = [];
     /// <summary>The pick window's list (a hand-in of goods being chosen), or null.</summary>
     public HandInView? HandIn { get; init; }
 }
@@ -229,6 +234,18 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     }
 
     long _lastFailLog = long.MinValue / 2;
+
+    /// <summary>The faction indices your running kill quests are after (a target and its variants: Dust Raiders for Dust Bandits).</summary>
+    HashSet<int> TargetFactionSet()
+    {
+        var heads = _s.Quests.Where(q => q.Kind is Catalog.Cull or GroupQuest.KindId or LairQuest.KindId).Select(q => q.TargetId)
+            .ToHashSet(StringComparer.Ordinal);
+        var set = new HashSet<int>();
+        if (heads.Count == 0) return set;
+        for (int i = 0; i < _data.Factions.Count; i++)
+            if (_data.FactionId(i) is { } id && (heads.Contains(id) || heads.Contains(Cat.Head(id)))) set.Add(i);
+        return set;
+    }
 
     /// <summary>The rank reward choices (made from the catalog once).</summary>
     List<RewardChoice>? _rewardChoices;
@@ -917,7 +934,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         !IsFight(q) || RadiantQuestsMod.Settings.FightMarkersAlways ? at : at.Where(m => Access.YoursNearPoint(world, m, NearReveal));
 
     /// <summary>How near one of yours must be for a fight's target to be marked (units).</summary>
-    const float NearReveal = 4000;
+    const float NearReveal = 2500;   // (his call, 2026-11-25: 4000 was a little too far)
 
     void Publish(World world)
     {
@@ -959,6 +976,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             TrialDue = TrialDue() is { } due ? due.Kind == 1 ? "Entry trial: an easy fight to join the guild." : $"Rank trial for rank {Ranks.Name(due.Rank)}: a fair fight of that rank." : "",
             RewardsDue = [.. _s.RewardsDue],
             RewardChoices = _s.RewardsDue.Count > 0 ? (_rewardChoices ??= RewardChoices()) : [],
+            TargetFactions = TargetFactionSet(),
+            TownAnswerNpc = _townAnswer.Npc,
+            TownAnswer = _townAnswer.Lines,
         });
     }
 

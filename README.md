@@ -1,4 +1,4 @@
-# Radiant Quests for Meitou (v0.11.2)
+# Radiant Quests for Meitou (v0.11.5)
 
 Repeatable guild work for Kenshi on **Meitou** (the open-source Kenshi engine). Talk to a bartender, choose *Adventurers' Guild*, take a
 job, do it, and get paid in cats and guild rep. Rep raises your guild rank from E to SS, and higher ranks open harder, better-paid work.
@@ -44,7 +44,7 @@ Fight quests start with a **rumour** told from where you are: *"The Dust Bandits
 walk out."* Their targets show on the map only once you get close. If you lose them:
 
 - the clerk sells better and fresher rumours, again and again;
-- townsfolk may know something (right click > *Ask about guild work*, or ask while talking to them). Not everyone has heard anything,
+- townsfolk may know something: talk to them and ask (not everyone will talk about it, and not everyone has heard anything);
   and what they say can be spot on or badly off;
 - spotting the targets yourself updates the rumour.
 
