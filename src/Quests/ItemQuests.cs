@@ -93,10 +93,13 @@ public static class ItemQuestKinds
     /// What item work pays over the goods' real price (his rule, 2026-11-24): 1.3 to 1.6 times, so buying and handing in always pays a little
     /// and finding or looting it yourself pays a lot.
     /// </summary>
-    public static double PayOver(Dice dice) => 1.3 + 0.3 * dice.Double();
+    public static double PayOver(Dice dice) => 1.4 + 0.3 * dice.Double();   // (his call, 2026-11-25: item work pays a little more: was 1.3-1.6)
 
     /// <summary>The time limit of gear and find quests (his rule: B and up long or none): 0 the usual, 240 game hours at B and A, none above.</summary>
-    public static double HoursFor(int rank) => rank >= 5 ? -1 : rank >= 3 ? 240 : 0;
+    public static double HoursFor(int rank) => rank >= 5 ? -1 : rank >= 3 ? 240 : 120;   // (2026-11-25: 5 days below B, was the usual 3)
+
+    /// <summary>Supply goods must be sold in a shop you can use within this reach of the town (his call, 2026-11-25: no long hunts for errands).</summary>
+    public const float SupplyReach = 35000;
 }
 
 /// <summary>Shared by Supply, Gear and Find: bring a number of an item (or of a group, by worth) to a clerk.</summary>
@@ -180,8 +183,11 @@ public sealed class SupplyQuest : BringItemsQuest
         if (Items.Items.Count == 0) yield break;
         var (townId, owner) = ctx.Guild.TownFacts(ctx.Site);
         var soldHere = townId is not null && Items.SoldAtTown.TryGetValue(townId, out var s) ? s : null;
+        var from = ctx.Guild.Access.Site(ctx.Site) is { } site ? site.At : ctx.Survey.At;
+        // Goods (not animal parts) only when a shop you can use sells them within a good walk (his call, 2026-11-25).
         var pool = Items.Items.Values.Where(i => Suits(i) && i.Value >= 20 && !(soldHere?.Contains(i.Id) ?? false)
-            && !Items.IllegalIn(i.Id, townId, owner)).OrderBy(i => i.Id, StringComparer.Ordinal).ToList();
+            && !Items.IllegalIn(i.Id, townId, owner)).OrderBy(i => i.Id, StringComparer.Ordinal)
+            .Where(i => i.AnimalPart || ctx.Guild.NearestShop(i.Id, from) is { } d && d <= ItemQuestKinds.SupplyReach).ToList();
         if (pool.Count == 0) yield break;
         // A few offers per rank: a theme, then a random item of it sized to a random difficulty within the rank.
         var parts = pool.Where(i => i.AnimalPart).ToList();
@@ -202,6 +208,7 @@ public sealed class SupplyQuest : BringItemsQuest
             yield return new Candidate(new Offer
             {
                 Kind = Kind, TargetId = item.Id, TargetName = item.Name, Rank = rank, Need = units, Score = score,
+                Hours = ItemQuestKinds.HoursFor(rank),
             }, 1, true);
         }
     }

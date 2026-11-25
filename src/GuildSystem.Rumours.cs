@@ -141,6 +141,42 @@ public sealed partial class GuildSystem
         (q.HintX, q.HintZ) = (at.X, at.Y);
     }
 
+    /// <summary>How far the nearest shop you can use that sells <paramref name="item"/> is from <paramref name="from"/> (null: none).</summary>
+    public float? NearestShop(string item, Vector2 from) =>
+        SitesSelling(item, from).Where(Usable).Select(s => (float?)Vector2.Distance(s.At, from)).FirstOrDefault();
+
+    /// <summary>
+    /// The lead a quest's goods come with when taken (his call, 2026-11-25: item work shouldn't be a hunt): Supply the best (the shops' towns by
+    /// name, put on your map); Find a direction and region; Gear only the vague word (who wears it): gear needn't point to a shop.
+    /// </summary>
+    static int FreeRumourLevel(Quest q) => q.Kind == ItemQuestKinds.Supply ? MostRumour : q.Kind == ItemQuestKinds.Find ? 1 : 0;
+
+    /// <summary>
+    /// Supply quests (his call, 2026-11-25): a real shop's stock. When one of yours stands near a trader whose stock holds the goods, say so
+    /// (once per town and half day): "For sale in Treefall: Ralf has 14." Only loaded shops are seen, so it is news of where you are.
+    /// </summary>
+    void StockNews(World world, Quest q)
+    {
+        if (q.Kind != ItemQuestKinds.Supply || q.Done || q.Have >= q.Need) return;
+        var need = new WorldAccess.ItemNeed(ItemCat.MembersOf(q.TargetId), 0, "", _data.FactionIndex(q.GiverFaction));
+        var shops = Access.ShopsStocking(world, need, StockLook);
+        if (shops.Count == 0) return;
+        var best = shops.OrderByDescending(s => s.Units).ThenBy(s => s.Trader, StringComparer.Ordinal).First();
+        if (best.Site == q.StockNewsSite && world.GameHours - q.StockNewsHours < 12) return;
+        if (best.Site == q.Site) return;   // (the town that asked lacks it: its own shops are no news)
+        q.StockNewsSite = best.Site;
+        q.StockNewsHours = world.GameHours;
+        string town = Access.Site(best.Site)?.Name.Trim() ?? "town";
+        string others = shops.Count > 1 ? $" ({shops.Count - 1} more shop{(shops.Count > 2 ? "s" : "")} here too)" : "";
+        string line = $"For sale in {town}: {best.Trader} has {best.Units} {q.TargetName}{others}.";
+        Heard(q, line, Day(world));
+        _dirty = true;
+        RadiantQuestsMod.Toast(line);
+    }
+
+    /// <summary>How near a trader one of yours must be for its stock to be seen (a town's size).</summary>
+    const float StockLook = 2500;
+
     /// <summary>Whether a shop at <paramref name="site"/> can be used: a town or village, owned by a faction not hostile to you now.</summary>
     bool Usable(SiteInfo site)
     {

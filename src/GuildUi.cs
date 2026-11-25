@@ -157,6 +157,8 @@ public sealed class GuildUi : IUiExtension
         });
         foreach (var screen in new[] { "inventory", "bag" })
             r.AddScreenControls(screen, UiScreens.ItemCells, UiAnchorPlacement.Inside, Cell);
+        // A gold check on shop goods that count for a Supply or Find quest (his idea, 2026-11-25), on the trader window's stock grid.
+        r.AddScreenControls("trader", "backpack_content", UiAnchorPlacement.Inside, TradeMarks);
         // The hand-in button on the inventory window itself (above its Arrange button), while goods are being picked.
         r.AddScreenControls("inventory", "ArrangeButton", UiAnchorPlacement.Above, InventoryHandIn);
         _trial = r.RegisterAction("trial", _ => Send(new TakeTrialCmd(s_clerk) { Tick = Tick }));
@@ -623,6 +625,35 @@ public sealed class GuildUi : IUiExtension
         });
         root.Children.Add(dot);
         return root;
+    }
+
+    /// <summary>
+    /// The checks on a trader's stock (his idea, 2026-11-25: "a checkmark in the top right of an item"): every stock item that counts for a running
+    /// Supply or Find quest. Gear isn't marked (his call: gear quests needn't point to a shop; its worth also depends on the maker, which the
+    /// trade window doesn't tell). The checks don't take the mouse: buying works as usual.
+    /// </summary>
+    UiNode? TradeMarks(UiScreenContext ctx)
+    {
+        if (ctx.Snapshot.Trade is not { } trade || GuildSystem.View is not { } view || RadiantQuestsMod.Context?.Folder is not { } folder) return null;
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var q in view.Quests)
+            if (!q.Done && q.Have < q.Need && q.Kind is ItemQuestKinds.Supply or ItemQuestKinds.Find)
+                wanted.UnionWith(RadiantQuestsMod.Items.MembersOf(q.TargetId));
+        if (wanted.Count == 0) return null;
+        float columns = Math.Max(1, trade.StockWidth), rows = Math.Max(1, trade.StockHeight);
+        var root = new UiNode("rq-trade-marks") { Pickable = false };
+        string image = System.IO.Path.Combine(folder, "check.png");
+        foreach (var item in trade.Stock)
+        {
+            if (!wanted.Contains(item.Record) || root.Children.Count >= 120) continue;
+            root.Children.Add(new UiNode($"rq-tm-{item.Index}", UiNodeKind.Image)
+            {
+                Image = image,
+                Pickable = false,
+                Placement = new UiPlacement(16, 16, new UiLength(-17, (item.X + item.Width) / columns), new UiLength(1, item.Y / rows)),
+            });
+        }
+        return root.Children.Count == 0 ? null : root;
     }
 
     /// <summary>The hand-in button on the inventory window: "Hand in (picked/needed)", enabled once enough are picked.</summary>

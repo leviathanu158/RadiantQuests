@@ -421,7 +421,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         q.FullNeed = q.Need;
         if (HasRumours(q) && !IsFight(q))
         {
-            Heard(q, RumourOf(world, q, 0), Day(world));
+            q.RumourLevel = FreeRumourLevel(q);
+            Heard(q, RumourOf(world, q, q.RumourLevel), Day(world));
             RevealNamed(world);
             RadiantQuestsMod.Detail($"quest #{q.Id} rumour: {q.Rumour}");
         }
@@ -559,6 +560,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             var result = type.Track(world, this, q, markers);
             _markers[q.Id] = markers;
             FightNews(world, q, markers);
+            StockNews(world, q);
             if (result == TrackResult.CallOff)
             {
                 End(world, q);

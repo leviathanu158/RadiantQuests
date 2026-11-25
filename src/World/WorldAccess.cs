@@ -475,6 +475,36 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     // copied with it, never stacked with untagged ones, and ignored by the game if the mod is removed (the item stays an ordinary item).
 
     /// <summary>Your characters (player characters, alive) within <paramref name="reach"/> of <paramref name="at"/>, by slot.</summary>
+    /// <summary>
+    /// The shops whose trader stands within <paramref name="reach"/> of one of your characters, with how many units of <paramref name="need"/>
+    /// their real stock holds now (a squad shop's goods, or a building shop's stock containers that are loaded): town (site), trader, units.
+    /// Shops far away aren't loaded, so only the town you are in (and its neighbours) is ever seen.
+    /// </summary>
+    public List<(int Site, string Trader, int Units)> ShopsStocking(World world, ItemNeed need, float reach) => Guard(Area.Items, new List<(int, string, int)>(), () =>
+    {
+        var table = world.Characters;
+        var yours = new List<Vector2>();
+        for (int s = 0; s < table.Next.Length; s++)
+            if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true })
+                yours.Add(new Vector2(table.Next[s].Position.X, table.Next[s].Position.Z));
+        var found = new List<(int, string, int)>();
+        if (yours.Count == 0) return found;
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Shop is not { } shop || squad.Dead || squad.Town < 0 || !table.TryResolveNext(squad.Leader, out int ls)) continue;
+            var at = new Vector2(table.Next[ls].Position.X, table.Next[ls].Position.Z);
+            if (!yours.Any(y => Vector2.Distance(y, at) <= reach)) continue;
+            var boxes = shop.Building is null ? [shop.Stock]
+                : shop.Containers.Select(id => world.Fixtures.Find(id)?.Contents).OfType<Meitou.Simulation.Items.Inventory>().ToList();
+            int units = 0;
+            foreach (var box in boxes)
+                foreach (var item in box.All())
+                    if (Fits(item, need)) units += Math.Max(1, item.Quantity);
+            if (units > 0) found.Add((squad.Town, table.NameOf(squad.Leader), units));
+        }
+        return found;
+    });
+
     List<(int Slot, CharacterId Id)> YoursWithin(World world, Vector2 at, float reach)
     {
         var table = world.Characters;
