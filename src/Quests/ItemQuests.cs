@@ -468,7 +468,9 @@ public sealed class CourierQuest : IQuestType
             }
         }
         if (!p.Yours) markers.Add(p.At);   // dropped or taken by others: no fail (his rule), it is marked to win back
-        q.Have = p.Yours && Vector2.Distance(p.At, dest.At) <= Math.Max(1500, dest.Radius + 500) ? 1 : 0;
+        // Done by being near the town only when the clerk takes it; a named recipient's job is done only by handing it to them (his report,
+        // 2026-11-29: it showed done when the recipient wandered near, then undone, and his marker vanished).
+        q.Have = q.Recipient.Length == 0 && p.Yours && Vector2.Distance(p.At, dest.At) <= Math.Max(1500, dest.Radius + 500) ? 1 : 0;
         if (p.Yours) Ambush(world, guild, q, p.Holder, p.At, dest.At);
         return TrackResult.Going;
     }

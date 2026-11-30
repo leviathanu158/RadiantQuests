@@ -261,6 +261,14 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.13.6 (2026-11-29, his report): (1) FIXED: a courier with a named recipient showed "done" (and lost the recipient's marker) when
+the parcel was near the town, then "undone" when he left; now only handing it over completes it (Have stays 0 while Recipient is set; the
+town's clerk fallback still completes by being near). NOT re-tested in game. (2) FOR NEXT TIME: the store said "grade 4" for Samurai
+heavy legs and he got a Prototype; he wants the item's hover to show its stats and grade like the game's store menu. Notes: our Grade is
+the item Level (0-100); armour grade names come from Meitou.Simulation.Combat.ArmourTooltip.GradeNames / GradeOf(quality) (Prototype,
+Shoddy, Standard, High, Specialist, Masterwork); weapons use their makers' model names. Check what quality Give(level) makes, show the
+game's grade name, and the stats (maybe through Meitou's item tooltip lines for the record) in our tooltip.
+
 IDEA TO BUILD (his note, 2026-11-29, not started): item quests for goods that come from killing animals or enemies (animal parts, and
 anything enemies drop):
 - If none that drop it are nearby, SPAWN a group of them, big enough to drop the amount needed (like the kill quests bring targets in).
