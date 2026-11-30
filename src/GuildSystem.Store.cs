@@ -12,7 +12,7 @@ using Meitou.Simulation;
 namespace RadiantQuests;
 
 public sealed record StoreItemView(int Slot, string Type, string Name, int Grade, int Qty, int Rank, long Price, bool Sold, bool Reserved,
-    long Deposit, bool Afar);
+    long Deposit, bool Afar, string Record = "");
 
 public sealed record StoreOfferView(string Key, string Label, long Price, bool Enabled, string Note = "");
 
@@ -424,7 +424,7 @@ public sealed partial class GuildSystem
         double days = Math.Max(1, RadiantQuestsMod.Settings.StoreDays);
         double hours = (store.Period + 1) * 24 * days - world.GameHours;
         var items = store.Items.Select(i => new StoreItemView(i.Slot, s_storeTypes.FirstOrDefault(t => t.Key == i.Type).Label ?? i.Type, i.Name,
-            i.Type is "goods" or "medical" ? -1 : i.Grade, i.Qty, i.Rank, PriceOf(i), i.Sold, i.Reserved, i.Deposit, i.Afar)).ToList();
+            i.Type is "goods" or "medical" ? -1 : i.Grade, i.Qty, i.Rank, PriceOf(i), i.Sold, i.Reserved, i.Deposit, i.Afar, i.Record)).ToList();
         var crates = Enumerable.Range(0, Rank + 1).Select(r => new StoreOfferView(r.ToString(), $"Guild crate, rank {Ranks.Name(r)}", CratePrice(r),
             CratePrice(r) <= _s.Balance)).ToList();
         var maps = new List<StoreOfferView>();

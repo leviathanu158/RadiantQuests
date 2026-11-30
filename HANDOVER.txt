@@ -261,6 +261,19 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.13.3 (2026-11-29, his design): THE STORE WINDOW. The guild window's "Store" button opens a window of its own beside it (like the
+hand-in pick window; GuildUi.StoreWindow): the stock as tiles (4 to a row) with the item's own picture (StoreIcons), a rank badge, the
+quantity and the price; hover = a tooltip (name, type, grade, rank, price, weight, "from afar", can't afford -> reserve); click selects;
+Buy / Reserve buttons for the selected one; guild crates (one button per rank) and guild maps below. The Store TAB and its list are gone.
+REJECTED by him (built in 0.13.2, never released, reverted): the store's goods in the game's own trade window (most clerks keep no shop,
+so the goods would sit with a nearby trader: "absolutely should not say 'the guild goods are with x'").
+StoreIcons: indexed on a worker thread at the first open: saved pictures "<item>.<material>[.<colour>].png" in Kenshi\data\icons,
+%LOCALAPPDATA%\Meitou\icons and its supersampled folder (item id cut at ".base."/".mod."), and records' "icon" PNGs (install path, else by
+file name among *icon* PNGs under Kenshi\data, Kenshi\mods and the Workshop folder). An item the game never drew (armour, crossbows you
+never had in an inventory) has no picture: its name is shown. Test channel "store icons". VERIFIED: Metal Pipe and Dried Gristle Flaps
+found; Three Shots Ranger, Leather patchwork cuirass, Scrap Helm, Samurai Clothpants: no picture yet. Open question for him: fill the
+pictures with meitou-tools icons (every item) for his install. LOOK: HE CHECKS. mod-check PASS.
+
 STATE 0.13.1 (2026-11-29, his prices: "generally expensive"): prices are made LIVE from your rank (PriceOf, QuestsWorth), not stored:
 an item of rank r = 3 quests' rep of r (Ranks.Rep x RepMult) x sqrt(worth / band middle) clamped 0.85-1.2 (its real cost within the
 rank; StoreItem.Worth, scarcity adds up to 25%); a crate of r = 3 quests of r; ruins map 4 quests of YOUR rank, treasure map 7; region

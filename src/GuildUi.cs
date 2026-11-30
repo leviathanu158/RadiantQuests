@@ -31,7 +31,8 @@ public sealed class GuildUi : IUiExtension
     static readonly List<(string Text, long Until)> s_toasts = [];
 
     string _close = "", _tab = "", _rank = "", _accept = "", _handIn = "", _abandon = "", _reroll = "", _journal = "", _rumour = "", _hide = "", _pickOpen = "", _pickToggle = "", _pickGive = "", _pickCancel = "", _cellPick = "", _cellOk = "", _cellOn = "", _cellBad = "", _cellMark = "", _cellHit = "", _trial = "", _reward = "",
-        _storeBuy = "", _storeReserve = "", _storeCrate = "", _storeMap = "", _rumourRep = "", _extend = "";
+        _storeBuy = "", _storeReserve = "", _storeCrate = "", _storeMap = "", _rumourRep = "", _extend = "",
+        _storeOpen = "", _storeClose = "", _storeTile = "", _tile = "", _tileOn = "", _badge = "", _tip = "";
 
     /// <summary>The pick window's ticked lines (keys), for the quest it was opened for; a quest id whose window was closed here.</summary>
     static readonly HashSet<string> s_picks = new(StringComparer.Ordinal);
@@ -39,6 +40,10 @@ public sealed class GuildUi : IUiExtension
     string _move = "", _resize = "", _scale = "", _hint = "";
     /// <summary>A hint shown beside the pointer while it is over a control that has one (Meitou has no tooltips for mod controls).</summary>
     static (string Text, Vector2 At)? s_hint;
+    /// <summary>The store window: open, the selected tile's slot (-1 none), the tile under the pointer and where.</summary>
+    static bool s_storeOpen;
+    static int s_storeSel = -1;
+    static (int Slot, Vector2 At)? s_storeTip;
     string _window = "", _row = "", _toast = "", _tracker = "", _grip = "";
     /// <summary>Per font step (WindowLayout.Fonts): text, dim text, titles (one step bigger), buttons, pressed buttons.</summary>
     readonly string[] _text = new string[4], _dim = new string[4], _title = new string[4], _button = new string[4], _buttonOn = new string[4],
@@ -100,12 +105,31 @@ public sealed class GuildUi : IUiExtension
         _tracker = r.RegisterStyle("tracker", new UiStyle { Background = new(0, 0, 0, 0.55f) });
 
         _close = r.RegisterAction("close", _ => s_open = false);
-        _tab = r.RegisterAction("tab", a =>
+        _tab = r.RegisterAction("tab", a => s_tab = a.Argument);
+        // The store (his design, 2026-11-29): its own window beside the guild's, opened by the Store button; its stock is rolled (or kept) then.
+        _storeOpen = r.RegisterAction("storeopen", _ =>
         {
-            s_tab = a.Argument;
-            // The store's stock is rolled (or kept) when it is opened.
-            if (s_tab == "store") Send(new OpenStore(s_clerk) { Tick = Tick });
+            s_storeOpen = !s_storeOpen;
+            s_storeSel = -1;
+            if (s_storeOpen)
+            {
+                StoreIcons.Start();
+                Send(new OpenStore(s_clerk) { Tick = Tick });
+            }
         });
+        _storeClose = r.RegisterAction("storeclose", _ => s_storeOpen = false);
+        // A tile: hover shows what it is, a click selects it (Buy and Reserve act on the selected one).
+        _storeTile = r.RegisterAction("storetile", a =>
+        {
+            if (!int.TryParse(a.Argument, out int slot)) return;
+            if (a.Kind == UiEventKind.Enter) s_storeTip = (slot, a.Position);
+            else if (a.Kind == UiEventKind.Leave) { if (s_storeTip?.Slot == slot) s_storeTip = null; }
+            else if (a.Kind == UiEventKind.Press) s_storeSel = s_storeSel == slot ? -1 : slot;
+        });
+        _tile = r.RegisterStyle("tile", new UiStyle { Background = new(0.05f, 0.05f, 0.04f, 0.85f), Hover = new(0.16f, 0.14f, 0.09f, 0.95f) });
+        _tileOn = r.RegisterStyle("tile-on", new UiStyle { Background = new(0.30f, 0.23f, 0.08f, 0.95f), Hover = new(0.36f, 0.28f, 0.10f, 0.95f) });
+        _badge = r.RegisterStyle("badge", new UiStyle { Background = new(0.08f, 0.06f, 0.03f, 0.9f), Text = new(1f, 0.82f, 0.35f, 1), TextAlign = "Center" });
+        _tip = r.RegisterStyle("tip", new UiStyle { Background = new(0.03f, 0.03f, 0.03f, 0.94f) });
         _storeBuy = r.RegisterAction("storebuy", a => { if (int.TryParse(a.Argument, out int v)) Send(new BuyStore(s_clerk, v) { Tick = Tick }); });
         _storeReserve = r.RegisterAction("storereserve", a => { if (int.TryParse(a.Argument, out int v)) Send(new ReserveStore(s_clerk, v) { Tick = Tick }); });
         _storeCrate = r.RegisterAction("storecrate", a => { if (int.TryParse(a.Argument, out int v)) Send(new BuyCrate(s_clerk, v) { Tick = Tick }); });
@@ -228,6 +252,7 @@ public sealed class GuildUi : IUiExtension
         s_clerk = clerk.Id;
         s_site = clerk.Site;
         s_tab = "general";
+        s_storeOpen = false;
         s_rankTab = GuildSystem.View?.Rank ?? 0;
         Send(new OpenBoard(clerk.Id) { Tick = Tick });
     }
@@ -401,11 +426,13 @@ public sealed class GuildUi : IUiExtension
                 {
                     root.Children.Add(Window(f, view));
                     if (PickShown(view)) root.Children.Add(PickWindow(f, view));
+                    else if (s_storeOpen) root.Children.Add(StoreWindow(f, view));
                     else if (view.TrialDue.Length > 0 || view.RewardsDue.Count > 0) root.Children.Add(GuildSideWindow(f, view));
                 }
             }
             else if (s_journal && view is not null) root.Children.Add(Journal(f, view));
             if (s_toasts.Count > 0) root.Children.Add(Toasts());
+            if (s_open && view is not null && StoreTip(view) is { } storeTip) root.Children.Add(storeTip);
             if (s_hint is { } hint && (s_open || s_journal))
                 root.Children.Add(new UiNode("rq-hint", UiNodeKind.Label)
                 {
@@ -554,8 +581,8 @@ public sealed class GuildUi : IUiExtension
                 + (standing.NextRankAt < 0 ? " (top rank)" : $" (next rank at {standing.NextRankAt})"), _text[lv], small));
 
         var tabs = Row("rq-tabs", line);
-        bool storeTab = s_tab == "store";
-        tabs.Children.Add(Button("rq-tab-g", "General", _tab, "general", true, 150 * s, lv, !factionTab && !storeTab, line));
+        bool storeTab = false;
+        tabs.Children.Add(Button("rq-tab-g", "General", _tab, "general", true, 150 * s, lv, !factionTab, line));
         if (RadiantQuestsMod.Settings.FactionQuests)
             tabs.Children.Add(factionOpen
                 ? Button("rq-tab-f", $"{clerk?.FactionName} work", _tab, "faction", true, 260 * s, lv, factionTab, line)
@@ -569,18 +596,11 @@ public sealed class GuildUi : IUiExtension
                     Pointer = UiPointerEvents.Hover,
                 });
         // The rep store (his design, 2026-11-29): its own tab.
-        tabs.Children.Add(Button("rq-tab-s", "Store", _tab, "store", true, 120 * s, lv, storeTab, line));
+        tabs.Children.Add(Button("rq-tab-s", "Store", _storeOpen, "", true, 120 * s, lv, s_storeOpen, line));
         if (!storeTab && view.Boards.TryGetValue(s_site, out var bv))
             tabs.Children.Add(Button("rq-reroll", $"New quests ({bv.RerollCost} rep)", _reroll, "", bv.RerollCost <= view.Balance, 220 * s, lv, false, line));
         body.Children.Add(tabs);
-        float headH0 = Math.Max(32, 30 * s);
-        float storeListH = Math.Max(60, (win.H - 12 * 2 - headH0 - 6 - 18 - 6 - ((small + 6) + 2 * (line + 6) + (28 * s + 6)) - 6) / 2) + line + 6;
-        if (storeTab)
-        {
-            body.Children.Add(StoreList(view, storeListH, lv, s, line));
-            AddYourQuests(body, view, storeListH - line - 6, lv, s, line);
-            return w;
-        }
+
 
         // Rank boards.
         view.Boards.TryGetValue(s_site, out var board);
@@ -659,55 +679,155 @@ public sealed class GuildUi : IUiExtension
     }
 
     /// <summary>
-    /// The store tab (his design, 2026-11-29): the faction's stock (one slot per item type; buy, or reserve for a deposit through the next
-    /// stock), guild crates by rank, and guild maps. Prices in guild rep (the "rep to spend"; your rank never drops).
+    /// The store window (his design, 2026-11-29: "a window, similar to the hand in, that looks like and works like the store menu"): the faction's
+    /// stock as tiles with the items' own pictures (their name when the game has none yet), each with its rank badge and price; hover for what it
+    /// is, click to select, then Buy or Reserve. Guild crates and guild maps below. Prices in guild rep (your rank never drops).
     /// </summary>
-    UiNode StoreList(GuildView view, float height, int lv, float s, float line)
+    UiNode StoreWindow(UiFrameContext f, GuildView view)
     {
-        var list = Scroll("rq-store", height, line);
-        if (view.Store is not { } st)
+        var win = WindowLayout.Place("store", f.Viewport, 620, 600);
+        int lv = win.Font;
+        float s = win.Scale, line = Math.Max(30, 30 * s), small = 24 * s;
+        var st = view.Store;
+        var w = Frame("rq-store", "store", win, $"{st?.FactionName ?? "Guild"} store   ·   guild rep to spend {view.Balance}", _storeClose, out var body);
+        if (st is null)
         {
-            list.Children.Add(Label("rq-st-wait", "The clerk is fetching the store's stock...", _dim[lv], line));
-            return list;
+            body.Children.Add(Label("rq-sw-wait", "The clerk is fetching the store's stock...", _dim[lv], line));
+            return w;
         }
         string reroll = st.HoursToReroll >= 24 ? $"{st.HoursToReroll / 24:0.#} days" : $"{Math.Max(0, st.HoursToReroll):0} hours";
-        list.Children.Add(Label("rq-st-h", $"  {st.FactionName} store   ·   new stock in {reroll}   ·   reservations left {st.ReservesLeft}",
-            _title[Math.Max(0, lv - 1)], line));
-        if (st.Items.Count == 0) list.Children.Add(Label("rq-st-none", "  Nothing for sale at your rank right now.", _dim[lv], line));
+        body.Children.Add(Label("rq-sw-h", $"New stock in {reroll}   ·   reservations left {st.ReservesLeft}", _dim[lv], small));
+
+        // The tiles: four to a row, each the item's picture (kept to its shape), its rank, its price.
+        float inner = win.W - 24;
+        int cols = 4;
+        float gap = 6 * s, tile = (inner - gap * (cols - 1)) / cols, priceH = 22 * s;
+        int rows = Math.Max(1, (st.Items.Count + cols - 1) / cols);
+        var grid = new UiNode("rq-sw-grid") { Placement = new UiPlacement(UiLength.Fill, rows * (tile + gap)), Flow = UiFlow.Absolute, Pickable = false };
+        int n = 0;
         foreach (var i in st.Items)
         {
-            var row = Row($"rq-st{i.Slot}", line, _row);
-            string what = $"{(i.Qty > 1 ? $"{i.Qty} x " : "")}{i.Name}{(i.Grade >= 0 ? $" (grade {i.Grade})" : "")}";
-            string price = i.Reserved ? $"{i.Price - i.Deposit} rep left ({i.Deposit} paid)" : $"{i.Price} rep";
-            string afar = i.Afar ? "   ·   from afar" : "";
-            row.Children.Add(Label($"rq-stt{i.Slot}", $"  {Ranks.Name(i.Rank)}   {i.Type}:  {what}   ·   {price}{afar}", i.Sold ? _dim[lv] : _text[lv], line,
-                new UiLength(-250 * s, 1)));
-            long due = i.Price - (i.Reserved ? i.Deposit : 0);
-            row.Children.Add(Button($"rq-stb{i.Slot}", i.Sold ? "Sold" : "Buy", _storeBuy, i.Slot.ToString(), !i.Sold && due <= view.Balance, 120 * s, lv, false, line));
-            bool canReserve = !i.Sold && !i.Reserved && st.ReservesLeft > 0 && Math.Ceiling(i.Price * 0.1) <= view.Balance;
-            row.Children.Add(Button($"rq-str{i.Slot}", i.Reserved ? "Held" : "Reserve", _storeReserve, i.Slot.ToString(), canReserve, 120 * s, lv, i.Reserved, line));
-            list.Children.Add(row);
+            float x = n % cols * (tile + gap), y = n / cols * (tile + gap);
+            n++;
+            var t = new UiNode($"rq-sw-t{i.Slot}")
+            {
+                Placement = new UiPlacement(tile, tile, x, y),
+                Style = s_storeSel == i.Slot ? _tileOn : _tile,
+                Action = _storeTile,
+                Argument = i.Slot.ToString(),
+                Pointer = UiPointerEvents.Hover | UiPointerEvents.Release,
+                Flow = UiFlow.Absolute,
+                Opacity = i.Sold ? 0.45f : 1,
+            };
+            float pic = tile - priceH - 10 * s;
+            if (StoreIcons.Of(i.Record) is { } file)
+            {
+                var facts = RadiantQuestsMod.Items.Items.GetValueOrDefault(i.Record);
+                float iw = Math.Max(1, facts?.Width ?? 1), ih = Math.Max(1, facts?.Height ?? 1);
+                float pw = pic * Math.Min(1, iw / ih), ph = pic * Math.Min(1, ih / iw);
+                t.Children.Add(new UiNode($"rq-sw-i{i.Slot}", UiNodeKind.Image)
+                {
+                    Image = file,
+                    Placement = new UiPlacement(pw, ph, (tile - pw) / 2, 4 * s + (pic - ph) / 2),
+                });
+            }
+            else
+                t.Children.Add(new UiNode($"rq-sw-n{i.Slot}", UiNodeKind.Label)
+                {
+                    Text = i.Name,
+                    Style = _text[Math.Max(0, lv - 1)],
+                    Placement = new UiPlacement(tile - 12 * s, pic, 6 * s, 4 * s),
+                });
+            t.Children.Add(new UiNode($"rq-sw-r{i.Slot}", UiNodeKind.Label)
+            {
+                Text = Ranks.Name(i.Rank),
+                Style = _badge,
+                Placement = new UiPlacement(28 * s, 20 * s, 3, 3),
+            });
+            if (i.Qty > 1)
+                t.Children.Add(new UiNode($"rq-sw-q{i.Slot}", UiNodeKind.Label)
+                {
+                    Text = $"x{i.Qty}",
+                    Style = _badge,
+                    Placement = new UiPlacement(40 * s, 20 * s, Right: 3, Top: 3),
+                });
+            string price = i.Sold ? "Sold" : i.Reserved ? $"Held · {i.Price - i.Deposit} rep" : $"{i.Price} rep";
+            t.Children.Add(new UiNode($"rq-sw-p{i.Slot}", UiNodeKind.Label)
+            {
+                Text = price,
+                Style = _badge,
+                Placement = new UiPlacement(UiLength.Fill, priceH, 0, Bottom: 0),
+            });
+            grid.Children.Add(t);
         }
-        list.Children.Add(Label("rq-st-ch", "  Guild crates: a random item of the rank, sometimes better", _title[Math.Max(0, lv - 1)], line));
-        foreach (var c in st.Crates)
+        body.Children.Add(grid);
+
+        // The selected item: what it is, Buy, Reserve.
+        var sel = st.Items.FirstOrDefault(i => i.Slot == s_storeSel);
+        var act = Row("rq-sw-act", line);
+        if (sel is null)
+            act.Children.Add(Label("rq-sw-sel", st.Items.Count == 0 ? "Nothing for sale at your rank right now." : "Click an item to choose it.", _dim[lv], line));
+        else
         {
-            var row = Row($"rq-stc{c.Key}", line, _row);
-            row.Children.Add(Label($"rq-stct{c.Key}", $"  {c.Label}   ·   {c.Price} rep", _text[lv], line, new UiLength(-130 * s, 1)));
-            row.Children.Add(Button($"rq-stcb{c.Key}", "Open", _storeCrate, c.Key, c.Enabled, 120 * s, lv, false, line));
-            list.Children.Add(row);
+            long due = sel.Price - (sel.Reserved ? sel.Deposit : 0);
+            long deposit = (long)Math.Ceiling(sel.Price * 0.1);
+            act.Children.Add(Label("rq-sw-sel", $"{(sel.Qty > 1 ? $"{sel.Qty} x " : "")}{sel.Name}{(sel.Grade >= 0 ? $" (grade {sel.Grade})" : "")}",
+                _title[Math.Max(0, lv - 1)], line, new UiLength(-(200 + 190 + 12) * s, 1)));
+            act.Children.Add(Button("rq-sw-buy", sel.Sold ? "Sold" : $"Buy ({due} rep)", _storeBuy, sel.Slot.ToString(), !sel.Sold && due <= view.Balance, 200 * s, lv, false, line));
+            act.Children.Add(Button("rq-sw-res", sel.Reserved ? "Held for you" : $"Reserve ({deposit} rep)", _storeReserve, sel.Slot.ToString(),
+                !sel.Sold && !sel.Reserved && st.ReservesLeft > 0 && deposit <= view.Balance, 190 * s, lv, sel.Reserved, line));
         }
+        body.Children.Add(act);
+
+        // Guild crates, one per rank up to yours.
+        body.Children.Add(Label("rq-sw-ch", "Guild crates: a random item of the rank, now and then better", _title[Math.Max(0, lv - 1)], small));
+        var crates = Row("rq-sw-crates", line);
+        foreach (var c in st.Crates)
+            crates.Children.Add(Button($"rq-sw-c{c.Key}", $"{Ranks.Name(int.Parse(c.Key))} · {c.Price}", _storeCrate, c.Key, c.Enabled,
+                Math.Min(150 * s, (inner - 6 * (st.Crates.Count - 1)) / Math.Max(1, st.Crates.Count)), lv, false, line));
+        body.Children.Add(crates);
+
+        // Guild maps.
         if (st.Maps.Count > 0)
         {
-            list.Children.Add(Label("rq-st-mh", "  Guild maps", _title[Math.Max(0, lv - 1)], line));
+            body.Children.Add(Label("rq-sw-mh", "Guild maps", _title[Math.Max(0, lv - 1)], small));
             foreach (var m in st.Maps)
             {
-                var row = Row($"rq-stm{m.Key}", line, _row);
-                row.Children.Add(Label($"rq-stmt{m.Key}", $"  {m.Label}   ·   {m.Price} rep", _text[lv], line, new UiLength(-130 * s, 1)));
-                row.Children.Add(Button($"rq-stmb{m.Key}", "Buy", _storeMap, m.Key, m.Enabled, 120 * s, lv, false, line));
-                list.Children.Add(row);
+                var row = Row($"rq-sw-m{m.Key}", line, _row);
+                row.Children.Add(Label($"rq-sw-mt{m.Key}", $"  {m.Label}", _text[lv], line, new UiLength(-160 * s, 1)));
+                row.Children.Add(Button($"rq-sw-mb{m.Key}", $"Buy ({m.Price})", _storeMap, m.Key, m.Enabled, 150 * s, lv, false, line));
+                body.Children.Add(row);
             }
         }
-        return list;
+        return w;
+    }
+
+    /// <summary>The store tile's tooltip beside the pointer: what the item is, its rank and price, where it comes from.</summary>
+    UiNode? StoreTip(GuildView view)
+    {
+        if (!s_storeOpen || s_storeTip is not { } tip || view.Store?.Items.FirstOrDefault(i => i.Slot == tip.Slot) is not { } i) return null;
+        var facts = RadiantQuestsMod.Items.Items.GetValueOrDefault(i.Record);
+        var lines = new List<string>
+        {
+            $"{(i.Qty > 1 ? $"{i.Qty} x " : "")}{i.Name}",
+            $"{i.Type}{(i.Grade >= 0 ? $", grade {i.Grade}" : "")}   ·   rank {Ranks.Name(i.Rank)}",
+            i.Sold ? "Sold" : i.Reserved ? $"Held for you: {i.Price - i.Deposit} rep left to pay ({i.Deposit} paid)" : $"{i.Price} guild rep",
+        };
+        if (facts is not null) lines.Add($"Weight {facts.Weight * Math.Max(1, i.Qty):0.#} kg");
+        if (i.Afar) lines.Add("From afar: not this faction's own goods");
+        if (!i.Sold && i.Price - (i.Reserved ? i.Deposit : 0) > view.Balance) lines.Add("Not enough rep yet: reserve it to hold it");
+        var box = new UiNode("rq-sw-tip")
+        {
+            Placement = new UiPlacement(380, 12 + lines.Count * 26, Left: tip.At.X + 18, Top: tip.At.Y + 18),
+            Style = _tip,
+            Flow = UiFlow.Column,
+            Padding = 6,
+            Pickable = false,
+        };
+        int k = 0;
+        foreach (var l in lines)
+            box.Children.Add(new UiNode($"rq-sw-tl{k++}", UiNodeKind.Label) { Text = l, Style = k == 1 ? _title[1] : _text[1], Placement = new UiPlacement(UiLength.Fill, 24) });
+        return box;
     }
 
     /// <summary>
