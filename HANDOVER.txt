@@ -261,6 +261,13 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.11.9 (2026-11-29): MEITOU 0.24.3 (release, commit d79fe2705be670edfa402afbcf294955c1ff56ad; C:\KenshiRef\MeitouClient checked out
+at it; build.ps1 $wantVersion = "0.24.3"; log C:\Kenshi_Meitouersions .24.3\log.txt). Checked: every reflected member unchanged
+(PlayerInterface.Steer(bool)/Notice(string,bool,string)/ExecuteUiAction(string,string)/FaithfulScreens.IsOpen(string),
+World.ApplyPausedInterfaceCommands(), PopulationSystem.SpawnPlatoon 9 params with maxMembers); builds with 0 warnings; mod-check PASS
+(rqtestnew); in game: loads with no errors, board opens, a Supply lead named Hive Village E and its stock check ran ("For sale in Hive
+Village E: Barman Wasnir has 1 Vinegar"). No code changes needed beyond the build target.
+
 STATE 0.11.8 (2026-11-25, his play test: a Supply food quest's marked spot and both rumour towns never had the item).
 CAUSE: a town counted as "selling" an item if it was anywhere on a trader's vendor list, however rare. FIXES (his rules):
 - Stock odds: ItemCatalog.TemplateChance (per trader template: the fill's size, each list's share by V0, the item's weight; 1 - every
