@@ -252,7 +252,8 @@ public sealed partial class GuildSystem : ITradeObserver
     {
         if (!ItemCat.Items.TryGetValue(q.TargetId, out var item) || item.DroppedBy is not { Length: > 0 } races) return;
         var per = ItemCat.DropCount.GetValueOrDefault(q.TargetId);
-        var options = races.OrderBy(r => r, StringComparer.Ordinal)
+        var all = ItemCat.AllDrop.GetValueOrDefault(q.TargetId);
+        var options = races.Where(r => all is null || all.Contains(r)).OrderBy(r => r, StringComparer.Ordinal)
             .Select(r => (Race: r, T: Cat.FindTarget(Catalog.Hunt, r), Per: Math.Max(1, per?.GetValueOrDefault(r) ?? 1)))
             .Where(o => o.T is not null).ToList();
         if (options.Count == 0) return;
@@ -260,7 +261,11 @@ public sealed partial class GuildSystem : ITradeObserver
         int units = 0;
         string name = "";
         var survey = Survey.Of(world, Access, Cat, at, _set.TargetRange);
-        foreach (var g in survey.Groups.Where(g => g.Tag.Length == 0 && g.Standing > 0).OrderBy(g => Vector2.Distance(g.At, at)).ThenBy(g => g.Id))
+        // (His rule, 2026-11-30: a real hunt: the real animals wherever they are, the nearest first, far from town or not.)
+        // (Never someone's animals: a guild faction's herd or pack beasts, or yours.)
+        bool Wild(GroupInfo g) => g.FactionId is not { } fid || _data.FactionIndex(fid) is var fi && fi != _data.PlayerFaction && Array.BinarySearch(_guildFactions, fi) < 0;
+        foreach (var g in Access.Groups(world).Where(g => g.Tag.Length == 0 && g.Standing > 0 && !g.ModSpawned && Wild(g))
+                     .OrderBy(g => Vector2.Distance(g.At, at)).ThenBy(g => g.Id))
         {
             if (units >= still) break;
             var keys = Survey.KeysOf(Cat, g).ToHashSet(StringComparer.Ordinal);
@@ -269,16 +274,15 @@ public sealed partial class GuildSystem : ITradeObserver
             units += g.Standing * o.Per;
             if (name.Length == 0) name = o.T.Name;
         }
-        if (units < still && _set.SpawnTargets)
+        // Brought in where they live (his rule, 2026-11-30): in their own region, near its nearest place to the town, however far; more groups
+        // until there are enough (a group comes at its own size; his test: 5 teeth asked, 2 beak things came).
+        for (int spawns = 0; units < still && _set.SpawnTargets && spawns < 4; spawns++)
         {
             var o = options[0];
             int want = Math.Clamp((int)Math.Ceiling((still - units) / (double)o.Per), 1, 8);
-            // (None of them live around here: brought in from where they do live, as the kill quests' strays.)
-            if ((SpawnNear(world, q, o.T!, survey, want: want) ?? SpawnNear(world, q, o.T!, survey, want: want, stray: true)) is { } g)
-            {
-                units += g.Size * o.Per;
-                if (name.Length == 0) name = o.T!.Name;
-            }
+            if ((SpawnNear(world, q, o.T!, survey, want: want) ?? SpawnHome(world, q, o.T!, at, want)) is not { } g) break;
+            units += g.Size * o.Per;
+            if (name.Length == 0) name = o.T!.Name;
         }
         if (units == 0) return;
         q.Hunted = true;
@@ -286,6 +290,59 @@ public sealed partial class GuildSystem : ITradeObserver
         q.LastRefill = world.GameHours;
         _dirty = true;
         RadiantQuestsMod.Detail($"quest #{q.Id}: {q.TargetName} from {q.HuntName}: enough for {units} marked");
+    }
+
+    /// <summary>
+    /// The fight to get <paramref name="units"/> of an animal part: the easiest of the animals that all give it, as many as it takes (a body gives
+    /// the catalog's count), scored as a hunt of them is. Null when no huntable animal gives it.
+    /// </summary>
+    /// <summary>How many animals it takes at least to get <paramref name="units"/> of a part (int.MaxValue: none give it).</summary>
+    public int PartAnimals(string item, int units)
+    {
+        if (ItemCat.AllDrop.GetValueOrDefault(item) is not { Count: > 0 } races) return int.MaxValue;
+        var per = ItemCat.DropCount.GetValueOrDefault(item);
+        return races.Where(r => Cat.FindTarget(Catalog.Hunt, r) is not null)
+            .Select(r => (int)Math.Ceiling(units / (double)Math.Max(1, per?.GetValueOrDefault(r) ?? 1))).DefaultIfEmpty(int.MaxValue).Min();
+    }
+
+    public double? PartFight(string item, int units)
+    {
+        if (ItemCat.AllDrop.GetValueOrDefault(item) is not { Count: > 0 } races) return null;
+        var per = ItemCat.DropCount.GetValueOrDefault(item);
+        double? best = null;
+        foreach (var r in races)
+            if (Cat.FindTarget(Catalog.Hunt, r) is { } t)
+            {
+                int n = (int)Math.Ceiling(units / (double)Math.Max(1, per?.GetValueOrDefault(r) ?? 1));
+                double f = Catalog.Fight(CountQuest.Unit(t), n);
+                if (best is null || f < best) best = f;
+            }
+        return best;
+    }
+
+    /// <summary>
+    /// <paramref name="t"/> brought in in its own region (a template that holds it, in one of that template's regions): around the place in
+    /// those regions nearest to <paramref name="at"/> (a town, a ruin, a camp), however far. Null when none can be placed.
+    /// </summary>
+    (int Size, ulong Key)? SpawnHome(World world, Quest q, Target t, Vector2 at, int want)
+    {
+        foreach (var template in Survey.AnyTemplates(Cat, t).OrderBy(x => x, StringComparer.Ordinal))
+        {
+            if (Cat.TemplateRegions.GetValueOrDefault(template) is not { Count: > 0 } regions) continue;
+            SiteInfo? home = null;
+            float best = float.MaxValue;
+            for (int i = 0; i < _data.Sites.Count; i++)
+                if (Access.Site(i) is { } s && Vector2.Distance(s.At, at) is var d && d < best && Access.Region(s.At) is { } r && regions.Contains(r))
+                    (home, best) = (s, d);
+            if (home is null) continue;
+            var there = Survey.Of(world, Access, Cat, home.At, _set.TargetRange);
+            if (SpawnNear(world, q, t, there, want: want, only: [template]) is { } g)
+            {
+                RadiantQuestsMod.Detail($"quest #{q.Id}: {t.Name} brought in at home, near {home.Name.Trim()}");
+                return g;
+            }
+        }
+        return null;
     }
 
     /// <summary>A brought-in group of the quest's by platoon key, or null when it is gone.</summary>

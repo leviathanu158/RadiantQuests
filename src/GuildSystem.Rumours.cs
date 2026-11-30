@@ -291,11 +291,13 @@ public sealed partial class GuildSystem
         var at = seen.OrderBy(m => Vector2.Distance(m, here)).First();
         string where = Vector2.Distance(at, here) < 1500 ? "right around here" : $"{Way(at, here)} of here, {Distance(at, here)}";
         string verb = one ? "was last seen" : "were last seen";
+        // A hunted part: where such animals live, so how far it may be is known (his rule, 2026-11-30).
+        string homes = q.Hunted && BeastHomes([q.TargetId], here) is { Count: > 0 } hs ? $" They live in {Join(hs)}." : "";
         return level switch
         {
-            0 => $"{Who(q)} {verb} roaming {where}.",
-            1 => $"{Who(q)} {verb} roaming {where}{InRegion(at)}.",
-            _ => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Landmark(at, q.Site)}.",
+            0 => $"{Who(q)} {verb} roaming {where}.{homes}",
+            1 => $"{Who(q)} {verb} roaming {where}{InRegion(at)}.{homes}",
+            _ => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Landmark(at, q.Site)}.{homes}",
         };
     }
 

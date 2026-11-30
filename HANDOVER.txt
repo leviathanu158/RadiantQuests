@@ -261,6 +261,22 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.14.1-0.14.3 (2026-11-30, his rules for hunted parts):
+- "A real hunt": real WILD groups anywhere in the world first (nearest to town; never a guild faction's or your animals: Wild()), else
+  a local spawn, else SpawnHome: a template holding the animal, around the place (any site) in that template's own regions nearest the
+  town, however far. More groups until there are enough (up to 4 spawns; a group comes at its own size). The kill quests' "from afar"
+  spawn (any wild region near town) is NOT used for parts any more.
+- "Don't ask for alpha parts": ItemCatalog.AllDrop = races EVERY animal record of which gives the part; supply only asks for parts
+  with such a race, and only those races are hunted.
+- "That should be the difficulty of the quest": the fight for enough animals (PartFight: the easiest such race, ceil(units / per)
+  bodies, Catalog.Fight as a hunt) raises the quest's score (max of the goods' price score and the fight); at most 8 animals for one
+  order (PartAnimals; his test asked 59 Goat Horn, about 30 animals).
+- "Some way to know how far": the hunted rumour adds where such animals live: "... They live in Border Zone and Okran's Gulf." (BeastHomes
+  of all races giving the part, local region first, two at most).
+- VERIFIED: Great Beak Thing Tooth no longer offered at C/A/S; Goat Horn C -> real goats; Goat Horn A (59, before the cap) -> springboks
+  brought in at home near Berko, "a good walk off", regions named. The 8-animal cap (0.14.3) is NOT re-tested in game. mod-check PASS.
+- Enemy drops: still not covered.
+
 STATE 0.14.0 (2026-11-30): HUNTED ANIMAL PARTS (his idea from 2026-11-29, built; the "IDEA TO BUILD" note below is done for animal
 parts; enemy drops are NOT covered yet).
 - ItemCatalog.DropCount: units of a part one body of a race gives (the most any ANIMAL_CHARACTER record of the race gives, "death items").

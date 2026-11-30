@@ -199,7 +199,7 @@ public sealed class SupplyQuest : BringItemsQuest
     /// The themes (his rule: variety like the kill quests): trade goods (goods, food, medicine, drugs, raw meat that is sold somewhere) and
     /// animal parts (what animals' bodies give, from the data: modded animals' parts join by themselves).
     /// </summary>
-    static bool Suits(ItemFacts i, bool food) => (i.AnimalPart && (food || i.Kind is not (ItemKind.Food or ItemKind.RawMeat))
+    static bool Suits(ItemFacts i, bool food) => (i.AnimalPart && Items.AllDrop.ContainsKey(i.Id) && (food || i.Kind is not (ItemKind.Food or ItemKind.RawMeat))
         || i.Rarity is ItemRarity.Common or ItemRarity.Uncommon && (i.Kind is ItemKind.Goods or ItemKind.Medical or ItemKind.Drug
             || food && i.Kind is ItemKind.Food or ItemKind.RawMeat));
 
@@ -230,6 +230,10 @@ public sealed class SupplyQuest : BringItemsQuest
             // (Items that don't stack fill a square each: fewer of them.)
             if (units < 1 || units > (item.Stack > 1 ? MostUnits : MostLoose) || units * item.Weight > MostWeight) continue;
             double score = Difficulty.ScoreForCats(units * item.Price * over);
+            // An animal part's quest is as hard as the hunt for it (his rule, 2026-11-30): the fight for enough of them counts too.
+            // (At most 8 animals for one order: a hunt, not a cull; his test asked 59 horns, about 30 animals.)
+            if (item.AnimalPart && ctx.Guild.PartAnimals(item.Id, units) > 8) continue;
+            if (item.AnimalPart && ctx.Guild.PartFight(item.Id, units) is { } fight) score = Math.Max(score, fight);
             if (Difficulty.RankOf(score) != rank) continue;
             made++;
             yield return new Candidate(new Offer

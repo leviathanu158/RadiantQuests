@@ -102,6 +102,12 @@ public sealed class ItemCatalog
     /// <summary>How many of an animal part one body of a race gives (item id to race id to units; the most any of its animal records gives).</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> DropCount { get; private init; } = new Dictionary<string, IReadOnlyDictionary<string, int>>();
 
+    /// <summary>
+    /// The races EVERY animal of which gives a part (item id to race ids): a part only one kind of the race gives (an alpha's pelt) has none, and
+    /// is never asked for by a supply quest (his rule, 2026-11-30: "just don't ask for alpha parts").
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<string>> AllDrop { get; private init; } = new Dictionary<string, IReadOnlySet<string>>();
+
     /// <summary>The item groups (weapon categories, armour classes and slots), by key ("group:...").</summary>
     public IReadOnlyDictionary<string, ItemGroup> Groups { get; private init; } = new Dictionary<string, ItemGroup>();
 
@@ -309,14 +315,19 @@ public sealed class ItemCatalog
         // Animal parts: what animals' bodies give (their records' death items), by item, with the races that give it.
         var droppedBy = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
         var dropCount = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+        var raceAnimals = new Dictionary<string, int>(StringComparer.Ordinal);
+        var partAnimals = new Dictionary<(string Part, string Race), int>();
         foreach (var r in db.OfType(FcsRecordType.AnimalCharacter))
         {
             if (r.GetReferences("race") is not { Count: > 0 } races) continue;
+            raceAnimals[races[0].TargetStringId] = raceAnimals.GetValueOrDefault(races[0].TargetStringId) + 1;
+            var gives = new HashSet<string>(StringComparer.Ordinal);
             foreach (var e in r.GetReferences("death items"))
                 if (e.Values.Value0 > 0 && db.Find(e.TargetStringId) is { Type: FcsRecordType.Item } part)
                 {
                     if (!droppedBy.TryGetValue(part.StringId, out var set)) droppedBy[part.StringId] = set = new SortedSet<string>(StringComparer.Ordinal);
                     set.Add(races[0].TargetStringId);
+                    if (gives.Add(part.StringId)) partAnimals[(part.StringId, races[0].TargetStringId)] = partAnimals.GetValueOrDefault((part.StringId, races[0].TargetStringId)) + 1;
                     if (!dropCount.TryGetValue(part.StringId, out var per)) dropCount[part.StringId] = per = new Dictionary<string, int>(StringComparer.Ordinal);
                     per[races[0].TargetStringId] = Math.Max(per.GetValueOrDefault(races[0].TargetStringId), e.Values.Value0);
                 }
@@ -381,6 +392,8 @@ public sealed class ItemCatalog
             TownsSelling = townsSelling.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value, StringComparer.Ordinal),
             TemplateChance = templateChance.ToDictionary(kv => kv.Key, kv => (IReadOnlyDictionary<string, float>)kv.Value.ToDictionary(x => x.Key, x => (float)x.Value, StringComparer.Ordinal), StringComparer.Ordinal),
             StockChance = stockChance.ToDictionary(kv => kv.Key, kv => (IReadOnlyDictionary<string, float>)kv.Value, StringComparer.Ordinal),
+            AllDrop = partAnimals.Where(kv => kv.Value >= raceAnimals.GetValueOrDefault(kv.Key.Race)).GroupBy(kv => kv.Key.Part)
+                .ToDictionary(g => g.Key, g => (IReadOnlySet<string>)g.Select(kv => kv.Key.Race).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal),
             DropCount = dropCount.ToDictionary(kv => kv.Key, kv => (IReadOnlyDictionary<string, int>)kv.Value, StringComparer.Ordinal),
             FoundAtTowns = foundAtTowns.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value, StringComparer.Ordinal),
             IllegalAtTown = illegalAtTown,
