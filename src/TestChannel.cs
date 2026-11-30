@@ -170,6 +170,15 @@ internal static class TestChannel
                 return view is null ? "no view" : $"member {view.Member}, rank {Ranks.Name(view.Rank)}, trial due: {view.TrialDue}, rewards due: "
                     + string.Join(",", view.RewardsDue.Select(Ranks.Name)) + $" ({view.RewardChoices.Count} choices: "
                     + string.Join(" ", view.RewardChoices.Take(8).Select(c => c.Key)) + ")";
+            case "deliver":
+                // deliver <quest id>: hand the parcel to its placed recipient (the right-click row's command, without the walk).
+                if (view is null) return "no view";
+                var rcp = view.Recipients.FirstOrDefault(kv => kv.Value == Arg(1));
+                if (rcp.Value != Arg(1)) return "no recipient placed for that quest";
+                Send(new DeliverParcel(Arg(1), rcp.Key) { Tick = tick });
+                return $"sent to {rcp.Key}";
+            case "recipients":
+                return view is null ? "no view" : string.Join(" | ", view.Recipients.Select(kv => $"#{kv.Value}: {kv.Key}"));
             case "asktown":
                 // A townsperson's answer (the open clerk stands in for one).
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";

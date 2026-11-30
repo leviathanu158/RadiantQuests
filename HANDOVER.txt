@@ -261,6 +261,27 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.12.1 (2026-11-29, his courier design, item 9 of his feedback; his answers: spawned named NPC, any friendly town/village,
+right-click hand-over, couriers a bit more often):
+- Offer: a recipient name from the game's own name lists (WorldAccess.RandomName -> PopulationData.Appearances.RandomName) and a
+  template from the destination town's own people now (GuildSystem.RecipientTemplate: residents + bar squads of its current TOWN, not
+  unique, not a trader, led by a CHARACTER, faction not hostile to you). "Deliver a guild parcel to Lids in Admag". No fit: the old
+  clerk delivery (Recipient "").
+- Track (CourierQuest.Recipient): once the parcel (with one of yours) is within 8000 of the town, the recipient is spawned at the town
+  centre (Access.Spawn, tag q.Tag, max 1 member, RecipientKey) and named (CharacterCold.Name, SetName); marked where they stand.
+  Failsafes: placed and later down/dead/gone while you are near -> the guild's other contact (new name, posted); a placed group that
+  vanishes is placed again; after 3 placements, or a spawn that fails, the town's guild clerk takes it (posted). The destination's
+  clerk ALWAYS accepts the parcel too. The group is the quest's (Cleanup keeps it while the quest runs, removes it after, when no one
+  of yours is near).
+- Hand-over: right-click the recipient, "Deliver the guild parcel" (GuildView.Recipients); one of yours walks over (TalkOrder); when the
+  talk starts it ends and DeliverParcel runs: the parcel with one of yours within ClerkReach of them -> Finish (the pay-out, split out
+  of HandInQuest). Test channel: "recipients", "deliver <quest id>".
+- Couriers weigh 2x among the item kinds when a board picks item work (setting "Courier work weight", Boards).
+VERIFIED on rqtestnew: "Deliver a guild parcel to Lids in Admag" -> Lids placed (a Lore Friendly Recruitment guild template) and listed;
+delivered by the test command: "Lids takes the guild parcel. Quest done ... +590 cats". In an earlier run (Hope, a Guild of Surgeons
+template) the placed person vanished each look and was placed again forever: now capped at 3, then the clerk. The right-click row and
+the walk-over: HE CHECKS. mod-check PASS.
+
 STATE 0.12.0 (2026-11-29, his feedback file "Problems identified for Radiant Quests.txt", items 1-10; item 8 doesn't exist):
 (1) Animal parts: shops that sell them are named too (LikelyStock lowered to 0.25: named towns get their stock made sure of anyway).
 (2) Townsfolk answers: each line names its quest ("Bring 4 Hemp: \"...\""), posted to the message log (Notices.Post), not only a toast.

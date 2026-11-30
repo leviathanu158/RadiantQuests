@@ -89,6 +89,10 @@ public sealed class Offer
     public bool Strays;
     /// <summary>Item quests: the town (site) the goods go to (courier), or -1.</summary>
     public int DestSite = -1;
+    /// <summary>Courier (his design, 2026-11-29): the person the parcel is for, by name, and the town squad template they are placed from
+    /// ("" none: the destination's guild clerk takes it).</summary>
+    public string Recipient = "";
+    public string RecipientTemplate = "";
     /// <summary>Recover quests: who carries the item (a faction id).</summary>
     public string Carrier = "";
     /// <summary>A guild trial (his rules, 2026-11-25): 1 the entry trial, 2 a rank trial; 0 ordinary work.</summary>
@@ -187,6 +191,10 @@ public sealed class Quest
     public int Spawns;
     /// <summary>Item quests: the town (site) the goods go to (courier), or -1.</summary>
     public int DestSite = -1;
+    /// <summary>Courier (his design, 2026-11-29): the person the parcel is for, by name, and the town squad template they are placed from
+    /// ("" none: the destination's guild clerk takes it).</summary>
+    public string Recipient = "";
+    public string RecipientTemplate = "";
     /// <summary>Recover quests: who carries the item (a faction id).</summary>
     public string Carrier = "";
     /// <summary>Item quests: one of yours has held the quest's own item (a parcel, a recovered item).</summary>
@@ -209,6 +217,9 @@ public sealed class Quest
     public int Ambushes;
     /// <summary>Courier: the ambush group chasing now (its platoon key; 0 none), since when (game hours), and the tick it was last given orders.</summary>
     public ulong AmbushKey;
+    /// <summary>Courier: the placed recipient's group (platoon key, 0 none yet) and how many times one was placed.</summary>
+    public ulong RecipientKey;
+    public int RecipientSpawns;
     public double AmbushSince;
     public long AmbushOrdered;
     /// <summary>Courier: where the ambush last knew the courier to be (a sneaking courier unseen is searched for there).</summary>
@@ -410,6 +421,10 @@ public sealed class Quest
         h.Add(NextRoll);
         h.Add(Ambushes);
         h.Add(AmbushKey);
+        h.Add(RecipientKey);
+        h.Add(RecipientSpawns);
+        h.Add(Rng.StableHash(Recipient));
+        h.Add(Rng.StableHash(RecipientTemplate));
         h.Add(AmbushSince);
         h.Add(AmbushOrdered);
         h.Add(SeenX);
@@ -549,6 +564,7 @@ public sealed class GuildState
                 h.Add(o.Age);
                 h.Add(o.Strays);
                 h.Add(o.DestSite);
+                h.Add(Rng.StableHash(o.Recipient));
                 h.Add(Rng.StableHash(o.Carrier));
                 h.Add(o.MinWorth);
                 h.Add(o.Trial);
@@ -590,6 +606,9 @@ public sealed record HandInPicked(CharacterId Clerk, int QuestId, IReadOnlyList<
 
 /// <summary>Ask a townsperson what they have heard of your guild work (free, vague; his rule 2026-11-25).</summary>
 public sealed record AskTownsfolk(CharacterId Npc) : GuildCommand;
+
+/// <summary>Hand a courier quest's parcel to its recipient (the right-click row, when the talk starts).</summary>
+public sealed record DeliverParcel(int QuestId, CharacterId Npc) : GuildCommand;
 
 /// <summary>Take the guild trial now due (the entry trial, or a rank trial) at this clerk.</summary>
 public sealed record TakeTrialCmd(CharacterId Clerk) : GuildCommand;

@@ -48,6 +48,8 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public IReadOnlyList<RewardChoice> RewardChoices { get; init; } = [];
     /// <summary>Factions (indices) your fight quests are after: their people are never asked for rumours (his rule, 2026-11-25).</summary>
     public IReadOnlySet<int> TargetFactions { get; init; } = new HashSet<int>();
+    /// <summary>Courier recipients placed in the world now (person to quest id): the right-click "Deliver the guild parcel" row.</summary>
+    public IReadOnlyDictionary<CharacterId, int> Recipients { get; init; } = new Dictionary<CharacterId, int>();
     /// <summary>The pick window's list (a hand-in of goods being chosen), or null.</summary>
     public HandInView? HandIn { get; init; }
 }
@@ -121,6 +123,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                     case TakeTrialCmd tt: TakeTrial(world, tt.Clerk); break;
                     case ClaimRankReward rr: ClaimReward(world, rr); break;
                     case AskTownsfolk at: AskTown(world, at); break;
+                    case DeliverParcel dp: Deliver(world, dp); break;
                     case ShowHandIn sh: OpenHandIn(world, sh.Clerk, sh.QuestId); break;
                     case HandInPicked hp: HandInPick(world, hp); break;
                     case ToggleMarkers tm:
@@ -410,6 +413,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             Age = offer.Age,
             Strays = offer.Strays,
             DestSite = offer.DestSite,
+            Recipient = offer.Recipient,
+            RecipientTemplate = offer.RecipientTemplate,
             Carrier = offer.Carrier,
             MinWorth = offer.MinWorth,
             Trial = offer.Trial,
@@ -456,6 +461,12 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         // The quest type's part of the hand-in (items, a parcel, the right town): it may refuse, and then nothing is paid.
         if (QuestTypes.Of(q.Kind) is { } handType && !handType.HandIn(world, this, q, clerk)) return;
+        Finish(world, q, clerk.FactionName);
+    }
+
+    /// <summary>A quest handed in (its own part done): ended and paid (cats, rep, faction points and relations by the share you did).</summary>
+    void Finish(World world, Quest q, string factionName)
+    {
         End(world, q);
         // Targets someone else beat are not paid for (bugs and stuck ones are): cats, rep, points and relations by the share you did.
         double share = q.PayShare;
@@ -470,7 +481,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             // Faction work: full points with the faction (and relations), only a share of guild rep (his rule, 2026-11-24).
             int relation = (int)Math.Floor((q.Relation >= 0 ? q.Relation : Ranks.Relation(q.Rank, 0)) * share);
             int guildRep = (int)Math.Round(rep * Math.Clamp(_set.FactionGuildRep, 0, 1));
-            RadiantQuestsMod.Toast($"Quest done for {clerk.FactionName}: {q.Describe()}. +{cats} cats, +{rep} {clerk.FactionName} points, "
+            RadiantQuestsMod.Toast($"Quest done for {factionName}: {q.Describe()}. +{cats} cats, +{rep} {factionName} points, "
                 + $"+{guildRep} guild rep" + (relation > 0 ? $", relations +{relation}." : ".") + cut);
             GainPoints(q.GiverFaction, rep);
             Access.ChangeRelation(world, _data.FactionIndex(q.GiverFaction), relation, "Guild quest");
@@ -648,6 +659,35 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     public void RemoveSpawned(World world, Quest q) => Access.ReleaseNatural(world, q.Tag);
 
     long _lastCleanup = long.MinValue / 2;
+
+    /// <summary>Courier recipients placed and standing now (person to quest id), filled by the courier's look; display only.</summary>
+    readonly Dictionary<CharacterId, int> _recipients = [];
+
+    /// <summary>Notes a courier's recipient for the right-click row (or clears the quest's entry).</summary>
+    public void SetRecipient(int questId, CharacterId who)
+    {
+        foreach (var k in _recipients.Where(kv => kv.Value == questId).Select(kv => kv.Key).ToList()) _recipients.Remove(k);
+        if (who != CharacterId.None) _recipients[who] = questId;
+    }
+
+    /// <summary>
+    /// A courier's parcel handed to its recipient (his design, 2026-11-29: right-click them, your carrier walks over and hands it in when they
+    /// talk): the parcel must be with one of yours within reach of them.
+    /// </summary>
+    void Deliver(World world, DeliverParcel d)
+    {
+        if (_s.Quests.FirstOrDefault(x => x.Id == d.QuestId) is not { Kind: ItemQuestKinds.Courier } q) return;
+        if (!_recipients.TryGetValue(d.Npc, out int qid) || qid != q.Id || Access.At(world, d.Npc) is not { } at) return;
+        if (!Access.TakeCarried(world, at, ClerkReachUnits, ItemCatalog.ParcelRecord, 1, q.Tag))
+        {
+            RadiantQuestsMod.Toast($"{q.Recipient}: \"You have it? Then hand it over.\" (the one carrying the parcel must be close)");
+            return;
+        }
+        SetRecipient(q.Id, CharacterId.None);
+        RadiantQuestsMod.Toast($"{q.Recipient} takes the guild parcel.");
+        Finish(world, q, Cat.FactionNames.GetValueOrDefault(q.GiverFaction, q.GiverFaction));
+        _dirty = true;
+    }
 
     /// <summary>The world's slow step: the only serial step where groups may be removed (Meitou's rule).</summary>
     public void SlowWorld(World world)
@@ -984,6 +1024,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RewardsDue = [.. _s.RewardsDue],
             RewardChoices = _s.RewardsDue.Count > 0 ? (_rewardChoices ??= RewardChoices()) : [],
             TargetFactions = TargetFactionSet(),
+            Recipients = new Dictionary<CharacterId, int>(_recipients),
         });
     }
 

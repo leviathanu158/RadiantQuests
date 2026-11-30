@@ -85,6 +85,31 @@ public sealed partial class GuildSystem : ITradeObserver
     }
 
     /// <summary>The town owned now by a faction that would deal with you (a delivery's possible ends), with where it is.</summary>
+    /// <summary>
+    /// A squad template a courier's recipient can be placed from in town <paramref name="site"/> (his design, 2026-11-29): one of the town's own
+    /// people as it is now (residents and bar squads of its current TOWN), not a unique squad, not a trader, led by a person (not an animal),
+    /// of a faction not hostile to you. Null when the town has none.
+    /// </summary>
+    public string? RecipientTemplate(int site, Dice dice)
+    {
+        if (site < 0 || site >= _data.Sites.Count) return null;
+        var town = _data.Sites[site].Town;
+        var fits = new List<string>();
+        foreach (var id in town.Residents.Concat(town.BarSquads).Select(l => l.Id).Distinct().OrderBy(x => x, StringComparer.Ordinal))
+        {
+            if (_data.Db.Find(id) is not { Type: Meitou.Data.Fcs.FcsRecordType.SquadTemplate } rec) continue;
+            Meitou.Data.Gameplay.SquadTemplate t;
+            try { t = Meitou.Data.Gameplay.SquadTemplate.From(rec); } catch { continue; }
+            if (t.IsUnique || t.IsTrader) continue;
+            string? first = t.Leader?.Id ?? t.Squad.FirstOrDefault().Id;
+            if (first is null || _data.Db.Find(first) is not { Type: Meitou.Data.Fcs.FcsRecordType.Character }) continue;
+            int f = Access.SpawnFaction(id);
+            if (f < 0 || f == _data.PlayerFaction || Access.Hostile(f, _data.PlayerFaction)) continue;
+            fits.Add(id);
+        }
+        return fits.Count == 0 ? null : fits[dice.Int(0, fits.Count - 1)];
+    }
+
     /// <summary>The faction (index) that owns town <paramref name="site"/> now, or -1.</summary>
     public int OwnerOf(int site) => site >= 0 && site < _data.Sites.Count && _data.Sites[site].Town.Faction is { } f ? _data.FactionIndex(f) : -1;
 

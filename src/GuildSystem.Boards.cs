@@ -370,7 +370,10 @@ public sealed partial class GuildSystem
         }
         var kinds = from.Select(c => c.Offer.Kind).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
         if (kinds.Count == 0) return false;
-        string kind = kinds[dice.Int(0, kinds.Count - 1)];
+        // (Courier work weighs more among the item kinds: his call, 2026-11-29, a setting.)
+        int ki = dice.Weighted([.. kinds.Select(k => k == ItemQuestKinds.Courier ? Math.Max(0, RadiantQuestsMod.Settings.CourierWeight) : 1.0)]);
+        if (ki < 0) return false;
+        string kind = kinds[ki];
         var within = from.Where(c => c.Offer.Kind == kind).ToList();
         int i = dice.Weighted([.. within.Select(c => c.Weight)]);
         if (i < 0) return false;
@@ -418,7 +421,7 @@ public sealed partial class GuildSystem
     {
         Kind = o.Kind, TargetId = o.TargetId, TargetName = o.TargetName, Rank = o.Rank, Need = o.Need, Group = o.Group, GroupSize = o.GroupSize,
         PlatoonKey = o.PlatoonKey, Score = o.Score, Stray = o.Stray, HasAt = o.HasAt, AtX = o.AtX, AtZ = o.AtZ, Dangerous = o.Dangerous,
-        Age = o.Age, Strays = o.Strays, DestSite = o.DestSite, Carrier = o.Carrier, MinWorth = o.MinWorth, Hours = o.Hours, Trial = o.Trial,
+        Age = o.Age, Strays = o.Strays, DestSite = o.DestSite, Recipient = o.Recipient, RecipientTemplate = o.RecipientTemplate, Carrier = o.Carrier, MinWorth = o.MinWorth, Hours = o.Hours, Trial = o.Trial,
     };
 
     /// <summary>

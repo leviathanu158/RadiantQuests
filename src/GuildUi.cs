@@ -244,6 +244,8 @@ public sealed class GuildUi : IUiExtension
 
     /// <summary>The townsperson one of yours was sent to ask about guild work (the row above), and until when (host clock).</summary>
     static Meitou.Simulation.CharacterId s_askingTo;
+    /// <summary>The recipient one of yours was sent to hand a parcel to, and the quest.</summary>
+    static (Meitou.Simulation.CharacterId Npc, int Quest) s_deliverTo;
     static long s_askUntil;
 
     /// <summary>Whether you hold quests a townsperson could have heard of.</summary>
@@ -252,6 +254,23 @@ public sealed class GuildUi : IUiExtension
     static IEnumerable<UiMenuVerb> Verbs(UiMenuContext m)
     {
         if (GuildSystem.View is not { } v) return [];
+        // A courier's recipient (his design, 2026-11-29): "Deliver the guild parcel"; one of yours walks over, and it is handed in as they talk.
+        if (v.Recipients.TryGetValue(m.Target.Id, out int parcelQuest))
+        {
+            var t = m.Target;
+            var who = m.Selected.ToList();
+            return [new UiMenuVerb("Deliver the guild parcel", () =>
+            {
+                if (who.Count == 0)
+                {
+                    RadiantQuestsMod.Toast("Select the one carrying the parcel.");
+                    return;
+                }
+                m.Enqueue(new Meitou.Simulation.Dialogue.TalkOrder(who[0], t.Id) { Tick = m.Tick });
+                s_deliverTo = (t.Id, parcelQuest);
+                s_askUntil = Environment.TickCount64 + 5 * 60 * 1000;
+            })];
+        }
         // Townsfolk (his rules, 2026-11-25): a right-click row "Ask about guild work", shown only on people who will talk about it today (so
         // the row itself tells you who), never enemies, animals or the people your quests are after. One of yours walks over and asks.
         if (!v.Clerks.ContainsKey(m.Target.Id))
@@ -300,6 +319,14 @@ public sealed class GuildUi : IUiExtension
         if (!view.Clerks.ContainsKey(d.Conversation.Npc))
         {
             var npc = d.Conversation.Npc;
+            if (s_deliverTo.Npc == npc && Environment.TickCount64 <= s_askUntil)
+            {
+                int qid = s_deliverTo.Quest;
+                s_deliverTo = (default, 0);
+                d.Leave();
+                Send(new DeliverParcel(qid, npc) { Tick = Tick });
+                yield break;
+            }
             if (s_askingTo == npc && Environment.TickCount64 <= s_askUntil)
             {
                 s_askingTo = default;

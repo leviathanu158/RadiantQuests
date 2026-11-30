@@ -724,6 +724,23 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         return n;
     });
 
+    /// <summary>Debug: what became of the platoon with key <paramref name="key"/>.</summary>
+    public string PlatoonState(World world, ulong key) => Guard(Area.Groups, "?", () =>
+        world.Platoons.All.FirstOrDefault(p => p.Key == key) is { } p
+            ? $"id {p.Id} dead {p.Dead} tag '{p.ModTag}' spawned {p.ModSpawned} size {p.Size} squad {p.SquadId} at {p.Position.X:0},{p.Position.Y:0}"
+            : "no such platoon");
+
+    /// <summary>A random name from the game's own name lists (null: the install has none).</summary>
+    public string? RandomName(ulong roll, bool female) => Guard<string?>(Area.People, null, () => data.Appearances?.RandomName(female, roll));
+
+    /// <summary>Gives <paramref name="c"/> the name <paramref name="name"/> (a courier's recipient the mod placed).</summary>
+    public bool SetName(World world, CharacterId c, string name) => Guard(Area.People, false, () =>
+    {
+        if (!world.Characters.TryResolveNext(c, out int s) || world.Characters.Cold(s) is not { } cold) return false;
+        cold.Name = name;
+        return true;
+    });
+
     /// <summary>Removes every item tagged <paramref name="tag"/> from everyone in the world and the ground (a quest's items when it ends).</summary>
     public int RemoveTagged(World world, string tag) => Guard(Area.Items, 0, () =>
     {

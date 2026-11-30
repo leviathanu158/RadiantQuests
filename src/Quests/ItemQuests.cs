@@ -386,10 +386,15 @@ public sealed class CourierQuest : IQuestType
             var town = towns[ctx.Dice.Int(0, towns.Count - 1)];
             towns.Remove(town);
             double score = Math.Clamp(Math.Max(DistanceScore(Vector2.Distance(town.At, here)), ItemQuestKinds.ScoreIn(rank, ctx.Dice)), lo, hi * 0.999);
+            // The person it is for (his design, 2026-11-29): a name from the game's own lists, placed from one of the town's own kinds of people.
+            // No fitting people (or no names): the town's guild clerk takes it, as before.
+            string place = town.Name.Trim();
+            string? template = ctx.Guild.RecipientTemplate(town.Index, ctx.Dice);
+            string? name = template is null ? null : ctx.Guild.Access.RandomName(ctx.Dice.Next(), ctx.Dice.Chance(0.5));
             yield return new Candidate(new Offer
             {
-                Kind = Kind, TargetId = ItemCatalog.ParcelRecord, TargetName = town.Name.Trim(), Rank = rank, Need = 1, DestSite = town.Index,
-                Score = score,
+                Kind = Kind, TargetId = ItemCatalog.ParcelRecord, TargetName = name is null ? place : $"{name.Trim()} in {place}", Rank = rank, Need = 1,
+                DestSite = town.Index, Score = score, Recipient = name?.Trim() ?? "", RecipientTemplate = name is null ? "" : template!,
             }, 1, true);
         }
     }
@@ -440,7 +445,8 @@ public sealed class CourierQuest : IQuestType
             return TrackResult.Failed;
         }
         q.SaleSeen = false;
-        markers.Add(dest.At);
+        var to = Recipient(world, guild, q, p, dest);
+        markers.Add(to ?? dest.At);
         // Stolen by the ambush (his rule): win it back within the hour while one of yours keeps within reach of it, or it fails.
         if (q.StolenSince >= 0)
         {
@@ -582,11 +588,78 @@ public sealed class CourierQuest : IQuestType
         RadiantQuestsMod.Detail($"quest #{q.Id}: ambush {q.Ambushes} stops chasing ({why})");
     }
 
+    /// <summary>How near the destination one of yours carrying the parcel must come for the recipient to be placed (the town loads by then).</summary>
+    const float PlaceReach = 8000;
+
+    /// <summary>How many recipients a courier may have placed before the town's guild clerk takes the parcel instead.</summary>
+    const int MostRecipients = 3;
+
+    /// <summary>
+    /// The recipient (his design, 2026-11-29): placed in the town (one person of the town's own kind, named) once the parcel nears it, marked
+    /// where they are. Failsafes: one placed but gone, down or dead while you're near the town is replaced by another contact of the guild there
+    /// (a new name, said so); after three, or when nobody can be placed, the town's guild clerk takes the parcel. Null: no marker of them.
+    /// </summary>
+    static Vector2? Recipient(World world, GuildSystem guild, Quest q, WorldAccess.TaggedItem p, SiteInfo dest)
+    {
+        if (q.Recipient.Length == 0) { guild.SetRecipient(q.Id, CharacterId.None); return null; }
+        var g = guild.GroupByKey(world, q, q.RecipientKey);
+        PersonFacts? who = g is null ? null
+            : guild.Access.Members(world, g.Id).Where(m => !m.Down && !m.Taken).Select(m => (PersonFacts?)m).FirstOrDefault();
+        if (who is { } w && guild.Access.At(world, w.Id) is { } at)
+        {
+            guild.SetRecipient(q.Id, w.Id);
+            if (world.Characters.NameOf(w.Id) != q.Recipient) guild.Access.SetName(world, w.Id, q.Recipient);
+            return at;
+        }
+        guild.SetRecipient(q.Id, CharacterId.None);
+        bool near = p.Yours && Vector2.Distance(p.At, dest.At) <= PlaceReach;
+        if (!near) return null;
+        // Placed before and now gone or down while you are at the town: the guild's other contact (or, after three, the clerk).
+        if (q.RecipientKey != 0 && g is not null && guild.Access.Loaded(world, g.Id) && who is null)
+        {
+            if (q.RecipientSpawns >= MostRecipients)
+            {
+                Notices.Post($"{q.Recipient} can't take the parcel. Hand it to the guild clerk in {dest.Name.Trim()} instead.");
+                q.Recipient = "";
+                return null;
+            }
+            string old = q.Recipient;
+            q.Recipient = guild.Access.RandomName(Rng.Mix((ulong)q.Id * 0x9E3779B97F4A7C15UL + (ulong)q.RecipientSpawns), q.RecipientSpawns % 2 == 0)?.Trim() ?? "";
+            q.RecipientKey = 0;
+            if (q.Recipient.Length == 0) return null;
+            q.TargetName = $"{q.Recipient} in {dest.Name.Trim()}";
+            Notices.Post($"{old} can't take the parcel any more. The guild's other contact in {dest.Name.Trim()} is {q.Recipient}.");
+        }
+        if (q.RecipientKey != 0 && g is not null) return null;   // placed, not loaded yet
+        if (q.RecipientKey != 0) RadiantQuestsMod.Detail($"quest #{q.Id}: recipient group {q.RecipientKey} gone: {guild.Access.PlatoonState(world, q.RecipientKey)}");
+        // (Failsafe: a placed person who keeps vanishing - his test, a town's own kind of squad the game took back - stops after three tries.)
+        if (q.RecipientSpawns >= MostRecipients)
+        {
+            Notices.Post($"{q.Recipient} isn't in {dest.Name.Trim()}. Hand the parcel to the guild clerk there instead.");
+            q.Recipient = "";
+            return null;
+        }
+        int faction = guild.Access.SpawnFaction(q.RecipientTemplate);
+        var (size, key) = faction < 0 ? (0, 0UL) : guild.Access.Spawn(world, faction, q.RecipientTemplate, q.DestSite, dest.At, q.Tag, 1);
+        q.RecipientSpawns++;
+        if (size <= 0 || key == 0)
+        {
+            RadiantQuestsMod.Log($"quest #{q.Id}: the recipient couldn't be placed ({q.RecipientTemplate}); the clerk takes the parcel");
+            Notices.Post($"{q.Recipient} isn't in {dest.Name.Trim()}. Hand the parcel to the guild clerk there instead.");
+            q.Recipient = "";
+            return null;
+        }
+        q.RecipientKey = key;
+        RadiantQuestsMod.Detail($"quest #{q.Id}: recipient {q.Recipient} placed in {dest.Name.Trim()} ({q.RecipientTemplate})");
+        return null;
+    }
+
     public bool HandIn(World world, GuildSystem guild, Quest q, ClerkInfo clerk)
     {
+        // (The destination's guild clerk always takes it too: a failsafe when the recipient can't be found.)
         if (clerk.Site != q.DestSite)
         {
-            RadiantQuestsMod.Toast($"This parcel is for the clerk in {q.TargetName}.");
+            RadiantQuestsMod.Toast($"This parcel is for {q.TargetName}.");
             return false;
         }
         if (guild.Access.TakeCarried(world, new Vector2(clerk.Position.X, clerk.Position.Z), GuildSystem.ClerkReachUnits, ItemCatalog.ParcelRecord, 1, q.Tag))

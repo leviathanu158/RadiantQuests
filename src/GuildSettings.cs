@@ -161,6 +161,10 @@ public sealed class GuildSettings
     [Setting("Item quests", Hint = "Supply, find, courier and recover quests (the item framework). Off: only the fighting quests.")]
     public bool ItemQuests { get; set; } = true;
 
+    [Setting("Courier work weight", Min = 0, Max = 5, Step = 0.5, SubGroup = "Boards",
+        Hint = "How much more often item work is a courier job than each other kind of item work. 1: the same; 2: twice as often.")]
+    public double CourierWeight { get; set; } = 2;
+
     [Setting("Food in supply quests", Hint = "Supply quests may ask for food and meat. Your squad eats food it carries when hungry, so keep other food on them or an order may be eaten on the way.")]
     public bool SupplyFood { get; set; } = true;
 
