@@ -135,7 +135,7 @@ internal static class TestChannel
             case "targets":
                 if (view is null) return "no view yet";
                 return view.Quests.Count == 0 ? "no quests" : string.Join(" | ", view.Quests.Select(q =>
-                    $"#{q.Id} {q.Text}: {q.Targets.Count} groups" + (q.Targets.Count > 0
+                    $"#{q.Id} {q.Text}: {q.Tracked} groups ({q.Targets.Count} on the map)" + (q.Targets.Count > 0
                         ? " at " + string.Join(" ", q.Targets.Select(t => string.Create(CultureInfo.InvariantCulture, $"{t.X:0},{t.Y:0}")))
                         : "")));
             case "families":
@@ -147,6 +147,11 @@ internal static class TestChannel
                 Send(new TestSkip(hours) { Tick = tick });
                 return "sent";
             case "offer":
+            case "variety":
+                // variety <days>: the open clerk's town's boards for that many days (none kept), summed up in the log.
+                if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
+                Send(new TestVariety(clerks[s_openIndex].Id, Math.Max(1, Arg(1))) { Tick = tick });
+                return "sent (see log: variety)";
             case "take":
                 // offer <kind> <rank 0-6>: one offer of that kind on the open clerk's board (see the log for its slot).
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";

@@ -73,7 +73,8 @@ Start-Sleep 1
 Rq @("open $idx") | Out-Null
 Start-Sleep 1
 $board = GeneralPart (Report)
-$offers = [regex]::Matches($board, '\[(\d+)\] (\w+) ([^|]+?) (\d+)c (\d+)r( taken)?( locked)?')
+# (Trials are not board quests: an entry or rank trial borrows a board quest's target, so they are left out of the board checks.)
+$offers = @([regex]::Matches($board, '\[(\d+)\] (\w+) ([^|]+?) (\d+)c (\d+)r( taken)?( locked)?') | Where-Object { $_.Groups[3].Value -notmatch 'trial' })
 # His board rules (2026-11-23): a rank you have reached shows its minimum (E: 3) up to the cap (5-7); ranks above yours are rolls.
 $atE = @($offers | Where-Object { $_.Groups[2].Value -eq 'E' })
 $dd = @($offers | Where-Object { $_.Groups[2].Value -eq 'D' })
@@ -93,17 +94,20 @@ Check "variant factions grouped (Dust Raiders -> Dust Bandits)" ($fam -match 'Du
 $kill = $offers | Where-Object { $_.Groups[3].Value -like 'Defeat*Dust Bandits*' -and -not $_.Groups[6].Success -and -not $_.Groups[7].Success } | Select-Object -First 1
 if (-not $kill) { $kill = $offers | Where-Object { $_.Groups[3].Value -like 'Defeat*' -and -not $_.Groups[6].Success -and -not $_.Groups[7].Success } | Select-Object -First 1 }
 $hunt = $offers | Where-Object { $_.Groups[3].Value -like 'Hunt*' -and -not $_.Groups[6].Success -and -not $_.Groups[7].Success } | Select-Object -First 1
+$before = @([regex]::Matches((Result (Rq @("quests"))), '#(\d+)') | ForEach-Object { $_.Groups[1].Value })
 $accept = @(); if ($kill) { $accept += "accept $($kill.Groups[1].Value)" }; if ($hunt) { $accept += "accept $($hunt.Groups[1].Value)" }
 Rq $accept | Out-Null
 Start-Sleep 1
 $quests = Result (Rq @("quests"))
-$ids = @([regex]::Matches($quests, '#(\d+)') | ForEach-Object { $_.Groups[1].Value })
+# (Only the quests taken now: a save may hold others.)
+$ids = @([regex]::Matches($quests, '#(\d+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $before -notcontains $_ })
 Check "accepted a kill and a hunt quest while paused" ($ids.Count -eq $accept.Count -and $ids.Count -ge 1) $quests
 
 # 5. Target groups: found or spawned, within range, marked
 Run 6
 $targets = Result (Rq @("targets"))
-$withGroups = [regex]::Matches($targets, ': (\d+) groups') | Where-Object { [int]$_.Groups[1].Value -gt 0 }
+# (The groups each new quest tracks; fights show on the map only when you are near, his rule since 0.11.)
+$withGroups = @($ids | Where-Object { $targets -match "#$_ [^|]*?: (\d+) groups" -and [int]$Matches[1] -gt 0 })
 Check "every quest has target groups" (@($withGroups).Count -eq $ids.Count) $targets
 $spawned = Session | Select-String 'radiantquests: quest #\d+: (none in range, spawned|none in range and)' | ForEach-Object { $_.Line -replace 'mod\s+radiantquests: ', '' }
 Check "spawn when none in range (info)" $true $(if ($spawned) { $spawned -join '; ' } else { "groups already in range, nothing spawned" })

@@ -108,6 +108,9 @@ public sealed partial class GuildSystem
             _dirty = true;
             return;
         }
+        // The picked goods are counted now (the count from what you carry is made every few seconds: a hand-in right after picking the goods up
+        // said "Not done yet: 0/5", found in the 2026-11-29 bug test).
+        q.Have = Math.Max(q.Have, Math.Min(q.Need, q.Delivered + units));
         Picked = picked;
         try { HandInQuest(world, new HandIn(p.Clerk, p.QuestId) { Tick = world.Tick }); }
         finally { Picked = null; }

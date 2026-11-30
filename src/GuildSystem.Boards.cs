@@ -133,6 +133,37 @@ public sealed partial class GuildSystem
             + " | faction: " + string.Join("; ", board.FactionOffers.Select(o => $"{Ranks.Name(o.Rank)} {o.Describe()}")));
     }
 
+    /// <summary>
+    /// Test channel (his request, 2026-11-29: keep an eye on quest variety): the clerk's town's board made for <paramref name="days"/> days ahead
+    /// (none kept), then per tab and rank: offers a board, the kinds, how many different targets, the most repeated ones, the difficulty bands.
+    /// </summary>
+    void TestVarietySurvey(World world, CharacterId clerk, int days)
+    {
+        if (!_clerks.TryGetValue(clerk, out var info)) { RadiantQuestsMod.Log("variety: no such clerk"); return; }
+        long period = Period(world);
+        var all = new List<(string Tab, Offer O)>();
+        for (int k = 0; k < Math.Clamp(days, 1, 60); k++)
+        {
+            var b = new Board { Site = info.Site, Day = period + 1000 + k, GiverFaction = info.Faction };
+            Fill(world, b, new Vector2(info.Position.X, info.Position.Z));
+            all.AddRange(b.Offers.Select(o => ("General", o)));
+            all.AddRange(b.FactionOffers.Select(o => ("Faction", o)));
+        }
+        RadiantQuestsMod.Log($"variety at {info.TownName} ({info.FactionName}), {days} boards, your rank {Ranks.Name(Rank)}:");
+        foreach (var tab in new[] { "General", "Faction" })
+            for (int r = 0; r <= Ranks.Top; r++)
+            {
+                var os = all.Where(a => a.Tab == tab && a.O.Rank == r).Select(a => a.O).ToList();
+                if (os.Count == 0) continue;
+                string kinds = string.Join(", ", os.GroupBy(o => o.Kind).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"));
+                var targets = os.GroupBy(o => o.Kind + ":" + o.TargetName).OrderByDescending(g => g.Count()).ToList();
+                string top = string.Join(", ", targets.Take(5).Select(g => $"{g.Key} x{g.Count()}"));
+                string bands = string.Join(", ", os.GroupBy(o => Difficulty.Band(o.Score, o.Rank)).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"));
+                RadiantQuestsMod.Log($"variety {tab} {Ranks.Name(r)}: {os.Count / (double)Math.Max(1, days):0.0} a board; kinds: {kinds}; "
+                    + $"{targets.Count} different of {os.Count}; most: {top}; bands: {bands}");
+            }
+    }
+
     /// <summary>The site of the board being made (for the fallbacks that build their own context).</summary>
     int _boardSite = -1;
 

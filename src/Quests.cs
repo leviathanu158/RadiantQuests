@@ -718,6 +718,8 @@ public sealed record TestBreakSpawn(int QuestId) : GuildCommand;
 public sealed record TestFinish(int QuestId) : GuildCommand;
 
 /// <summary>Test channel only: one offer of a kind and rank on the clerk's board.</summary>
+/// <summary>Test channel: the variety survey (boards of the clerk's town made for <paramref name="Days"/> days, kept nowhere).</summary>
+public sealed record TestVariety(CharacterId Clerk, int Days) : GuildCommand;
 public sealed record TestOfferCmd(CharacterId Clerk, string Kind, int Rank, bool Take = false, string Filter = "") : GuildCommand;
 
 /// <summary>Test channel only: a courier quest's next ambush roll comes now and always hits.</summary>

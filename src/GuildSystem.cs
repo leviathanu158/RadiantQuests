@@ -30,6 +30,8 @@ public sealed record QuestView(int Id, string Text, int Rank, int Have, int Need
     public long RumourRep { get; init; }
     public long ExtendCost { get; init; }
     public bool MarkersHidden { get; init; }
+    /// <summary>Test channel: the places the quest tracks, shown on the map or not (fights show only near).</summary>
+    public int Tracked { get; init; }
 }
 
 public sealed record OfferView(int Slot, string Text, int Rank, long Cats, int Rep, bool Taken, bool Locked, int Relation = 0, string Band = "");
@@ -153,13 +155,16 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                         _s.Promoted = Math.Max(_s.Promoted, _set.RankOf(_s.Lifetime));
                         break;
                     case TestFinish f: TestFinishQuest(world, f.QuestId); break;
+                    case TestVariety tv: TestVarietySurvey(world, tv.Clerk, tv.Days); break;
                     case TestOfferCmd to: TestOffer(world, to.Clerk, to.Kind, to.Rank, to.Take, to.Filter); break;
                     case TestGiveItem tg:
                         if (_s.Quests.FirstOrDefault(x => x.Id == tg.QuestId) is { } gq
                             && Access.NearestYours(world, new Vector2(gq.AnchorX, gq.AnchorZ), ClerkReach * 4) is var who && who != CharacterId.None)
                         {
                             string record = ItemCat.MembersOf(gq.TargetId).OrderBy(r => r, StringComparer.Ordinal).First();
-                            for (int n = 0; n < Math.Max(1, tg.Count); n++) Access.Give(world, who, record, 1);
+                            // (99: what is still needed; gear at the top grade, so its worth is enough.)
+                            int count = tg.Count >= 99 ? Math.Max(1, gq.Need - gq.Have) : Math.Max(1, tg.Count);
+                            for (int n = 0; n < count; n++) Access.Give(world, who, record, 1, level: gq.MinWorth > 0 ? 100 : -1);
                             RadiantQuestsMod.Log($"test: gave {tg.Count} x {record} for quest #{gq.Id}");
                         }
                         break;
@@ -1016,7 +1021,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             q.General ? 0 : (int)Math.Floor((q.Relation >= 0 ? q.Relation : Ranks.Relation(q.Rank, 0)) * q.PayShare))
             { Kind = q.Kind, Site = q.Site, Rumour = q.Rumour, RumourCost = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourCost(q) : 0, MarkersHidden = q.MarkersHidden,
                 RumourRep = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourRepCost(q) : 0,
-                ExtendCost = !q.Done && !q.Extended && q.Deadline < double.MaxValue / 2 ? ExtendCost(q) : 0 }).ToList();
+                ExtendCost = !q.Done && !q.Extended && q.Deadline < double.MaxValue / 2 ? ExtendCost(q) : 0,
+                Tracked = _markers.TryGetValue(q.Id, out var tracked) ? tracked.Count : 0 }).ToList();
         var boards = new Dictionary<int, BoardView>();
         OfferView View(Offer o, int myRank)
         {
