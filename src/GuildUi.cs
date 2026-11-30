@@ -774,7 +774,8 @@ public sealed class GuildUi : IUiExtension
         {
             long due = sel.Price - (sel.Reserved ? sel.Deposit : 0);
             long deposit = (long)Math.Ceiling(sel.Price * 0.1);
-            act.Children.Add(Label("rq-sw-sel", $"{(sel.Qty > 1 ? $"{sel.Qty} x " : "")}{sel.Name}{(sel.Grade >= 0 ? $" (grade {sel.Grade})" : "")}",
+            string selGrade = GuildSystem.GradeName(sel.Record, sel.Grade);
+            act.Children.Add(Label("rq-sw-sel", $"{(sel.Qty > 1 ? $"{sel.Qty} x " : "")}{sel.Name}{(selGrade.Length > 0 ? $" ({selGrade})" : "")}",
                 _title[Math.Max(0, lv - 1)], line, new UiLength(-(200 + 190 + 12) * s, 1)));
             act.Children.Add(Button("rq-sw-buy", sel.Sold ? "Sold" : $"Buy ({due} rep)", _storeBuy, sel.Slot.ToString(), !sel.Sold && due <= view.Balance, 200 * s, lv, false, line));
             act.Children.Add(Button("rq-sw-res", sel.Reserved ? "Held for you" : $"Reserve ({deposit} rep)", _storeReserve, sel.Slot.ToString(),
@@ -810,13 +811,18 @@ public sealed class GuildUi : IUiExtension
     {
         if (!s_storeOpen || s_storeTip is not { } tip || view.Store?.Items.FirstOrDefault(i => i.Slot == tip.Slot) is not { } i) return null;
         var facts = RadiantQuestsMod.Items.Items.GetValueOrDefault(i.Record);
-        var lines = new List<string>
+        var lines = new List<string> { $"{(i.Qty > 1 ? $"{i.Qty} x " : "")}{i.Name}" };
+        // The game's own rows for the item (his request: stats and grade as in the store menu), else our short ones.
+        if (ItemTooltips.Lines(ItemPictures.Player, i.Record, i.Name, i.Qty, i.Grade, facts?.Weight ?? 0) is { Count: > 0 } game)
+            lines.AddRange(game.Skip(1).Take(16).Select(l => l.Value.Length > 0 ? $"{l.Key}: {l.Value}" : l.Key));
+        else
         {
-            $"{(i.Qty > 1 ? $"{i.Qty} x " : "")}{i.Name}",
-            $"{i.Type}{(i.Grade >= 0 ? $", grade {i.Grade}" : "")}   ·   rank {Ranks.Name(i.Rank)}",
-            i.Sold ? "Sold" : i.Reserved ? $"Held for you: {i.Price - i.Deposit} rep left to pay ({i.Deposit} paid)" : $"{i.Price} guild rep",
-        };
-        if (facts is not null) lines.Add($"Weight {facts.Weight * Math.Max(1, i.Qty):0.#} kg");
+            string g = GuildSystem.GradeName(i.Record, i.Grade);
+            lines.Add($"{i.Type}{(g.Length > 0 ? $", {g}" : "")}");
+            if (facts is not null) lines.Add($"Weight {facts.Weight * Math.Max(1, i.Qty):0.#} kg");
+        }
+        lines.Add($"Guild store: rank {Ranks.Name(i.Rank)}   ·   "
+            + (i.Sold ? "Sold" : i.Reserved ? $"held for you, {i.Price - i.Deposit} rep left to pay ({i.Deposit} paid)" : $"{i.Price} guild rep"));
         if (i.Afar) lines.Add("From afar: not this faction's own goods");
         if (!i.Sold && i.Price - (i.Reserved ? i.Deposit : 0) > view.Balance) lines.Add("Not enough rep yet: reserve it to hold it");
         var box = new UiNode("rq-sw-tip")

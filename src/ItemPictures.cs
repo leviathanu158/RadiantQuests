@@ -39,6 +39,9 @@ public static class ItemPictures
         return "store pictures: on";
     }
 
+    /// <summary>The player interface as last seen (the store's tooltips ask it too).</summary>
+    public static object? Player => s_player;
+
     /// <summary>The player interface (from Notices' per-frame hook): where the painter and the item icons live.</summary>
     public static void SetPlayer(object player) => s_player = player;
 

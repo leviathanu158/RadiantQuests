@@ -107,6 +107,16 @@ public sealed partial class GuildSystem
                 int vlo = Math.Max(1, f.ValueLo > 0 ? f.ValueLo : f.Value), vhi = Math.Max(vlo, f.ValueHi > 0 ? f.ValueHi : f.Value);
                 if (vhi < lo || vlo > hi) continue;
                 int grade = vhi == vlo ? 0 : (int)Math.Clamp(Math.Round((mid - vlo) / (vhi - vlo) * 100), 0, 100);
+                // Armour comes only in the game's six grades (Prototype to Masterwork, his report 2026-11-29: "grade 4" was a Prototype):
+                // the grade whose worth is in the band and nearest its middle.
+                if (f.Kind == ItemKind.Armour)
+                {
+                    var best = Meitou.Simulation.Combat.ArmourTooltip.GradeQualities
+                        .Select(q => (Q: q, W: vlo + (vhi - vlo) * q / 100.0)).Where(x => x.W >= lo && x.W <= hi)
+                        .OrderBy(x => Math.Abs(x.W - mid)).Select(x => (int?)x.Q).FirstOrDefault();
+                    if (best is not { } bq) continue;
+                    grade = bq;
+                }
                 double worth = vlo + (vhi - vlo) * grade / 100.0;
                 if (worth >= lo && worth <= hi) fits.Add((f, grade, 1, worth));
             }
@@ -282,7 +292,12 @@ public sealed partial class GuildSystem
         Notices.Post($"Guild crate ({Ranks.Name(c.Rank)}): {(item.Qty > 1 ? $"{item.Qty} x " : "")}{item.Name}{GradeText(item)}.{luck}");
     }
 
-    static string GradeText(StoreItem i) => i.Type is "goods" or "medical" ? "" : $" (grade {i.Grade})";
+    static string GradeText(StoreItem i) => GradeName(i.Record, i.Grade) is { Length: > 0 } g ? $" ({g})" : "";
+
+    /// <summary>The game's grade name of an armour piece at <paramref name="level"/> ("High"), else "" (weapons show theirs in the tooltip).</summary>
+    public static string GradeName(string record, int level) =>
+        level >= 0 && ItemCat.Items.TryGetValue(record, out var f) && f.Kind == ItemKind.Armour
+            ? Meitou.Simulation.Combat.ArmourTooltip.GradeNames[Meitou.Simulation.Combat.ArmourTooltip.GradeOf(level)] + " grade" : "";
 
     // ---- Guild maps (his idea, 2026-11-29): a region's unknown places, one ruin, one ruin known to hold rare finds.
 

@@ -261,6 +261,17 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.13.11 (2026-11-30, his request from 2026-11-29: the store's hover shows the stats and grade as the game's store menu does):
+- ItemTooltips.cs: Meitou's own tooltip rows (TooltipRuntime.ItemLines(ItemTip), reached by name: PlayerInterface.TooltipRuntime
+  property, the nested ItemTip record's 13-argument constructor) for the store item (record, qty, level, weight; quality 100, no maker),
+  cached per item and grade; the store tooltip shows them (up to 16 rows after the name) plus "Guild store: rank X - price". Fallback:
+  our short tooltip. Log at start: "store tooltips: on".
+- Store armour now rolls only the game's six grades (ArmourTooltip.GradeQualities 5/20/40/60/80/95: the one whose worth is in the band,
+  nearest its middle); GradeName shows "High grade" etc. for armour (toasts, the selected line); weapons show their grade in the tooltip.
+- VERIFIED (test channel "store tips", rank A at Squin): Barbaric Cape High grade (blunt 39%, cut 29%...), Scrap Ringer Helm Masterwork,
+  Samurai Legplates Specialist (80); Mace damage rows; Repeating Harpoon Gun Prototype grade, damage 28-36, reload 4-5 s, range 60 m.
+  The look of the tooltip: HE CHECKS. mod-check PASS (0.24.5).
+
 STATE 0.13.10 (2026-11-30, HIS DECISION): the 0.13.8 "credit when one of yours is near" change is REVERTED (GuildSystem.Defeats.cs and
 Quests/KillQuests.cs back to 0.13.7). His words: "The way the mod handles it is already a good way. The player shouldn't be able to abuse
 the system... the player should still be the one who has to down/kill/KO the target." The reported "called off as someone else" bug went

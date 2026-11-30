@@ -191,6 +191,11 @@ internal static class TestChannel
                 switch (sub)
                 {
                     case "open": Send(new OpenStore(sclerk) { Tick = tick }); return "sent";
+                    case "tips":
+                        if (view?.Store is not { } stt) return "no store view (store open first)";
+                        return string.Join(" || ", stt.Items.Take(4).Select(i => $"{i.Name} [{GuildSystem.GradeName(i.Record, i.Grade)}]: "
+                            + (ItemTooltips.Lines(ItemPictures.Player, i.Record, i.Name, i.Qty, i.Grade, RadiantQuestsMod.Items.Items.GetValueOrDefault(i.Record)?.Weight ?? 0)
+                                is { } tl ? string.Join("; ", tl.Take(8).Select(l => $"{l.Key}={l.Value}")) : "no game tooltip")));
                     case "icons":
                         StoreIcons.Start();
                         if (view?.Store is not { } si) return "no store view (store open first)";
