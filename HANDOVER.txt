@@ -261,6 +261,12 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.13.7 (2026-11-29): MEITOU 0.24.4 (release, commit 0b2e24d0e817f1ebcc042c1c9c0f51a2e77f988e; C:\KenshiRef\MeitouClient checked out
+at it; build.ps1 $wantVersion = "0.24.4"; log in versions .24.4). Every member reached by name checked unchanged: PlayerInterface
+Steer/Notice/ExecuteUiAction/FaithfulScreens/UiPainter/ItemCells, MyGuiScreenHost.IsOpen, ItemCells.ItemIcons, UiHost.Control (one
+overload), World.ApplyPausedInterfaceCommands, SpawnPlatoon(..., money, maxMembers), UiPainter IconReady/RenderedIconReady/IconTexture/
+RenderedIconTexture, ItemIcons.Choose. Builds with 0 warnings; mod-check PASS. No code changes. Not started in game on 0.24.4.
+
 STATE 0.13.6 (2026-11-29, his report): (1) FIXED: a courier with a named recipient showed "done" (and lost the recipient's marker) when
 the parcel was near the town, then "undone" when he left; now only handing it over completes it (Have stays 0 while Recipient is set; the
 town's clerk fallback still completes by being near). NOT re-tested in game. (2) FOR NEXT TIME: the store said "grade 4" for Samurai
