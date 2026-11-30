@@ -608,7 +608,7 @@ public sealed class GuildUi : IUiExtension
             && c.Spots.Contains((it.Section, it.X, it.Y)));
         if (choice is null || RadiantQuestsMod.Context?.Folder is not { } folder) return null;
         bool on = s_picks.Contains(choice.Id);
-        // Only the circle takes the click (it holds the press, so the item isn't picked up); the rest of the cell drags as usual.
+        // The whole cell takes the click (his call, 2026-11-29: click the item, not the circle; marked items are not dragged while picking).
         var root = new UiNode($"rq-cell-{it.Index}") { Pickable = false };
         var dot = new UiNode($"rq-celld-{it.Index}")
         {
@@ -616,12 +616,12 @@ public sealed class GuildUi : IUiExtension
             Action = _cellPick,
             Argument = choice.Id,
             Pointer = UiPointerEvents.Release,
-            Placement = new UiPlacement(18, 18, new UiLength(-9, 0.5f), default, null, 1),
+            Placement = UiPlacement.Fill,
         };
         dot.Children.Add(new UiNode($"rq-cellc-{it.Index}", UiNodeKind.Image)
         {
             Image = System.IO.Path.Combine(folder, on ? "circle-full.png" : "circle-open.png"),
-            Placement = new UiPlacement(14, 14, 2, 2),
+            Placement = new UiPlacement(14, 14, new UiLength(-16, 1), 2),
         });
         root.Children.Add(dot);
         return root;

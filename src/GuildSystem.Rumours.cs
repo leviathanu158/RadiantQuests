@@ -26,9 +26,10 @@ public sealed partial class GuildSystem
     static int Day(World world) => (int)Math.Floor(world.GameHours / 24) + 1;
 
     /// <summary>Adds a line to the quest's "heard" log (day-stamped; the newest 6 are kept) and makes it the rumour shown.</summary>
-    static void Heard(Quest q, string line, int day = 0)
+    static void Heard(Quest q, string line, int day = 0, bool lead = true)
     {
-        q.Rumour = line;
+        // (lead false: news for the journal only, the quest's lead stays: his report, 2026-11-29, "1 found in town X" replaced the list.)
+        if (lead) q.Rumour = line;
         string logged = day > 0 ? $"Day {day}: {line}" : line;
         if (q.RumourLog.Count > 0 && q.RumourLog[^1] == logged) return;
         q.RumourLog.Add(logged);
@@ -113,16 +114,15 @@ public sealed partial class GuildSystem
             parts.Add(level switch
             {
                 0 => $"Some shops usually have them, {Far(near.At, from)}.",
-                1 => $"Some shops usually have them, {Far(near.At, from)} to the {Way(near.At, from)}{InRegion(near.At)}.",
+                1 => $"{TownKind(near)}{InRegion(near.At)}, {Far(near.At, from)} to the {Way(near.At, from)}, usually has them.",
                 _ => $"Shops in {Join([.. shops.Take(2).Select(s => s.Name.Trim())])} usually have them ({Way(near.At, from)}).",
             });
-            if (level >= MostRumour)
-            {
-                _named.AddRange(shops.Take(2).Select(s => s.Index));
-                // The towns named really have it (his rule, 2026-11-25): StockSure fills their shops when your squad comes near.
-                foreach (var s in shops.Take(2))
+            if (level >= MostRumour) _named.AddRange(shops.Take(2).Select(s => s.Index));
+            // The towns pointed to really have it (his rule, 2026-11-25), the one a good lead describes too: StockSure fills their shops
+            // before your squad gets there.
+            if (level >= 1)
+                foreach (var s in shops.Take(level >= MostRumour ? 2 : 1))
                     if (!q.StockSites.Contains(s.Index)) q.StockSites.Add(s.Index);
-            }
         }
         if (loot.Count > 0 && (shops.Count == 0 || level == MostRumour || q.Kind == ItemQuestKinds.Find))
         {
@@ -154,7 +154,7 @@ public sealed partial class GuildSystem
     /// The lead a quest's goods come with when taken (his call, 2026-11-25: item work shouldn't be a hunt): Supply the best (the shops' towns by
     /// name, put on your map); Find a direction and region; Gear only the vague word (who wears it): gear needn't point to a shop.
     /// </summary>
-    static int FreeRumourLevel(Quest q) => q.Kind == ItemQuestKinds.Supply ? MostRumour : q.Kind == ItemQuestKinds.Find ? 1 : 0;
+    static int FreeRumourLevel(Quest q) => q.Kind is ItemQuestKinds.Supply or ItemQuestKinds.Find ? 1 : 0;   // (his call, 2026-11-29: a good lead, not the best)
 
     /// <summary>
     /// Supply quests (his call, 2026-11-25): a real shop's stock. When one of yours stands near a trader whose stock holds the goods, say so
@@ -177,13 +177,13 @@ public sealed partial class GuildSystem
         string town = Access.Site(named >= 0 ? named : best.Site)?.Name.Trim() ?? "town";
         string others = shops.Count > 1 ? $" ({shops.Count - 1} more shop{(shops.Count > 2 ? "s" : "")} here too)" : "";
         string line = $"For sale in {town}: {best.Trader} has {best.Units} {q.TargetName}{others}.";
-        Heard(q, line, Day(world));
+        Heard(q, line, Day(world), lead: false);
         _dirty = true;
         RadiantQuestsMod.Toast(line);
     }
 
     /// <summary>How likely a town's shops must be to stock an item for a rumour to name it, or for Supply to ask it (stock is a roll).</summary>
-    const float LikelyStock = 0.6f;
+    const float LikelyStock = 0.25f;   // (named towns get their stock made sure of, so a plausible shop is enough)
 
     /// <summary>
     /// A shop town a rumour named for the goods (his rule, 2026-11-25: "it should be in stock somewhere, not just a possibility"): once its shops
@@ -206,29 +206,41 @@ public sealed partial class GuildSystem
         if (record is null) return;
         foreach (int site in q.StockSites.ToList())
         {
-            if (q.StockedSites.Contains(site)) continue;
-            int added = Access.SeedStock(world, site, record, Math.Max(1, q.Need - q.Have));
-            if (added < 0)
+            if (Access.Site(site) is not { } where) continue;
+            // Stock is made sure of only while none of yours is in the town (his report, 2026-11-29: goods appeared in a shop after he had
+            // bought there): the town loads well before your squad walks in, and a later visit finds it restocked, as a shop would be.
+            bool inside = Access.YoursAtSite(world, site, where.Radius + 300);
+            int added = Access.SeedStock(world, site, record, Math.Max(1, q.Need - q.Have), add: !inside);
+            if (added >= 0)
             {
-                // No shop of the town is in the world. While nobody of yours is there, it just isn't loaded; but one of yours standing in
-                // it for a quarter game hour with still no shop means it has none now (his report, 2026-11-25: Treefall held only a camp).
-                if (!Access.YoursAtSite(world, site, ShoplessLook)) { if (q.ShoplessSite == site) q.ShoplessSite = -1; continue; }
-                if (q.ShoplessSite != site) { (q.ShoplessSite, q.ShoplessSince) = (site, world.GameHours); continue; }
-                if (world.GameHours - q.ShoplessSince < 0.25) continue;
-                q.ShoplessSite = -1;
-                if (!_s.NoShopSites.Contains(site)) _s.NoShopSites.Add(site);
-                q.StockSites.Remove(site);
-                string town = Access.Site(site)?.Name.Trim() ?? "This town";
-                Heard(q, RumourOf(world, q, q.RumourLevel), Day(world));
-                RevealNamed(world);
-                _dirty = true;
-                RadiantQuestsMod.Toast($"Nobody in {town} sells {q.TargetName} any more. {q.Rumour}");
-                return;
+                if (added > 0) RadiantQuestsMod.Detail($"quest #{q.Id}: {added} {record} put in the shops of {where.Name.Trim()} (site {site})");
+                if (q.ShoplessSite == site) q.ShoplessSite = -1;
+                continue;
             }
-            q.StockedSites.Add(site);
+            // No shop of the town is in the world. While nobody of yours is there, it just isn't loaded; but one of yours standing in it
+            // for a quarter game hour with still no shop means it has none now (his report, 2026-11-25: Treefall held only a camp).
+            if (!Access.YoursAtSite(world, site, ShoplessLook)) { if (q.ShoplessSite == site) q.ShoplessSite = -1; continue; }
+            if (q.ShoplessSite != site) { (q.ShoplessSite, q.ShoplessSince) = (site, world.GameHours); continue; }
+            if (world.GameHours - q.ShoplessSince < 0.25) continue;
+            q.ShoplessSite = -1;
+            if (!_s.NoShopSites.Contains(site)) _s.NoShopSites.Add(site);
+            q.StockSites.Remove(site);
+            string town = where.Name.Trim();
+            Heard(q, RumourOf(world, q, q.RumourLevel), Day(world));
+            RevealNamed(world);
             _dirty = true;
-            if (added > 0) RadiantQuestsMod.Detail($"quest #{q.Id}: {added} {record} put in the shops of site {site}");
+            Notices.Post($"Nobody in {town} sells {q.TargetName} any more. {q.Rumour}");
+            return;
         }
+    }
+
+    /// <summary>"A Western Hive village" / "A Shek Kingdom town": the kind of place a good lead describes, by its owner now.</summary>
+    string TownKind(SiteInfo site)
+    {
+        var town = _data.Sites[site.Index].Town;
+        string owner = town.Faction is { } f ? Cat.FactionNames.GetValueOrDefault(f, "") : "";
+        string kind = town.Type == Meitou.Data.Gameplay.TownType.Village ? "village" : "town";
+        return owner.Length > 0 ? $"A {owner} {kind}" : $"A {kind}";
     }
 
     /// <summary>How near a town's centre one of yours must stand for its having no shop to be noticed.</summary>
@@ -406,12 +418,13 @@ public sealed partial class GuildSystem
                 line = RumourOf(world, q, 0, here);
                 if (q.RumourLevel == 0) Heard(q, line, Day(world));
             }
-            told.Add(line);
+            told.Add($"{q.Describe()}: \"{line}\"");
         }
         RevealNamed(world);
         _dirty = true;
-        RadiantQuestsMod.Toast(told.Count == 0 ? $"{name} hasn't heard anything about your work."
-            : $"{name}: \"{string.Join(" ", told.Take(2))}\"");
+        // Each answer names its quest and goes to the message log too, where it stays (his report, 2026-11-29); the journal keeps it.
+        if (told.Count == 0) Notices.Post($"{name} hasn't heard anything about your work.");
+        else foreach (var t in told) Notices.Post($"{name} on {t}");
     }
 
     /// <summary>How likely a townsperson is to have heard anything of one of your quests (the rest know nothing).</summary>

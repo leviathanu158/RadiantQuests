@@ -261,6 +261,28 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.12.0 (2026-11-29, his feedback file "Problems identified for Radiant Quests.txt", items 1-10; item 8 doesn't exist):
+(1) Animal parts: shops that sell them are named too (LikelyStock lowered to 0.25: named towns get their stock made sure of anyway).
+(2) Townsfolk answers: each line names its quest ("Bring 4 Hemp: \"...\""), posted to the message log (Notices.Post), not only a toast.
+(3) Stock made sure of BEFORE your squad gets there: SeedStock now also fills a housed trader's home stock containers (a building trader
+    has no Shop until a trade opens: that is why goods appeared after he bought) and adds only while none of yours is inside the town
+    (radius + 300); a later visit tops up again (as a restock). Traders that sell the item get it first. "For sale" news no longer
+    replaces the quest's lead (Heard(lead: false)). VERIFIED: Hive Village E, 1 of 3 there, 2 put in from outside, "Barman Heft has 3".
+(4) Hand-in: the whole item cell is the click (UiPlacement.Fill, Pointer Release: marked items can't be dragged while picking); the
+    circle is drawn top right. Only what is needed is taken from a stack (TakePicked already removed unit by unit). LOOK: HE CHECKS.
+(5) Free lead for Supply and Find is the GOOD one (level 1): "A Western Hive village, in Vain, not far from here to the north, usually has
+    them." (TownKind: owner + town/village). Its town is made sure of too (StockSites at level 1: one town; level 2: two, named + revealed).
+    Paid rumours again give the names. VERIFIED in game.
+(6) Couriers never go to a town whose owner is hostile to the giving town's owner (OwnerOf, live relations). Not seen in game.
+(7) Failsafe: every look, guild-tagged items ("radiantquests:" prefix) on your characters (bags too) that no listed quest owns are taken
+    back with a message (WorldAccess.RemoveOrphans). Cause of his "parcel, no quests" not found: his quicksave's guild data is intact
+    (rep 545); a 0.23.2 log shows one load with rep 0/0 (a save without guild data). Not seen in game.
+(10) "Defeated the outlaw farmer, it said someone else killed them first": a loner (and a brought-in group with nothing counted) was
+    called off when its target was down and your last blow was over 10 s old (bleeding out); now any blow of yours in the last 2 min
+    (DefeatWindowTicks) keeps the quest going so the defeat check counts it. Not reproduced in game.
+(9) Courier redesign (deliver to a person in almost any town, name + town + marker, hand in by talking): design questions asked of him.
+mod-check PASS (0.24.3, rqtestnew).
+
 STATE 0.11.9 (2026-11-29): MEITOU 0.24.3 (release, commit d79fe2705be670edfa402afbcf294955c1ff56ad; C:\KenshiRef\MeitouClient checked out
 at it; build.ps1 $wantVersion = "0.24.3"; log C:\Kenshi_Meitou\versions\0.24.3\log.txt). Checked: every reflected member unchanged
 (PlayerInterface.Steer(bool)/Notice(string,bool,string)/ExecuteUiAction(string,string)/FaithfulScreens.IsOpen(string),

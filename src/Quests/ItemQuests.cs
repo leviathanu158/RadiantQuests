@@ -374,7 +374,11 @@ public sealed class CourierQuest : IQuestType
     {
         var here = ctx.Survey.At;
         var (near, far) = ItemQuestKinds.CourierReach(rank);
+        // Never to the giver's enemies (his report, 2026-11-29: the Hub's outlaws sent a parcel to Stack, a Holy Nation town they are at war
+        // with): the town that gives the work and the town it goes to must not be hostile to each other now.
+        int giver = ctx.Guild.OwnerOf(ctx.Site);
         var towns = ctx.Guild.FriendlyTowns().Where(t => t.Index != ctx.Site && Vector2.Distance(t.At, here) is var d && d >= near && d <= far)
+            .Where(t => giver < 0 || ctx.Guild.OwnerOf(t.Index) is var o && (o < 0 || o == giver || !ctx.Guild.Access.Hostile(giver, o)))
             .OrderBy(t => t.Index).ToList();
         var (lo, hi) = ItemQuestKinds.Band(rank);
         for (int n = 0; n < Math.Min(2, towns.Count); n++)

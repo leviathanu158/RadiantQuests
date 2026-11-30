@@ -553,6 +553,13 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     void Track(World world)
     {
         _lastTrack = world.Tick;
+        // Failsafe (his report, 2026-11-29): a guild item no running quest owns (a parcel after a load that lost its job) is taken back.
+        int orphans = Access.RemoveOrphans(world, "radiantquests:", _s.Quests.Select(q => q.Tag).ToHashSet(StringComparer.Ordinal));
+        if (orphans > 0)
+        {
+            Notices.Post($"The guild took back {orphans} item{(orphans > 1 ? "s" : "")} from a job it has no record of.");
+            _dirty = true;
+        }
         foreach (var q in _s.Quests.ToList())
         {
             if (QuestTypes.Of(q.Kind) is not { } type) continue;

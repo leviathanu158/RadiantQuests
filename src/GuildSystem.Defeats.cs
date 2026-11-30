@@ -15,6 +15,9 @@ public sealed partial class GuildSystem : ICombatHitObserver
     /// <summary>How long after your side's last blow a knockout or death still counts as your defeat (ticks; two minutes at 30 a second).</summary>
     const long DefeatWindow = 3600;
 
+    /// <summary>The same window, for the quests' own checks (a target your side hit this recently is never "beaten by someone else").</summary>
+    public const long DefeatWindowTicks = DefeatWindow;
+
     /// <summary>The characters your side hit while they were standing, with the tick of the last such blow (hashed: it decides what counts).</summary>
     readonly Dictionary<CharacterId, long> _hits = [];
 

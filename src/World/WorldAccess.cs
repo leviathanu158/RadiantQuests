@@ -513,42 +513,45 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     /// <summary>Whether one of your characters stands within <paramref name="reach"/> of site <paramref name="site"/>'s centre.</summary>
     public bool YoursAtSite(World world, int site, float reach) => Site(site) is { } s && YoursNearPoint(world, s.At, reach);
 
-    public int SeedStock(World world, int site, string record, int units) => Guard(Area.Items, -1, () =>
+    public int SeedStock(World world, int site, string record, int units, bool add = true) => Guard(Area.Items, -1, () =>
     {
         if (Site(site) is not { } where) return -1;
         var table = world.Characters;
-        var shops = new List<(Meitou.Simulation.Trading.Shop Shop, List<Meitou.Simulation.Items.Inventory> Boxes)>();
-        int have = 0;
+        // The town's trade stock as it lies now: squad shops' goods, building shops' containers, and the stock containers of a trader's home
+        // (a housed trader has no shop until a trade opens, but its home's containers hold what it will sell). Each box once.
+        var seen = new HashSet<Meitou.Simulation.Items.Inventory>(ReferenceEqualityComparer.Instance);
+        var boxes = new List<(Meitou.Simulation.Items.Inventory Box, bool Sells)>();
         foreach (var squad in world.Squads.All)
         {
-            // By where the trader stands, not by the squad's town (his save: a mod's town lies on top of Treefall and holds its shops).
-            if (squad.Shop is not { } shop || squad.Dead || !table.TryResolveNext(squad.Leader, out int ls)
+            if (squad.Dead || !table.TryResolveNext(squad.Leader, out int ls)
                 || Vector2.Distance(new Vector2(table.Next[ls].Position.X, table.Next[ls].Position.Z), where.At) > where.Radius + 500) continue;
-            var boxes = shop.Building is null ? [shop.Stock]
-                : shop.Containers.Select(id => world.Fixtures.Find(id)?.Contents).OfType<Meitou.Simulation.Items.Inventory>().ToList();
-            if (boxes.Count == 0) continue;
-            foreach (var box in boxes)
-                foreach (var item in box.All())
-                    if (item.Record == record) have += Math.Max(1, item.Quantity);
-            shops.Add((shop, boxes));
+            bool trader = squad.Shop is not null || RadiantQuestsMod.Items.TemplateChance.ContainsKey(squad.TemplateId);
+            if (!trader) continue;
+            bool sells = RadiantQuestsMod.Items.TemplateChance.TryGetValue(squad.TemplateId, out var at) && at.ContainsKey(record);
+            var mine = new List<Meitou.Simulation.Items.Inventory>();
+            if (squad.Shop is { Building: null } own) mine.Add(own.Stock);
+            if (squad.Shop is { Building: not null } bs)
+                mine.AddRange(bs.Containers.Select(id => world.Fixtures.Find(id)?.Contents).OfType<Meitou.Simulation.Items.Inventory>());
+            if (squad.HomeBuilding is { } home)
+                mine.AddRange(home.Fixtures.Where(f => f.HoldsShopStock).Select(f => world.Fixtures.Find(f.Id)?.Contents).OfType<Meitou.Simulation.Items.Inventory>());
+            foreach (var box in mine)
+                if (seen.Add(box)) boxes.Add((box, sells));
         }
-        if (shops.Count == 0) return -1;
+        if (boxes.Count == 0) return -1;
+        int have = 0;
+        foreach (var (box, _) in boxes)
+            foreach (var item in box.All())
+                if (item.Record == record) have += Math.Max(1, item.Quantity);
         int missing = units - have;
-        RadiantQuestsMod.Detail($"stock check at site {site}: {shops.Count} shop(s), {have} of {units} {record} there");
-        if (missing <= 0) return 0;
-        // One unit at a time, so a full box or a stack limit doesn't lose the rest: each goes to the first box that takes it.
+        if (!add || missing <= 0) return 0;
+        RadiantQuestsMod.Detail($"stock check at {where.Name.Trim()} (site {site}): {boxes.Count} stock box(es), {have} of {units} {record} there");
+        // One unit at a time, into a box of a trader that sells it if there is one, so a full box or a stack limit doesn't lose the rest.
+        var order = boxes.OrderByDescending(b => b.Sells).Select(b => b.Box).ToList();
         int added = 0;
         for (int u = 0; u < missing; u++)
         {
             if (data.Items.Create(record, 1) is not { } one) { RadiantQuestsMod.Log($"stock check: can't make {record}"); break; }
-            bool placed = false;
-            foreach (var (_, boxes) in shops)
-            {
-                foreach (var box in boxes)
-                    if (box.Add(one)) { placed = true; break; }
-                if (placed) break;
-            }
-            if (!placed) break;
+            if (!order.Any(b => b.Add(one))) break;
             added++;
         }
         if (added < missing) RadiantQuestsMod.Detail($"stock check at site {site}: only {added} of {missing} fitted in the shops");
@@ -691,6 +694,34 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         foreach (var g in world.GroundItems.All)
             if (g.Item.ModTag == tag) return new TaggedItem(CharacterId.None, new Vector2(g.Position.X, g.Position.Z), false, false, true);
         return null;
+    });
+
+    /// <summary>
+    /// Takes from your characters (bags included) every item tagged with <paramref name="prefix"/> whose tag is not in <paramref name="live"/>:
+    /// a quest item left over from a job the guild has no record of (his report, 2026-11-29: a parcel and no quest after a load). The count.
+    /// </summary>
+    public int RemoveOrphans(World world, string prefix, IReadOnlySet<string> live) => Guard(Area.Items, 0, () =>
+    {
+        var table = world.Characters;
+        int n = 0;
+        int Sweep(Meitou.Simulation.Items.Inventory inv, int depth)
+        {
+            int k = 0;
+            foreach (var item in inv.All().ToList())
+            {
+                if (item.ModTag.StartsWith(prefix, StringComparison.Ordinal) && !live.Contains(item.ModTag))
+                {
+                    while (inv.RemoveOne(item)) k++;
+                    if (inv.All().Contains(item) && inv.Remove(item)) k++;
+                    continue;
+                }
+                if (depth < 3 && item.Contents is { } inner) k += Sweep(inner, depth + 1);
+            }
+            return k;
+        }
+        for (int s = 0; s < table.Next.Length; s++)
+            if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true, Inventory: { } inv }) n += Sweep(inv, 0);
+        return n;
     });
 
     /// <summary>Removes every item tagged <paramref name="tag"/> from everyone in the world and the ground (a quest's items when it ends).</summary>

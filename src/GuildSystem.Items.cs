@@ -85,6 +85,9 @@ public sealed partial class GuildSystem : ITradeObserver
     }
 
     /// <summary>The town owned now by a faction that would deal with you (a delivery's possible ends), with where it is.</summary>
+    /// <summary>The faction (index) that owns town <paramref name="site"/> now, or -1.</summary>
+    public int OwnerOf(int site) => site >= 0 && site < _data.Sites.Count && _data.Sites[site].Town.Faction is { } f ? _data.FactionIndex(f) : -1;
+
     public IEnumerable<SiteInfo> FriendlyTowns()
     {
         for (int i = 0; i < _data.Sites.Count; i++)

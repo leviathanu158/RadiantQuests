@@ -212,7 +212,9 @@ public abstract class CountQuest : IQuestType
                 markers.Add(loner.At);
                 return TrackResult.Going;
             }
-            if (guild.Fighting(world, q)) return TrackResult.Going;
+            // (His report, 2026-11-29: "I defeated the outlaw farmer and it said someone else killed them first". A target your side hit in the
+            // last two minutes is yours: one that went down later - bleeding out - is counted by the defeat check, never called off here.)
+            if (guild.Fighting(world, q, GuildSystem.DefeatWindowTicks)) return TrackResult.Going;
             RadiantQuestsMod.Toast($"Someone else got to the {Quest.LonerName(q.TargetName)} before you. Called off, no penalty.");
             return TrackResult.CallOff;
         }
@@ -252,7 +254,8 @@ public abstract class CountQuest : IQuestType
         int still = q.Need - q.Have;
         // Its brought-in group was beaten by someone else before you fought: called off, no penalty (the group is cleared up later).
         // (A group given up on - broken or out of reach - is not "beaten": the shortfall below brings a replacement.)
-        if (q.Spawned && q.Have == 0 && groups.Any(g => g.Tag == q.Tag && g.Standing == 0 && !q.Skipped.Contains(g.Key))
+        if (q.Spawned && q.Have == 0 && !guild.Fighting(world, q, GuildSystem.DefeatWindowTicks)
+            && groups.Any(g => g.Tag == q.Tag && g.Standing == 0 && !q.Skipped.Contains(g.Key))
             && !groups.Any(g => g.Tag == q.Tag && g.Standing > 0 && !q.Skipped.Contains(g.Key)))
         {
             RadiantQuestsMod.Toast($"Someone else beat the {q.TargetName} before you got there.");
