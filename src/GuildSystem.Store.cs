@@ -164,15 +164,17 @@ public sealed partial class GuildSystem
     long RegionMapPrice(int places) => QuestsWorth(Math.Clamp(places / 2.0, 1, 5), Rank);
 
     /// <summary>
-    /// The rank a store slot rolls at (his odds, 2026-11-30): two ranks higher 5%, one higher 10% (your rank with the faction adds a little to
-    /// both), one LOWER 20% (so lower-rank goods still show; never below E; priced by the below-your-rank rule), else yours.
+    /// The rank a store slot rolls at (his rules, 2026-11-30): two ranks higher 5%, one higher 10% (your rank with the faction adds a little to
+    /// both); else a rank from E up to yours, leaning to yours (weights 1, 2, ... from E: at B, B 40%, C 30%, D 20%, E 10%), priced by its rank.
     /// </summary>
     int StoreRank(Dice dice, int factionRank)
     {
         double r = dice.Double();
-        double two = 0.05 + 0.004 * factionRank, one = two + 0.10 + 0.01 * factionRank, lower = one + 0.20;
-        int bump = r < two ? 2 : r < one ? 1 : r < lower ? -1 : 0;
-        return Math.Clamp(Rank + bump, 0, Ranks.Top);
+        double two = 0.05 + 0.004 * factionRank, one = two + 0.10 + 0.01 * factionRank;
+        if (r < two) return Math.Min(Ranks.Top, Rank + 2);
+        if (r < one) return Math.Min(Ranks.Top, Rank + 1);
+        int pick = dice.Weighted([.. Enumerable.Range(0, Rank + 1).Select(k => (double)(k + 1))]);
+        return Math.Clamp(pick, 0, Rank);
     }
 
     /// <summary>The store of a town (his rule, 2026-11-30: random per town, the town's faction's goods): its key.</summary>
@@ -195,15 +197,20 @@ public sealed partial class GuildSystem
         store.Items.Clear();
         store.Period = period;
         var own = FactionItems(faction);
-        foreach (var (type, _) in s_storeTypes)
+        // His layout (2026-11-30): 8 slots at E and 2 more every rank (20 at SS), each any item type, each its own rank roll.
+        int slots = 8 + 2 * Rank;
+        for (int n = 0; n < slots; n++)
         {
             // The out-of-faction roll (his rule: as the kill quests' strays): anyone's items now and then.
             bool afar = dice.Chance(Math.Clamp(RadiantQuestsMod.Settings.StoreStrayChance, 0, 1)) || own.Count == 0;
             var pool = afar ? FactionItems(-1) : own;
             int rank = StoreRank(dice, factionRank);
+            var types = s_storeTypes.Select(t => t.Key).OrderBy(_ => dice.Next()).ToList();
             StoreItem? item = null;
-            // Nothing of the type at that rank: the next lower rank that has one (never higher).
-            for (int r = rank; r >= 0 && item is null; r--) item = RollStoreItem(type, r, pool, dice);
+            // Any type at the rolled rank; none of any type there: the next lower rank (never higher).
+            for (int r = rank; r >= 0 && item is null; r--)
+                foreach (var type in types)
+                    if ((item = RollStoreItem(type, r, pool, dice)) is not null) break;
             if (item is null) continue;
             item.Afar = afar;
             store.Items.Add(item);

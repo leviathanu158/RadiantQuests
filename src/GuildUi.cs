@@ -698,20 +698,24 @@ public sealed class GuildUi : IUiExtension
         string reroll = st.HoursToReroll >= 24 ? $"{st.HoursToReroll / 24:0.#} days" : $"{Math.Max(0, st.HoursToReroll):0} hours";
         body.Children.Add(Label("rq-sw-h", $"New stock in {reroll}   ·   reservations left {st.ReservesLeft}", _dim[lv], small));
 
-        // The tiles: four to a row, each the item's picture (kept to its shape), its rank, its price.
-        float inner = win.W - 24;
-        int cols = 4;
+        // The tiles: five to a row in a list that scrolls (8 to 20 items, his layout), each the item's picture (kept to its shape), its rank,
+        // its price.
+        float inner = win.W - 24 - 18;
+        int cols = 5;
         float gap = 6 * s, tile = (inner - gap * (cols - 1)) / cols, priceH = 22 * s;
         int rows = Math.Max(1, (st.Items.Count + cols - 1) / cols);
-        var grid = new UiNode("rq-sw-grid") { Placement = new UiPlacement(UiLength.Fill, rows * (tile + gap)), Flow = UiFlow.Absolute, Pickable = false };
+        float fixedH = small + 6 + (line + 6) * 2 + (small + 6) + (st.Maps.Count > 0 ? (small + 6) + st.Maps.Count * (line + 6) : 0);
+        float gridH = Math.Max(tile + gap, Math.Min(rows * (tile + gap), win.H - 24 - Math.Max(32, 30 * s) - 18 - fixedH - 12));
+        var grid = Scroll("rq-sw-grid", gridH, tile + gap);
+        UiNode? rowNode = null;
         int n = 0;
         foreach (var i in st.Items)
         {
-            float x = n % cols * (tile + gap), y = n / cols * (tile + gap);
+            if (n % cols == 0) grid.Children.Add(rowNode = new UiNode($"rq-sw-row{n / cols}") { Placement = new UiPlacement(UiLength.Fill, tile), Flow = UiFlow.Row, Gap = gap, Pickable = false });
             n++;
             var t = new UiNode($"rq-sw-t{i.Slot}")
             {
-                Placement = new UiPlacement(tile, tile, x, y),
+                Placement = new UiPlacement(tile, tile),
                 Style = s_storeSel == i.Slot ? _tileOn : _tile,
                 Action = _storeTile,
                 Argument = i.Slot.ToString(),
@@ -761,7 +765,7 @@ public sealed class GuildUi : IUiExtension
                 Style = _badge,
                 Placement = new UiPlacement(UiLength.Fill, priceH, 0, Bottom: 0),
             });
-            grid.Children.Add(t);
+            rowNode!.Children.Add(t);
         }
         body.Children.Add(grid);
 
