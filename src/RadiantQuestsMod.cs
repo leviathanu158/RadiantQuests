@@ -28,11 +28,14 @@ public sealed class RadiantQuestsMod : IMod
         c.AddSettings(Settings);
 
         var overrides = Overrides.Load(c.Folder, Log);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         Catalog = Catalog.Build(c.Data, Log, overrides);
+        long fightMs = sw.ElapsedMilliseconds;
         // Items: the shared base of every item quest (supply, courier, recover, rare finds) and of item rewards. A failure leaves item quests
         // off and the fighting quests running.
         try { Items = ItemCatalog.Build(c.Data, Log, overrides); }
         catch (Exception e) { Log($"items: catalog failed, item quests off: {e.GetType().Name}: {e.Message}"); }
+        Log($"catalogs built in {sw.ElapsedMilliseconds} ms (fights {fightMs} ms, items {sw.ElapsedMilliseconds - fightMs} ms)");
         if (Settings.Debug) foreach (var note in Items.Checks.Take(40)) Log("check: " + note);
         if (Settings.Debug) foreach (var note in Catalog.Checks) Log("check: " + note);
         Log($"catalog: {Catalog.Hunts.Count} animal kinds to hunt, {Catalog.Culls.Count} groups to cull, {Catalog.GuildFactions.Count} guild factions, {Catalog.Lairs.Count} lairs");

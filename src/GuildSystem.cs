@@ -110,6 +110,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         {
             if (c is not GuildCommand) continue;
             RadiantQuestsMod.Detail($"command at tick {world.Tick}: {c}");
+            using var timed = Perf.Time("cmd " + c.GetType().Name);
             try
             {
                 switch (c)
@@ -221,7 +222,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     /// <summary>Runs one engine part; a failure is logged (at most once a minute) and the rest of the tick goes on.</summary>
     void Guarded(string part, Action a)
     {
-        try { a(); }
+        try { using (Perf.Time(part)) a(); }
         catch (Exception e)
         {
             long now = Environment.TickCount64;
@@ -565,7 +566,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     {
         _lastTrack = world.Tick;
         // Failsafe (his report, 2026-11-29): a guild item no running quest owns (a parcel after a load that lost its job) is taken back.
-        int orphans = Access.RemoveOrphans(world, "radiantquests:", _s.Quests.Select(q => q.Tag).ToHashSet(StringComparer.Ordinal));
+        int orphans = Perf.Time("track orphans", () => Access.RemoveOrphans(world, "radiantquests:", _s.Quests.Select(q => q.Tag).ToHashSet(StringComparer.Ordinal)));
         if (orphans > 0)
         {
             Notices.Post($"The guild took back {orphans} item{(orphans > 1 ? "s" : "")} from a job it has no record of.");
@@ -575,10 +576,11 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         {
             if (QuestTypes.Of(q.Kind) is not { } type) continue;
             var markers = new List<Vector2>();
-            var result = type.Track(world, this, q, markers);
+            TrackResult result;
+            using (Perf.Time("track " + q.Kind)) result = type.Track(world, this, q, markers);
             _markers[q.Id] = markers;
-            FightNews(world, q, markers);
-            StockNews(world, q);
+            using (Perf.Time("track fight news")) FightNews(world, q, markers);
+            using (Perf.Time("track stock")) StockNews(world, q);
             if (result == TrackResult.CallOff)
             {
                 End(world, q);
@@ -985,6 +987,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     void Publish(World world)
     {
+        using var timed = Perf.Time("publish");
         RefreshHandIn(world);
         _dirty = false;
         _lastPublish = world.Tick;

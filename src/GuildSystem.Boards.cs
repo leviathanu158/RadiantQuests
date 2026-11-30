@@ -25,6 +25,7 @@ public sealed partial class GuildSystem
 
     Board BoardFor(World world, ClerkInfo clerk)
     {
+        using var timed = Perf.Time("board");
         long period = Period(world);
         _s.Boards.RemoveAll(b => b.Day != period);
         if (_s.Boards.FirstOrDefault(b => b.Site == clerk.Site) is { } have) return have;
@@ -99,6 +100,7 @@ public sealed partial class GuildSystem
     /// <summary>Makes the board's offers for both tabs (replacing the untaken ones).</summary>
     void Fill(World world, Board board, Vector2 at)
     {
+        using var timedFill = Perf.Time("board fill");
         var dice = new Dice(world.Seed ^ Rng.Mix((ulong)board.Day * 0x9E3779B97F4A7C15UL) ^ Rng.Mix((ulong)(board.Site + 1) * 0xC2B2AE3D27D4EB4FUL)
             ^ Rng.Mix((ulong)board.Rerolls + 0x51));
         var survey = Survey.Of(world, Access, Cat, at, _set.TargetRange);
@@ -148,6 +150,7 @@ public sealed partial class GuildSystem
             {
                 try
                 {
+                    using var timedKind = Perf.Time("offers " + type.Kind);
                     foreach (var c in type.Candidates(ctx, b)) byRank[WithDanger(c.Offer, allGroups)].Add(c);
                 }
                 catch (Exception e) { RadiantQuestsMod.Log($"{type.Kind} offers skipped: {e.GetType().Name}: {e.Message}"); }
@@ -240,7 +243,7 @@ public sealed partial class GuildSystem
                 var pool = new List<Candidate>();
                 foreach (var type in generalTypes)
                 {
-                    try { pool.AddRange(type.Candidates(local, b)); }
+                    try { using var timedKind = Perf.Time("offers " + type.Kind); pool.AddRange(type.Candidates(local, b)); }
                     catch (Exception e) { RadiantQuestsMod.Log($"{type.Kind} offers skipped: {e.GetType().Name}: {e.Message}"); }
                 }
                 if (Pick([.. pool.Where(c => !c.Offer.Stray)], used, offers, dice)) break;

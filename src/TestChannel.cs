@@ -177,6 +177,9 @@ internal static class TestChannel
                 if (rcp.Value != Arg(1)) return "no recipient placed for that quest";
                 Send(new DeliverParcel(Arg(1), rcp.Key) { Tick = tick });
                 return $"sent to {rcp.Key}";
+            case "perf":
+                // perf: where the mod's time went since the last "perf" (costliest first), then starts over.
+                return Perf.Report();
             case "recipients":
                 return view is null ? "no view" : string.Join(" | ", view.Recipients.Select(kv => $"#{kv.Value}: {kv.Key}"));
             case "asktown":

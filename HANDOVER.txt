@@ -261,6 +261,16 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.12.2 (2026-11-29, his request: reassess tools, optimize where needed). New tool: Perf.cs (named timers: calls, total, mean, worst)
+around the tick parts (Guarded), commands, each quest kind's track, stock news, orphans, publish, board fill and each kind's offers, and
+the UI builds (overlay, cells, trade marks, hand-in button, map markers); test channel "perf" prints and resets; the log says how long
+the catalogs took at start ("catalogs built in 912 ms": fights 385, items 527).
+MEASURED on rqtestnew (5 quests, 60 s): UI overlay ~0.11-0.18 ms a frame (worst 8 ms); tracking every 5 s mean 3.6 ms, worst 42 ms
+(first look after taking quests: courier 15.7, hunt 11.7, stock 8.2); publish 0.16 ms; everything else under 1 ms.
+A NEW BOARD (new town or new day) takes ~1.75 s: Supply offers 118 ms per rank (14 calls), because SitesSelling with odds reads every
+town's live traders for every candidate item. HIS DECISION: do NOT replace it with a per-day stock index ("If it's slightly
+unoptimized for better and more consistent function then don't change it"). Only optimizations with identical results, asked first.
+
 STATE 0.12.1 (2026-11-29, his courier design, item 9 of his feedback; his answers: spawned named NPC, any friendly town/village,
 right-click hand-over, couriers a bit more often):
 - Offer: a recipient name from the game's own name lists (WorldAccess.RandomName -> PopulationData.Appearances.RandomName) and a

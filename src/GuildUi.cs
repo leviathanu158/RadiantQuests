@@ -351,7 +351,9 @@ public sealed class GuildUi : IUiExtension
     }
 
     /// <summary>The nearest groups of each hunt and kill quest's target, red, with the quest as label and tooltip.</summary>
-    static IEnumerable<UiMapMarker> Markers(UiMapContext m)
+    static IEnumerable<UiMapMarker> Markers(UiMapContext m) => Perf.Time("ui map markers", () => MarkersOf(m).ToList());
+
+    static IEnumerable<UiMapMarker> MarkersOf(UiMapContext m)
     {
         if (!RadiantQuestsMod.Settings.MapMarkers || GuildSystem.View is not { } view) yield break;
         var colour = new Vector4(0.95f, 0.30f, 0.20f, 1);
@@ -364,6 +366,7 @@ public sealed class GuildUi : IUiExtension
 
     UiNode Overlay(UiFrameContext f)
     {
+        using var timed = Perf.Time("ui overlay");
         try
         {
             TestChannel.Poll();
@@ -628,6 +631,7 @@ public sealed class GuildUi : IUiExtension
     /// </summary>
     UiNode? Cell(UiScreenContext ctx)
     {
+        using var timed = Perf.Time("ui cells");
         if (!s_open || ctx.Item is not { } cell || GuildSystem.View is not { } view || !PickShown(view)) return null;
         // The item in this cell now (what it is and where it lies), not the cell's place in a list: a moved or swapped item keeps its mark.
         var it = cell.Item;
@@ -661,6 +665,7 @@ public sealed class GuildUi : IUiExtension
     /// </summary>
     UiNode? TradeMarks(UiScreenContext ctx)
     {
+        using var timed = Perf.Time("ui trade marks");
         if (ctx.Snapshot.Trade is not { } trade || GuildSystem.View is not { } view || RadiantQuestsMod.Context?.Folder is not { } folder) return null;
         var wanted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var q in view.Quests)
@@ -686,6 +691,7 @@ public sealed class GuildUi : IUiExtension
     /// <summary>The hand-in button on the inventory window: "Hand in (picked/needed)", enabled once enough are picked.</summary>
     UiNode? InventoryHandIn(UiScreenContext ctx)
     {
+        using var timed = Perf.Time("ui hand-in button");
         if (!s_open || GuildSystem.View is not { } view || !PickShown(view)) return null;
         var hv = view.HandIn!;
         int units = hv.Choices.Where(c => s_picks.Contains(c.Id) && c.Problem.Length == 0).Sum(c => c.Units);
