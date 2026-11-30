@@ -261,6 +261,12 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+IDEA TO BUILD (his note, 2026-11-29, not started): item quests for goods that come from killing animals or enemies (animal parts, and
+anything enemies drop):
+- If none that drop it are nearby, SPAWN a group of them, big enough to drop the amount needed (like the kill quests bring targets in).
+- If some live nearby naturally, the player gets a RUMOUR about them (where they were seen, as fight rumours do).
+- Possible extension: "hunted item" quests that use enough REAL nearby enemies that drop it before spawning any, just like kill quests.
+
 STATE 0.13.5 (2026-11-29, his "thorough bug test"; he also wants an eye kept on QUEST VARIETY and difficulty scaling: "fun is directly
 proportional to variety, within types and across types, and how well scaled they are"). NEXT after the bug clean: guild buildings and
 NPCs, then the faction quest rework.
