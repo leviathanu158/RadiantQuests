@@ -1,4 +1,4 @@
-# Radiant Quests for Meitou (v0.13.11)
+# Radiant Quests for Meitou (v0.14.0)
 
 Repeatable guild work for Kenshi on **Meitou** (the open-source Kenshi engine). Talk to a bartender, choose *Adventurers' Guild*, take a
 job, do it, and get paid in cats and guild rep. Rep raises your guild rank from E to SS, and higher ranks open harder, better-paid work.

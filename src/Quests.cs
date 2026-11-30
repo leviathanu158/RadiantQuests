@@ -262,6 +262,12 @@ public sealed class Quest
     public bool MarkersHidden;
     /// <summary>A day more was bought for it at the store (once per quest).</summary>
     public bool Extended;
+    /// <summary>
+    /// Supply of an animal part (his idea, 2026-11-29): the animals that give it were tagged near the town or brought in (its groups carry the
+    /// quest's tag), so it has their rumours and markers as a hunt does; <see cref="HuntName"/> is what they are ("Bull").
+    /// </summary>
+    public bool Hunted;
+    public string HuntName = "";
     /// <summary>The place the best rumour names (marked on the map once bought, his rule 2026-11-24), if any.</summary>
     public bool HasHint;
     public float HintX, HintZ;
@@ -452,6 +458,8 @@ public sealed class Quest
         h.Add(RumourLevel);
         h.Add(MarkersHidden);
         h.Add(Extended);
+        h.Add(Hunted);
+        h.Add(Rng.StableHash(HuntName));
         h.Add(HasHint);
         h.Add(HintX);
         h.Add(HintZ);

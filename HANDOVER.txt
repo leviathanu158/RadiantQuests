@@ -261,6 +261,23 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.14.0 (2026-11-30): HUNTED ANIMAL PARTS (his idea from 2026-11-29, built; the "IDEA TO BUILD" note below is done for animal
+parts; enemy drops are NOT covered yet).
+- ItemCatalog.DropCount: units of a part one body of a race gives (the most any ANIMAL_CHARACTER record of the race gives, "death items").
+- Supply of an animal part: on accept GuildSystem.StartHunt: the nearest real untagged groups near the town that hold a race giving it are
+  tagged with the quest's tag until enough parts (Standing x per body); short of that a group is brought in (SpawnNear, then from afar:
+  stray) sized ceil(still / per), 1-8. Then Quest.Hunted + HuntName; IsFight(q) is true for it, so it gets hunt-style rumours (Who:
+  "Goats (they carry Goat Horn) were last seen roaming ..."), paid fresh rumours, townsfolk answers, and markers only when near (or the
+  "Fight markers always" setting). No item rumour on accept for it. Delivery is unchanged (carry the parts, hand in at the clerk).
+- Failsafe (Track): no tagged group standing and still short: StartHunt again after 6 game hours, at most 3 times ("the guild has word of
+  more X around"). End: real groups untagged (RemoveSpawned); brought-in ones cleared by Cleanup.
+- Nothing found or brought in: an ordinary supply job (its old rumour of where the beasts live).
+- VERIFIED on rqtestnew: Goat Horn -> real goats tagged (20 horns' worth), rumour north-west; Silver Wolf Alpha Pelt -> none near Squin,
+  one Silver Wolf brought in from afar (west of town), rumour points there. mod-check PASS (0.24.5).
+- KNOWN LIMIT: animals are matched by RACE; an "alpha" part may come only from one animal record of the race (an alpha), and a brought-in
+  ordinary one may not drop it (the failsafe retries, it could miss again). Fix later: match by the animal records that list the part.
+  Also plural is a plain "s" ("Silver Wolfs").
+
 STATE 0.13.11 (2026-11-30, his request from 2026-11-29: the store's hover shows the stats and grade as the game's store menu does):
 - ItemTooltips.cs: Meitou's own tooltip rows (TooltipRuntime.ItemLines(ItemTip), reached by name: PlayerInterface.TooltipRuntime
   property, the nested ItemTip record's 13-argument constructor) for the store item (record, qty, level, weight; quality 100, no maker),

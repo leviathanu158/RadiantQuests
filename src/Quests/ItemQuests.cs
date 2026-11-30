@@ -113,7 +113,12 @@ public abstract class BringItemsQuest : IQuestType
 
     public abstract IEnumerable<Candidate> Candidates(BoardContext ctx, int rank);
 
-    public bool Accept(World world, GuildSystem guild, Quest q, Offer offer, Vector2 at) => true;
+    public virtual bool Accept(World world, GuildSystem guild, Quest q, Offer offer, Vector2 at)
+    {
+        // An animal part: its animals are found (or brought in) and followed, as a hunt (his idea, 2026-11-29).
+        if (q.Kind == ItemQuestKinds.Supply && Items.Items.TryGetValue(q.TargetId, out var f) && f.AnimalPart) guild.StartHunt(world, q, at);
+        return true;
+    }
 
     public bool Counts(Quest q, PersonFacts person, string race, string familyHead) => false;
 
@@ -129,6 +134,21 @@ public abstract class BringItemsQuest : IQuestType
         // No markers for where to get goods (his rule, 2026-11-24): the clerk's rumour tells (GuildSystem.Rumours); the best rumour's place
         // is marked once bought.
         if (q.HasHint && !q.Done) markers.Add(new Vector2(q.HintX, q.HintZ));
+        // A hunted part: where its animals are (shown when near, as a hunt's); none left standing and still short: another group after six
+        // game hours, three times at most (killed by others, or not enough parts from them).
+        if (q.Hunted && !q.Done)
+        {
+            var groups = guild.Access.Groups(world).Where(g => g.Tag == q.Tag && g.Standing > 0).ToList();
+            markers.AddRange(groups.Select(g => g.At));
+            if (groups.Count == 0 && q.Have < q.Need && q.Refills < 3 && world.GameHours - q.LastRefill >= 6)
+            {
+                q.Refills++;
+                guild.StartHunt(world, q, new Vector2(q.AnchorX, q.AnchorZ));
+                q.LastRefill = world.GameHours;
+                if (guild.Access.Groups(world).Any(g => g.Tag == q.Tag && g.Standing > 0))
+                    RadiantQuestsMod.Toast($"{q.Describe()}: the guild has word of more {q.HuntName} around.");
+            }
+        }
         return TrackResult.Going;
     }
 
@@ -158,7 +178,11 @@ public abstract class BringItemsQuest : IQuestType
         return true;
     }
 
-    public void End(World world, GuildSystem guild, Quest q) { }
+    /// <summary>Real groups tagged for a hunted part go back to the world; brought-in ones are cleared away later.</summary>
+    public void End(World world, GuildSystem guild, Quest q)
+    {
+        if (q.Hunted) guild.RemoveSpawned(world, q);
+    }
 
 }
 

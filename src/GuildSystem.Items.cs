@@ -243,6 +243,51 @@ public sealed partial class GuildSystem : ITradeObserver
         return false;
     }
 
+    /// <summary>
+    /// A Supply quest for an animal part (his idea, 2026-11-29): the animals that give it, enough of them for what is still needed (a body gives
+    /// the catalog's count): real groups near the town first (tagged for the quest, nearest first, as kill quests do), else a group brought in.
+    /// Then the quest has their rumours and markers as a hunt. Nothing found and nothing brought in: the quest stays an ordinary supply job.
+    /// </summary>
+    public void StartHunt(World world, Quest q, Vector2 at)
+    {
+        if (!ItemCat.Items.TryGetValue(q.TargetId, out var item) || item.DroppedBy is not { Length: > 0 } races) return;
+        var per = ItemCat.DropCount.GetValueOrDefault(q.TargetId);
+        var options = races.OrderBy(r => r, StringComparer.Ordinal)
+            .Select(r => (Race: r, T: Cat.FindTarget(Catalog.Hunt, r), Per: Math.Max(1, per?.GetValueOrDefault(r) ?? 1)))
+            .Where(o => o.T is not null).ToList();
+        if (options.Count == 0) return;
+        int still = Math.Max(1, q.Need - q.Have);
+        int units = 0;
+        string name = "";
+        var survey = Survey.Of(world, Access, Cat, at, _set.TargetRange);
+        foreach (var g in survey.Groups.Where(g => g.Tag.Length == 0 && g.Standing > 0).OrderBy(g => Vector2.Distance(g.At, at)).ThenBy(g => g.Id))
+        {
+            if (units >= still) break;
+            var keys = Survey.KeysOf(Cat, g).ToHashSet(StringComparer.Ordinal);
+            var o = options.FirstOrDefault(o => keys.Contains(Survey.Key(Catalog.Hunt, o.Race)));
+            if (o.T is null || !Access.TagGroup(world, g.Key, q.Tag)) continue;
+            units += g.Standing * o.Per;
+            if (name.Length == 0) name = o.T.Name;
+        }
+        if (units < still && _set.SpawnTargets)
+        {
+            var o = options[0];
+            int want = Math.Clamp((int)Math.Ceiling((still - units) / (double)o.Per), 1, 8);
+            // (None of them live around here: brought in from where they do live, as the kill quests' strays.)
+            if ((SpawnNear(world, q, o.T!, survey, want: want) ?? SpawnNear(world, q, o.T!, survey, want: want, stray: true)) is { } g)
+            {
+                units += g.Size * o.Per;
+                if (name.Length == 0) name = o.T!.Name;
+            }
+        }
+        if (units == 0) return;
+        q.Hunted = true;
+        q.HuntName = name.Trim();
+        q.LastRefill = world.GameHours;
+        _dirty = true;
+        RadiantQuestsMod.Detail($"quest #{q.Id}: {q.TargetName} from {q.HuntName}: enough for {units} marked");
+    }
+
     /// <summary>A brought-in group of the quest's by platoon key, or null when it is gone.</summary>
     public GroupInfo? GroupByKey(World world, Quest q, ulong key) =>
         key == 0 ? null : Access.Groups(world).FirstOrDefault(g => g.Key == key && g.Tag == q.Tag);

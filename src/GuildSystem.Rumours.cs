@@ -20,7 +20,7 @@ public sealed partial class GuildSystem
     static bool HasRumours(Quest q) => q.Kind is ItemQuestKinds.Supply or ItemQuestKinds.Gear or ItemQuestKinds.Find || IsFight(q);
 
     /// <summary>Hunts and kills (found by rumour, his rule 2026-11-25); a camp to clear keeps its marker.</summary>
-    public static bool IsFight(Quest q) => q.Kind is Catalog.Hunt or Catalog.Cull or GroupQuest.KindId;
+    public static bool IsFight(Quest q) => q.Kind is Catalog.Hunt or Catalog.Cull or GroupQuest.KindId || q.Hunted;
 
     /// <summary>The day of the game (1 = the first).</summary>
     static int Day(World world) => (int)Math.Floor(world.GameHours / 24) + 1;
@@ -275,7 +275,7 @@ public sealed partial class GuildSystem
     }
 
     /// <summary>What a fight quest is after, as people say it: "The Fell Hyena", "The Dust Bandits", "The Dust Bandit Loner", "A group of 7 Dust Bandits".</summary>
-    static string Who(Quest q) => CountQuest.IsLoner(q) ? "The " + Quest.LonerName(q.TargetName)
+    static string Who(Quest q) => q.Hunted ? $"{q.HuntName}{(q.HuntName.EndsWith('s') ? "" : "s")} (they carry {q.TargetName})" : CountQuest.IsLoner(q) ? "The " + Quest.LonerName(q.TargetName)
         : q.Kind == GroupQuest.KindId ? $"A group of {q.GroupSize} {q.TargetName}" : "The " + q.TargetName;
 
     /// <summary>
