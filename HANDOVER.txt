@@ -282,7 +282,7 @@ NPCs, then the faction quest rework.
   * Crates: +3 rank seen twice in a few dozen opens this session; 162-crate measure earlier gave 1.9% (+3) vs his 1%: worth a re-check.
 - Not done this session: courier and progression re-tests (both verified earlier), mod-check of 0.13.5, re-run of the fixed scenario.
   He set the fixed scenario re-run and guild buildings/NPCs (+ the faction rework) for LATER. mod-check (meitou-tools mod-check, the
-  determinism check) is routine after each build: run it at the start of next session on 0.13.5.
+  determinism check) is routine after each build: 0.13.5 PASS (run at the end of the session).
 
 STATE 0.13.4 (2026-11-29, his rule "force them to be rendered if they are in the shop"): ItemPictures.cs. The store asks Meitou's own
 picture painter for each item, as inventory cells do (ItemIcons.Choose: a PNG file, or a picture rendered from the model, made on
