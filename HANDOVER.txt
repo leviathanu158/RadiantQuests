@@ -261,6 +261,15 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.14.4-0.14.5 (2026-11-30, his rules):
+- Before accepting: an animal part's offer shows where its animals live (Offer.Note, shown after the quest on the board; PartNote): e.g.
+  "Bring 1 Grievewraith Horn (Grievewraiths and Grievewraith Matriarchs, found in Berserker Country or Skinner's Roam)". VERIFIED.
+- The FIRST rumour of a hunted part is the best level (MostRumour: region + the nearest named place, revealed on the map), since the
+  animals may move on: "... a good walk off, in Spider Plains, near Berko. They live in ...". VERIFIED.
+- His call: the FULL amount is hunted even if you already carry some (a carried-first version in 0.14.4 was reverted in 0.14.5);
+  handing in what you carry always works; brought-in animals are cleared away after the quest ends exactly as a kill quest's (End
+  untags real groups; Cleanup despawns brought-in ones once none of yours is near). mod-check PASS.
+
 STATE 0.14.1-0.14.3 (2026-11-30, his rules for hunted parts):
 - "A real hunt": real WILD groups anywhere in the world first (nearest to town; never a guild faction's or your animals: Wild()), else
   a local spawn, else SpawnHome: a template holding the animal, around the place (any site) in that template's own regions nearest the

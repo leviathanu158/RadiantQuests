@@ -1027,7 +1027,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         OfferView View(Offer o, int myRank)
         {
             var (c, r) = _set.ReduceBelowRank ? Ranks.BelowRankPay(myRank - o.Rank) : (1.0, 1.0);
-            string limit = o.Hours < 0 ? "  (no time limit)" : o.Hours > 0 ? $"  ({o.Hours / 24:0.#} days)" : "";
+            string limit = (o.Note.Length > 0 ? $"  ({o.Note})" : "") + (o.Hours < 0 ? "  (no time limit)" : o.Hours > 0 ? $"  ({o.Hours / 24:0.#} days)" : "");
             return new OfferView(o.Slot, o.Describe() + limit, o.Rank, (long)Math.Round(o.Cats * c * _set.CatsMult),
                 (int)Math.Round(o.Rep * r * _set.RepMult), o.Taken, o.Rank > myRank, o.Relation, Difficulty.Band(o.Score, o.Rank));
         }

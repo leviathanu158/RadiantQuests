@@ -97,6 +97,8 @@ public sealed class Offer
     public string Carrier = "";
     /// <summary>A guild trial (his rules, 2026-11-25): 1 the entry trial, 2 a rank trial; 0 ordinary work.</summary>
     public int Trial;
+    /// <summary>A line the board shows after the quest (an animal part's: where its animals live, his rule 2026-11-30).</summary>
+    public string Note = "";
     /// <summary>Gear quests: the least worth (cats, the game's own price) an item must have (0: any).</summary>
     public int MinWorth;
     /// <summary>Its time limit in game hours (0: the usual; below 0: none).</summary>
@@ -587,6 +589,7 @@ public sealed class GuildState
                 h.Add(Rng.StableHash(o.Carrier));
                 h.Add(o.MinWorth);
                 h.Add(o.Trial);
+                h.Add(Rng.StableHash(o.Note));
                 h.Add(o.Hours);
             }
         }

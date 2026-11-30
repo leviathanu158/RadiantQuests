@@ -116,6 +116,8 @@ public abstract class BringItemsQuest : IQuestType
     public virtual bool Accept(World world, GuildSystem guild, Quest q, Offer offer, Vector2 at)
     {
         // An animal part: its animals are found (or brought in) and followed, as a hunt (his idea, 2026-11-29).
+        // (The full amount is hunted even if you carry some: his call, 2026-11-30; handing in what you carry works as ever, and the brought-in
+        // animals are cleared away when the quest ends, as a kill quest's.)
         if (q.Kind == ItemQuestKinds.Supply && Items.Items.TryGetValue(q.TargetId, out var f) && f.AnimalPart) guild.StartHunt(world, q, at);
         return true;
     }
@@ -239,7 +241,7 @@ public sealed class SupplyQuest : BringItemsQuest
             yield return new Candidate(new Offer
             {
                 Kind = Kind, TargetId = item.Id, TargetName = item.Name, Rank = rank, Need = units, Score = score,
-                Hours = ItemQuestKinds.HoursFor(rank),
+                Hours = ItemQuestKinds.HoursFor(rank), Note = item.AnimalPart ? ctx.Guild.PartNote(item.Id, from) : "",
             }, 1, true);
         }
     }

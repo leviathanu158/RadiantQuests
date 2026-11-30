@@ -259,6 +259,20 @@ public sealed partial class GuildSystem
         return owner < 0 || owner == _data.PlayerFaction || !Access.Hostile(owner, _data.PlayerFaction);
     }
 
+    /// <summary>
+    /// An animal part offer's note (his rule, 2026-11-30: how far it may be is known before taking it): "Goats, found in Border Zone or Okran's
+    /// Gulf": the animals that all give it, and where they live (nearest to <paramref name="from"/> first).
+    /// </summary>
+    public string PartNote(string item, Vector2 from)
+    {
+        if (ItemCat.AllDrop.GetValueOrDefault(item) is not { Count: > 0 } races) return "";
+        var names = races.Select(r => Cat.FindTarget(Catalog.Hunt, r)?.Name?.Trim()).Where(n => !string.IsNullOrEmpty(n)).Distinct()
+            .OrderBy(n => n, StringComparer.Ordinal).Take(2).Select(n => n!.EndsWith('s') ? n : n + "s").ToList();
+        if (names.Count == 0) return "";
+        var homes = BeastHomes([item], from);
+        return Join(names) + (homes.Count > 0 ? $", found in {string.Join(" or ", homes)}" : "");
+    }
+
     /// <summary>The names of the regions where the beasts whose bodies give <paramref name="ids"/> live (local ones first, at most two).</summary>
     List<string> BeastHomes(List<string> ids, Vector2 from)
     {
@@ -377,7 +391,8 @@ public sealed partial class GuildSystem
         if (!IsFight(q) || q.Done) return;
         if (q.Rumour.Length == 0 && markers.Count > 0)
         {
-            Heard(q, FightRumour(world, q, 0, new Vector2(q.AnchorX, q.AnchorZ)), Day(world));
+            // (A hunted part's first word is the best one, the place they are near: his rule, 2026-11-30; they may move on, so ask again.)
+            Heard(q, FightRumour(world, q, q.Hunted ? MostRumour : 0, new Vector2(q.AnchorX, q.AnchorZ)), Day(world));
             RevealNamed(world);
         }
         var near = markers.FirstOrDefault(m => Access.YoursNearPoint(world, m, SightReach));
