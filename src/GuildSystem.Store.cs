@@ -113,14 +113,45 @@ public sealed partial class GuildSystem
         }
         if (fits.Count == 0) return null;
         var (item, g, n, w) = fits[dice.Int(0, fits.Count - 1)];
-        // The price (his rule: from what it costs): its worth at the guild's going rate (quests pay about ten cats per rep), more when scarce.
+        // Its worth is kept; the price is made from it and your rank when shown or bought (PriceOf).
         double scarce = item.ShopTowns == 0 ? 0.5 : item.ShopTowns <= 2 ? 0.3 : item.ShopTowns <= 5 ? 0.15 : 0;
-        long price = Math.Max(5, (long)Math.Round(w / RepRate * (1 + scarce) / 5) * 5);
-        return new StoreItem { Type = type, Record = item.Id, Name = item.Name, Grade = g, Qty = n, Rank = rank, Price = price };
+        return new StoreItem { Type = type, Record = item.Id, Name = item.Name, Grade = g, Qty = n, Rank = rank, Worth = w * (1 + scarce * 0.5) };
     }
 
-    /// <summary>Cats of worth per rep at the store (quests pay about ten cats for each rep).</summary>
+    /// <summary>Cats of worth per rep (rumours for rep: their cats price over this).</summary>
     const double RepRate = 10;
+
+    // ---- Prices (his rules, 2026-11-29: generally expensive): an item or a crate of a rank about 3 quests' rep of that rank; a ruins map about
+    // 4 quests of your rank, a treasure map about 7. Below your rank prices don't fall with the rank: never under a share of your own rank's
+    // (80% a rank further down), so a high rank gains nothing buying low-rank goods.
+
+    /// <summary>One quest's guild rep at <paramref name="rank"/> (the board's pay, before its spread).</summary>
+    double QuestRep(int rank) => Ranks.Rep(Math.Clamp(rank, 0, Ranks.Top)) * Math.Max(0.01, _set.RepMult);
+
+    /// <summary>What <paramref name="quests"/> quests of <paramref name="rank"/> pay, held up to your own rank's below it.</summary>
+    long QuestsWorth(double quests, int rank)
+    {
+        double own = quests * QuestRep(rank);
+        if (rank < Rank) own = Math.Max(own, quests * QuestRep(Rank) * Math.Pow(0.8, Rank - rank - 1));
+        return Math.Max(5, (long)Math.Round(own / 5) * 5);
+    }
+
+    /// <summary>An item's price now: three quests of its rank, a little more or less by its worth within the rank (its real cost).</summary>
+    long PriceOf(StoreItem i)
+    {
+        var (lo, hi) = WorthBand(i.Rank);
+        double by = i.Worth > 0 ? Math.Clamp(Math.Sqrt(i.Worth / Math.Sqrt(lo * hi)), 0.85, 1.2) : 1;
+        return Math.Max(5, (long)Math.Round(QuestsWorth(3, i.Rank) * by / 5) * 5);
+    }
+
+    long CratePrice(int rank) => QuestsWorth(3, rank);
+
+    long RuinMapPrice => QuestsWorth(4, Rank);
+
+    long TreasureMapPrice => QuestsWorth(7, Rank);
+
+    /// <summary>A region's map: a quest of your rank for every two unknown places, at least one quest and at most five.</summary>
+    long RegionMapPrice(int places) => QuestsWorth(Math.Clamp(places / 2.0, 1, 5), Rank);
 
     /// <summary>The rank a store slot rolls at: yours, with a chance of one or two higher (your rank with the faction helps a little).</summary>
     int StoreRank(Dice dice, int factionRank)
@@ -174,7 +205,7 @@ public sealed partial class GuildSystem
         if (ClerkInReach(world, b.Clerk) is not { } clerk) return;
         var store = StoreFor(world, clerk);
         if (store.Items.FirstOrDefault(i => i.Slot == b.Slot) is not { Sold: false } item) return;
-        long due = item.Price - (item.Reserved ? item.Deposit : 0);
+        long due = Math.Max(0, PriceOf(item) - (item.Reserved ? item.Deposit : 0));
         if (!SpendRep(due))
         {
             RadiantQuestsMod.Toast($"Not enough guild rep: {item.Name} costs {due}, you have {_s.Balance}.");
@@ -199,7 +230,7 @@ public sealed partial class GuildSystem
             RadiantQuestsMod.Toast(ReservesAllowed > 1 ? "You already hold two reservations." : "You already hold a reservation (two from rank S).");
             return;
         }
-        long deposit = Math.Max(1, (long)Math.Ceiling(item.Price * 0.1));
+        long deposit = Math.Max(1, (long)Math.Ceiling(PriceOf(item) * 0.1));
         if (!SpendRep(deposit))
         {
             RadiantQuestsMod.Toast($"Not enough guild rep for the deposit ({deposit}).");
@@ -213,7 +244,6 @@ public sealed partial class GuildSystem
     }
 
     /// <summary>A guild crate's price at a rank: about 70% of an average item of that rank.</summary>
-    static long CratePrice(int rank) => Math.Max(5, (long)Math.Round(Math.Sqrt(WorthBand(rank).Lo * WorthBand(rank).Hi) / RepRate * 0.7 / 5) * 5);
 
     void OpenCrate(World world, BuyCrate c)
     {
@@ -303,7 +333,6 @@ public sealed partial class GuildSystem
         return _treasureTowns.Contains(townId);
     }
 
-    const long RuinMapPrice = 50, TreasureMapPrice = 150, RegionMapPerPlace = 15;
 
     void BuyMap(World world, BuyStoreMap m)
     {
@@ -315,7 +344,7 @@ public sealed partial class GuildSystem
         if (m.Key == "region" && Access.Region(at) is { } region)
         {
             sites = UnknownInRegion(world, region);
-            price = RegionMapPerPlace * sites.Count;
+            price = RegionMapPrice(sites.Count);
             what = $"a map of {_data.Db.Find(region)?.Name?.Trim() ?? "the region"}";
         }
         else if (m.Key is "ruin" or "treasure" && UnknownRuin(world, at, m.Key == "treasure") is var ruin && ruin >= 0)
@@ -395,13 +424,13 @@ public sealed partial class GuildSystem
         double days = Math.Max(1, RadiantQuestsMod.Settings.StoreDays);
         double hours = (store.Period + 1) * 24 * days - world.GameHours;
         var items = store.Items.Select(i => new StoreItemView(i.Slot, s_storeTypes.FirstOrDefault(t => t.Key == i.Type).Label ?? i.Type, i.Name,
-            i.Type is "goods" or "medical" ? -1 : i.Grade, i.Qty, i.Rank, i.Price, i.Sold, i.Reserved, i.Deposit, i.Afar)).ToList();
+            i.Type is "goods" or "medical" ? -1 : i.Grade, i.Qty, i.Rank, PriceOf(i), i.Sold, i.Reserved, i.Deposit, i.Afar)).ToList();
         var crates = Enumerable.Range(0, Rank + 1).Select(r => new StoreOfferView(r.ToString(), $"Guild crate, rank {Ranks.Name(r)}", CratePrice(r),
             CratePrice(r) <= _s.Balance)).ToList();
         var maps = new List<StoreOfferView>();
         if (Access.Region(at) is { } region && UnknownInRegion(world, region) is { Count: > 0 } unknown)
             maps.Add(new StoreOfferView("region", $"Map of {_data.Db.Find(region)?.Name?.Trim() ?? "this region"} ({unknown.Count} unknown place{(unknown.Count > 1 ? "s" : "")})",
-                RegionMapPerPlace * unknown.Count, RegionMapPerPlace * unknown.Count <= _s.Balance));
+                RegionMapPrice(unknown.Count), RegionMapPrice(unknown.Count) <= _s.Balance));
         if (UnknownRuin(world, at, false) >= 0) maps.Add(new StoreOfferView("ruin", "Ruins map (the nearest ruin you don't know)", RuinMapPrice, RuinMapPrice <= _s.Balance));
         if (UnknownRuin(world, at, true) >= 0)
             maps.Add(new StoreOfferView("treasure", "Treasure map (a ruin said to hold rare finds)", TreasureMapPrice, TreasureMapPrice <= _s.Balance));

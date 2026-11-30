@@ -261,6 +261,14 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.13.1 (2026-11-29, his prices: "generally expensive"): prices are made LIVE from your rank (PriceOf, QuestsWorth), not stored:
+an item of rank r = 3 quests' rep of r (Ranks.Rep x RepMult) x sqrt(worth / band middle) clamped 0.85-1.2 (its real cost within the
+rank; StoreItem.Worth, scarcity adds up to 25%); a crate of r = 3 quests of r; ruins map 4 quests of YOUR rank, treasure map 7; region
+map half a quest of your rank per unknown place (1-5 quests; his numbers didn't cover it). Below your rank nothing gets cheaper than
+3 quests of your own rank x 0.8^(gap - 1) (his rule: not worth it for a high rank to buy low). MEASURED: at E items 135-165, crate 150,
+ruins 200, treasure 350; at A an E item 775-935, A crate 1650, B crate 1650, ruins 2200, treasure 3850. Note: stock rolled earlier in
+the period keeps its ranks after a rank-up (new stock every 3 days). mod-check PASS.
+
 STATE 0.13.0 (2026-11-29): THE REP STORE (GuildSystem.Store.cs; "Store" tab in the guild window; settings group "Store").
 - Per faction (GuildState.Stores, by faction id; Store/StoreItem hashed). Stock rolled when the tab opens (OpenStore) for the period
   (StorePeriod: game hours / (24 x StoreDays 3)), seeded by world seed + faction + period.

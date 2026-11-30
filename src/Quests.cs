@@ -646,6 +646,8 @@ public sealed class StoreItem
     public int Qty = 1;
     public int Rank;
     public long Price;
+    /// <summary>Its worth in cats (the whole stack): the price is made from it and your rank when shown or bought.</summary>
+    public double Worth;
     public bool Afar;
     public bool Sold;
     public bool Reserved;
@@ -661,6 +663,7 @@ public sealed class StoreItem
         h.Add(Qty);
         h.Add(Rank);
         h.Add(Price);
+        h.Add(Worth);
         h.Add(Afar);
         h.Add(Sold);
         h.Add(Reserved);
