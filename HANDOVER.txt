@@ -261,6 +261,13 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.14.7 (2026-11-30, his rules): store slots roll two ranks higher 5%, one higher 10% (his numbers; your rank with the town's
+faction adds 0.4% / 1% per rank, as agreed before), and one LOWER 20% (Claude's proposal for his "some way for items to be lower rank";
+never below E; priced by the below-your-rank rule, so variety, not bargains); price follows the item's rank (3 quests of it). The store
+is now PER TOWN (his rule): GuildState.Stores keyed "<faction>@<site>" (StoreKey), the stock and crate rolls seeded by it; same rules
+otherwise. Stores saved under the old faction keys are simply unused. Seen in game at rank C (Squin): B, C, C, C, C. mod-check PASS.
+Open: the lower-rank roll is a proposal; ask him how it feels.
+
 STATE 0.14.6 (2026-11-30, his crate odds): guild crates roll one rank higher 20%, two 10%, three 1% (he asked 1 or 2 for three; Claude
 picked 1: with 10% at two ranks crates are already generous, and +3 at D would hand out A gear early). BUG FIXED: the crate took a random
 item type and, if it had nothing at the rolled rank, dropped to a lower rank at once instead of trying the other types: many lucky rolls

@@ -163,13 +163,20 @@ public sealed partial class GuildSystem
     /// <summary>A region's map: a quest of your rank for every two unknown places, at least one quest and at most five.</summary>
     long RegionMapPrice(int places) => QuestsWorth(Math.Clamp(places / 2.0, 1, 5), Rank);
 
-    /// <summary>The rank a store slot rolls at: yours, with a chance of one or two higher (your rank with the faction helps a little).</summary>
+    /// <summary>
+    /// The rank a store slot rolls at (his odds, 2026-11-30): two ranks higher 5%, one higher 10% (your rank with the faction adds a little to
+    /// both), one LOWER 20% (so lower-rank goods still show; never below E; priced by the below-your-rank rule), else yours.
+    /// </summary>
     int StoreRank(Dice dice, int factionRank)
     {
         double r = dice.Double();
-        int bump = r < 0.02 + 0.004 * factionRank ? 2 : r < 0.12 + 0.01 * factionRank ? 1 : 0;
-        return Math.Min(Ranks.Top, Rank + bump);
+        double two = 0.05 + 0.004 * factionRank, one = two + 0.10 + 0.01 * factionRank, lower = one + 0.20;
+        int bump = r < two ? 2 : r < one ? 1 : r < lower ? -1 : 0;
+        return Math.Clamp(Rank + bump, 0, Ranks.Top);
     }
+
+    /// <summary>The store of a town (his rule, 2026-11-30: random per town, the town's faction's goods): its key.</summary>
+    static string StoreKey(ClerkInfo clerk) => $"{clerk.Faction}@{clerk.Site}";
 
     /// <summary>The store's period: a new stock every few game days (setting).</summary>
     long StorePeriod(World world) => (long)Math.Floor(world.GameHours / (24.0 * Math.Max(1, RadiantQuestsMod.Settings.StoreDays)));
@@ -179,11 +186,11 @@ public sealed partial class GuildSystem
     {
         using var timed = Perf.Time("store");
         long period = StorePeriod(world);
-        if (!_s.Stores.TryGetValue(clerk.Faction, out var store)) _s.Stores[clerk.Faction] = store = new Store { Period = long.MinValue };
+        if (!_s.Stores.TryGetValue(StoreKey(clerk), out var store)) _s.Stores[StoreKey(clerk)] = store = new Store { Period = long.MinValue };
         if (store.Period == period) return store;
         int faction = _data.FactionIndex(clerk.Faction);
         int factionRank = RankWith(clerk.Faction);
-        var dice = new Dice(world.Seed ^ Rng.Mix(Rng.StableHash(clerk.Faction) * 0x9E3779B97F4A7C15UL + (ulong)period + 0x73746F7265UL));
+        var dice = new Dice(world.Seed ^ Rng.Mix(Rng.StableHash(StoreKey(clerk)) * 0x9E3779B97F4A7C15UL + (ulong)period + 0x73746F7265UL));
         var kept = store.Items.Where(i => i.Reserved && period <= i.ReservedUntil && !i.Sold).ToList();
         store.Items.Clear();
         store.Period = period;
@@ -266,7 +273,7 @@ public sealed partial class GuildSystem
             return;
         }
         // The roll (his odds, 2026-11-29): one rank higher 15%, two 4%, three 1%; any type; the faction's items or, by the stray roll, anyone's.
-        var dice = new Dice(world.Seed ^ Rng.Mix(Rng.StableHash(clerk.Faction) * 0xC2B2AE3D27D4EB4FUL + (ulong)store.Crates++ + 0x6372617465UL));
+        var dice = new Dice(world.Seed ^ Rng.Mix(Rng.StableHash(StoreKey(clerk)) * 0xC2B2AE3D27D4EB4FUL + (ulong)store.Crates++ + 0x6372617465UL));
         double r = dice.Double();
         // His odds (2026-11-30): three ranks higher 1%, two 10%, one 20%.
         int rank = Math.Min(Ranks.Top, c.Rank + (r < 0.01 ? 3 : r < 0.11 ? 2 : r < 0.31 ? 1 : 0));
@@ -435,7 +442,7 @@ public sealed partial class GuildSystem
     /// <summary>The store as the window shows it (the clerk's faction's), or null.</summary>
     StoreView? StoreViewOf(World world, ClerkInfo? clerk)
     {
-        if (clerk is null || !_s.Stores.TryGetValue(clerk.Faction, out var store) || store.Period != StorePeriod(world)) return null;
+        if (clerk is null || !_s.Stores.TryGetValue(StoreKey(clerk), out var store) || store.Period != StorePeriod(world)) return null;
         var at = new Vector2(clerk.Position.X, clerk.Position.Z);
         double days = Math.Max(1, RadiantQuestsMod.Settings.StoreDays);
         double hours = (store.Period + 1) * 24 * days - world.GameHours;
