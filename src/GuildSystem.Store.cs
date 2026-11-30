@@ -4,7 +4,7 @@
 // the faction's OWN items (what its traders sell and its people wear) or, by the out-of-faction roll, anyone's. Each slot rolls at your
 // guild rank with a small chance of a rank higher (better with your rank with that faction), so high-end gear doesn't come early. Prices
 // from the item's worth. It rerolls every few days; one item can be reserved for a deposit through the next reroll. Guild crates (one per
-// rank up to yours): a random item of that rank, with a chance of up to three ranks higher. Services: guild maps (a region's unknown
+// rank up to yours): a random item of that rank, with a chance of up to three ranks higher (20% one, 10% two, 1% three). Services: guild maps (a region's unknown
 // places, a ruin, a treasure ruin), the clerk's rumours for rep, a day more on a quest. No pity system. Everything from the game data.
 using System.Numerics;
 using Meitou.Simulation;
@@ -268,16 +268,17 @@ public sealed partial class GuildSystem
         // The roll (his odds, 2026-11-29): one rank higher 15%, two 4%, three 1%; any type; the faction's items or, by the stray roll, anyone's.
         var dice = new Dice(world.Seed ^ Rng.Mix(Rng.StableHash(clerk.Faction) * 0xC2B2AE3D27D4EB4FUL + (ulong)store.Crates++ + 0x6372617465UL));
         double r = dice.Double();
-        int rank = Math.Min(Ranks.Top, c.Rank + (r < 0.01 ? 3 : r < 0.05 ? 2 : r < 0.20 ? 1 : 0));
+        // His odds (2026-11-30): three ranks higher 1%, two 10%, one 20%.
+        int rank = Math.Min(Ranks.Top, c.Rank + (r < 0.01 ? 3 : r < 0.11 ? 2 : r < 0.31 ? 1 : 0));
         bool afar = dice.Chance(Math.Clamp(RadiantQuestsMod.Settings.StoreStrayChance, 0, 1));
         var pool = afar ? FactionItems(-1) : FactionItems(_data.FactionIndex(clerk.Faction));
         StoreItem? item = null;
         var types = s_storeTypes.Select(t => t.Key).OrderBy(_ => dice.Next()).ToList();
-        foreach (var type in types)
-        {
-            for (int k = rank; k >= 0 && item is null; k--) item = RollStoreItem(type, k, pool, dice);
-            if (item is not null) break;
-        }
+        // The rolled rank is kept whenever any type has an item of it; only then a rank lower (before, the first type tried dropped to a
+        // lower rank at once, so many lucky rolls were lost: measured +1 12%, +2 2.5% against 15% and 4%).
+        for (int k = rank; k >= 0 && item is null; k--)
+            foreach (var type in types)
+                if ((item = RollStoreItem(type, k, pool, dice)) is not null) break;
         var who = Access.NearestYours(world, new Vector2(clerk.Position.X, clerk.Position.Z), ClerkReach);
         if (item is null)
         {

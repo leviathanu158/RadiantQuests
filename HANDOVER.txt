@@ -261,6 +261,12 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.14.6 (2026-11-30, his crate odds): guild crates roll one rank higher 20%, two 10%, three 1% (he asked 1 or 2 for three; Claude
+picked 1: with 10% at two ranks crates are already generous, and +3 at D would hand out A gear early). BUG FIXED: the crate took a random
+item type and, if it had nothing at the rolled rank, dropped to a lower rank at once instead of trying the other types: many lucky rolls
+were lost (measured before: +1 12%, +2 2.5%). Now every type is tried at the rolled rank first. MEASURED 300 rank-E crates: E 71.3%,
+D 18.3%, C 9.0%, B 1.3%. mod-check PASS.
+
 STATE 0.14.4-0.14.5 (2026-11-30, his rules):
 - Before accepting: an animal part's offer shows where its animals live (Offer.Note, shown after the quest on the board; PartNote): e.g.
   "Bring 1 Grievewraith Horn (Grievewraiths and Grievewraith Matriarchs, found in Berserker Country or Skinner's Roam)". VERIFIED.
