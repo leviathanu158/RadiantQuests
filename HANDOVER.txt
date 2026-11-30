@@ -261,6 +261,9 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.14.9 (2026-11-30, his call: with this many slots, fewer higher ranks): store slots two ranks up 1%, one up 5% (faction rank
+adds 0.2% / 0.5% per rank). mod-check PASS.
+
 STATE 0.14.8 (2026-11-30, his answers; replaces the 0.14.7 slot layout and the 20% lower roll): the store has 8 slots at E and 2 more
 every rank (20 at SS), EACH ANY ITEM TYPE (any type at the rolled rank, else a lower rank). Each slot's rank: two higher 5%, one higher
 10% (+ the faction-rank bonus); else a rank from E up to yours LEANING TO YOURS (weights 1, 2, ... from E: at B, B 40%, C 30%, D 20%,

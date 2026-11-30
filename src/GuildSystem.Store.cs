@@ -164,13 +164,14 @@ public sealed partial class GuildSystem
     long RegionMapPrice(int places) => QuestsWorth(Math.Clamp(places / 2.0, 1, 5), Rank);
 
     /// <summary>
-    /// The rank a store slot rolls at (his rules, 2026-11-30): two ranks higher 5%, one higher 10% (your rank with the faction adds a little to
+    /// The rank a store slot rolls at (his rules, 2026-11-30): two ranks higher 1%, one higher 5% (your rank with the faction adds a little to
     /// both); else a rank from E up to yours, leaning to yours (weights 1, 2, ... from E: at B, B 40%, C 30%, D 20%, E 10%), priced by its rank.
     /// </summary>
     int StoreRank(Dice dice, int factionRank)
     {
         double r = dice.Double();
-        double two = 0.05 + 0.004 * factionRank, one = two + 0.10 + 0.01 * factionRank;
+        // (His odds, 2026-11-30, lowered for the bigger store: two ranks up 1%, one up 5%.)
+        double two = 0.01 + 0.002 * factionRank, one = two + 0.05 + 0.005 * factionRank;
         if (r < two) return Math.Min(Ranks.Top, Rank + 2);
         if (r < one) return Math.Min(Ranks.Top, Rank + 1);
         int pick = dice.Weighted([.. Enumerable.Range(0, Rank + 1).Select(k => (double)(k + 1))]);
