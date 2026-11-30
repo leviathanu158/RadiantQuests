@@ -189,7 +189,7 @@ internal static class TestChannel
                     case "icons":
                         StoreIcons.Start();
                         if (view?.Store is not { } si) return "no store view (store open first)";
-                        return string.Join(" | ", si.Items.Select(i => $"{i.Name}: {(StoreIcons.Of(i.Record) is { } f ? System.IO.Path.GetFileName(f) : "no picture")}"));
+                        return $"painter {(ItemPictures.On ? "on" : "not reached")}: " + string.Join(" | ", si.Items.Select(i => $"{i.Name}: {(ItemPictures.Ready(i.Record) ? "painted" : StoreIcons.Of(i.Record) is { } f ? System.IO.Path.GetFileName(f) : "no picture yet")}"));
                     case "buy": Send(new BuyStore(sclerk, Arg(2)) { Tick = tick }); return "sent";
                     case "reserve": Send(new ReserveStore(sclerk, Arg(2)) { Tick = tick }); return "sent";
                     case "crate": Send(new BuyCrate(sclerk, Arg(2)) { Tick = tick }); return "sent";

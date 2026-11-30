@@ -720,7 +720,10 @@ public sealed class GuildUi : IUiExtension
                 Opacity = i.Sold ? 0.45f : 1,
             };
             float pic = tile - priceH - 10 * s;
-            if (StoreIcons.Of(i.Record) is { } file)
+            // The item's picture as the game's inventory gets it (drawn from its model on request); its name until it is ready.
+            bool painted = ItemPictures.Ready(i.Record);
+            string? file = painted ? ItemPictures.Prefix + i.Record : StoreIcons.Of(i.Record);
+            if (file is not null)
             {
                 var facts = RadiantQuestsMod.Items.Items.GetValueOrDefault(i.Record);
                 float iw = Math.Max(1, facts?.Width ?? 1), ih = Math.Max(1, facts?.Height ?? 1);

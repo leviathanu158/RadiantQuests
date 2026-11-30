@@ -52,6 +52,8 @@ public sealed class RadiantQuestsMod : IMod
         }, Meitou.Game.Host.Input.Key.F10);
         Log(PausedCommands.Patch(c.Harmony));
         Log(Notices.Patch(c.Harmony));
+        try { Log(ItemPictures.Patch(c.Harmony)); }
+        catch (Exception e) { Log($"store pictures: off ({e.GetType().Name}: {e.Message})"); }
         Log("ready: right click a faction's bartender and choose Adventurers' Guild");
     }
 

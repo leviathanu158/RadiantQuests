@@ -53,6 +53,7 @@ public static class Notices
 
     static void SteerPrefix(object __instance)
     {
+        ItemPictures.SetPlayer(__instance);
         try
         {
             while (s_queue.TryDequeue(out var text)) s_notice!.Invoke(__instance, [text, false, text]);

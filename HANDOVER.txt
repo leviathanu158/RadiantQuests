@@ -261,6 +261,15 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.13.4 (2026-11-29, his rule "force them to be rendered if they are in the shop"): ItemPictures.cs. The store asks Meitou's own
+picture painter for each item, as inventory cells do (ItemIcons.Choose: a PNG file, or a picture rendered from the model, made on
+request; UiPainter.IconReady / RenderedIconReady). Reached by name: PlayerInterface.UiPainter (field), PlayerInterface.ItemCells
+(property) -> ItemCells.ItemIcons (field); the PlayerInterface instance comes from Notices' Steer prefix. Store picture nodes carry
+Image "rqitem:<record>"; a Harmony postfix on Meitou.Game.Ui.UiHost.Control (UiNode -> UiControl) swaps in the painter's texture
+(ImageFlipV for rendered ones). The tile shows the name until the picture is ready (a frame or two). Missing parts: log "store pictures:
+Meitou's item picture painter not found", and the store falls back to StoreIcons files, then names. Log at start: "store pictures: on".
+VERIFIED: he checked in game that the pictures show. mod-check PASS.
+
 STATE 0.13.3 (2026-11-29, his design): THE STORE WINDOW. The guild window's "Store" button opens a window of its own beside it (like the
 hand-in pick window; GuildUi.StoreWindow): the stock as tiles (4 to a row) with the item's own picture (StoreIcons), a rank badge, the
 quantity and the price; hover = a tooltip (name, type, grade, rank, price, weight, "from afar", can't afford -> reserve); click selects;
