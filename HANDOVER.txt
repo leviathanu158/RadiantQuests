@@ -275,12 +275,14 @@ NPCs, then the faction quest rework.
 - New test command "variety <days>" (TestVarietySurvey: the clerk's town's boards for N days ahead, none kept). Squin, 20 boards, rank SS:
   * The SAME targets come up nearly every day: E group:Starving Bandits 17/20, D hunts Mire Skin Spider 19, Fell Hyena 19, Goat 17;
     B Cage Beast 20, Dust Hound 19; A Garru 20, Bull 20, Lost Library Outpost lair 13. Local animals/groups are always there, so
-    always offered. -> PROPOSAL for him: a rotation (a target on yesterday's board is less likely today), data-driven.
+    always offered. HIS DECISION (2026-11-29): NO rotation.
   * Hunts dominate D (60 of 114), B (43/115), A (45/110): other kinds have few candidates there.
   * Bands lean Very Hard: E 63 of 98 "Very Hard" (the real Starving Bandit group), B 38/115, C 30/94. Scaling worth a look.
   * S and SS are rare on boards (0.6 and 1.4 a board), as designed.
   * Crates: +3 rank seen twice in a few dozen opens this session; 162-crate measure earlier gave 1.9% (+3) vs his 1%: worth a re-check.
 - Not done this session: courier and progression re-tests (both verified earlier), mod-check of 0.13.5, re-run of the fixed scenario.
+  He set the fixed scenario re-run and guild buildings/NPCs (+ the faction rework) for LATER. mod-check (meitou-tools mod-check, the
+  determinism check) is routine after each build: run it at the start of next session on 0.13.5.
 
 STATE 0.13.4 (2026-11-29, his rule "force them to be rendered if they are in the shop"): ItemPictures.cs. The store asks Meitou's own
 picture painter for each item, as inventory cells do (ItemIcons.Choose: a PNG file, or a picture rendered from the model, made on
