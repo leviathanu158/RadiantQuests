@@ -77,6 +77,32 @@ public sealed partial class GuildSystem : ICombatHitObserver
     }
 
     /// <summary><paramref name="p"/> is defeated by your side (last standing blow at <paramref name="hitTick"/>): counts once per quest it matches.</summary>
+    /// <summary>
+    /// Before a quest is called off as "beaten by someone else" (his report, 2026-11-30: called off though the player beat the target): any
+    /// target of its groups down, dead or carried off with one of yours within <see cref="WitnessReach"/> is counted as your defeat (a
+    /// bleed-out after the 2-minute window, a sneak knockout that is no combat blow). True when one was counted.
+    /// </summary>
+    public bool CreditNearby(World world, Quest q, IEnumerable<GroupInfo> groups)
+    {
+        bool any = false;
+        foreach (var g in groups)
+            foreach (var m in Access.Members(world, g.Id))
+            {
+                if (!m.Down && !m.Taken) continue;
+                if (Access.At(world, m.Id) is not { } at || !Access.YoursNearPoint(world, at, WitnessReach)) continue;
+                Access.Remember(world, m.Id);
+                if (Access.Person(world, m.Id) is not { Lasting: not 0 } p || q.Defeated.Contains(p.Lasting)) continue;
+                q.LostToOthers.Remove(p.Lasting);
+                Defeat(world, p, Math.Max(world.Tick, q.AcceptedTick));
+                any = true;
+                RadiantQuestsMod.Detail($"quest #{q.Id}: {p.Record} down near one of yours: counted as yours");
+            }
+        return any;
+    }
+
+    /// <summary>How near one of yours must be to a downed target for it to count as yours with no blow on record (units).</summary>
+    const float WitnessReach = 2500;
+
     void Defeat(World world, PersonFacts p, long hitTick)
     {
         if (p.Lasting == 0) return;

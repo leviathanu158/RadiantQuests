@@ -215,6 +215,7 @@ public abstract class CountQuest : IQuestType
             // (His report, 2026-11-29: "I defeated the outlaw farmer and it said someone else killed them first". A target your side hit in the
             // last two minutes is yours: one that went down later - bleeding out - is counted by the defeat check, never called off here.)
             if (guild.Fighting(world, q, GuildSystem.DefeatWindowTicks)) return TrackResult.Going;
+            if (guild.CreditNearby(world, q, groups.Where(g => g.Tag == q.Tag)) && q.Done) return TrackResult.Going;
             RadiantQuestsMod.Toast($"Someone else got to the {Quest.LonerName(q.TargetName)} before you. Called off, no penalty.");
             return TrackResult.CallOff;
         }
@@ -225,7 +226,9 @@ public abstract class CountQuest : IQuestType
         var own = marked.Where(g => g.Tag == q.Tag).ToList();
         markers.AddRange((own.Sum(g => g.Standing) >= q.Need - q.Have && own.Count > 0 ? own : marked).Take(5).Select(g => g.At));
 
-        // Knocked out by someone else (down, with no blow of yours): seen on the quest's groups that are loaded.
+        // Down near one of yours with no blow on record (a bleed-out, a sneak knockout): yours. Then knocked out by someone else (down, with no
+        // blow of yours, nobody of yours near): seen on the quest's groups that are loaded.
+        guild.CreditNearby(world, q, groups);
         foreach (var g in groups)
             foreach (var m in guild.Access.Members(world, g.Id))
                 if (m.Down) guild.LostToOthers(world, m);
@@ -255,6 +258,7 @@ public abstract class CountQuest : IQuestType
         // Its brought-in group was beaten by someone else before you fought: called off, no penalty (the group is cleared up later).
         // (A group given up on - broken or out of reach - is not "beaten": the shortfall below brings a replacement.)
         if (q.Spawned && q.Have == 0 && !guild.Fighting(world, q, GuildSystem.DefeatWindowTicks)
+            && !guild.CreditNearby(world, q, groups.Where(g => g.Tag == q.Tag))
             && groups.Any(g => g.Tag == q.Tag && g.Standing == 0 && !q.Skipped.Contains(g.Key))
             && !groups.Any(g => g.Tag == q.Tag && g.Standing > 0 && !q.Skipped.Contains(g.Key)))
         {
