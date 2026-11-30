@@ -260,6 +260,8 @@ public sealed class Quest
     public int RumourLevel;
     /// <summary>Its markers are hidden on the map (the journal's Hide).</summary>
     public bool MarkersHidden;
+    /// <summary>A day more was bought for it at the store (once per quest).</summary>
+    public bool Extended;
     /// <summary>The place the best rumour names (marked on the map once bought, his rule 2026-11-24), if any.</summary>
     public bool HasHint;
     public float HintX, HintZ;
@@ -449,6 +451,7 @@ public sealed class Quest
         h.Add(Rng.StableHash(Rumour));
         h.Add(RumourLevel);
         h.Add(MarkersHidden);
+        h.Add(Extended);
         h.Add(HasHint);
         h.Add(HintX);
         h.Add(HintZ);
@@ -495,6 +498,8 @@ public sealed class GuildState
     public List<int> RewardsDue = [];
     /// <summary>Towns (sites) found with no shop when your squad came (taken over, emptied by a mod or the world): rumours never name them.</summary>
     public List<int> NoShopSites = [];
+    /// <summary>The rep store of each faction (by faction id): its stock this period.</summary>
+    public Dictionary<string, Store> Stores = new(StringComparer.Ordinal);
 
     public long PointsWith(string faction) => FactionPoints.GetValueOrDefault(faction);
 
@@ -507,6 +512,12 @@ public sealed class GuildState
         h.Add(ProgressionSet);
         h.Add(RewardsDue.Count);
         foreach (var r in RewardsDue) h.Add(r);
+        h.Add(Stores.Count);
+        foreach (var (f, st) in Stores.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            h.Add(Rng.StableHash(f));
+            st.Hash(ref h);
+        }
         h.Add(NoShopSites.Count);
         foreach (var x in NoShopSites) h.Add(x);
         h.Add(FactionPoints.Count);
@@ -597,6 +608,66 @@ public sealed record Abandon(int QuestId) : GuildCommand;
 
 /// <summary>Pay the clerk for a better rumour of where a quest's item is.</summary>
 public sealed record BuyRumour(CharacterId Clerk, int QuestId) : GuildCommand;
+
+/// <summary>The rep store (2026-11-29): open it (rolls its stock), buy a slot, reserve a slot, open a guild crate, buy a map, rumours for
+/// rep, a day more on a quest.</summary>
+public sealed record OpenStore(CharacterId Clerk) : GuildCommand;
+public sealed record BuyStore(CharacterId Clerk, int Slot) : GuildCommand;
+public sealed record ReserveStore(CharacterId Clerk, int Slot) : GuildCommand;
+public sealed record BuyCrate(CharacterId Clerk, int Rank) : GuildCommand;
+public sealed record BuyStoreMap(CharacterId Clerk, string Key) : GuildCommand;
+public sealed record BuyRumourRep(CharacterId Clerk, int QuestId) : GuildCommand;
+public sealed record ExtendQuestCmd(CharacterId Clerk, int QuestId) : GuildCommand;
+
+/// <summary>A faction's rep store: the period its stock was rolled for, the items, and how many crates were opened (their rolls).</summary>
+public sealed class Store
+{
+    public long Period;
+    public List<StoreItem> Items = [];
+    public long Crates;
+
+    public void Hash(ref StateHasher h)
+    {
+        h.Add(Period);
+        h.Add(Crates);
+        h.Add(Items.Count);
+        foreach (var i in Items) i.Hash(ref h);
+    }
+}
+
+/// <summary>One store slot: the item (gear at a grade; goods and medicine as a stack), its rank and price, and its state.</summary>
+public sealed class StoreItem
+{
+    public int Slot;
+    public string Type = "";
+    public string Record = "";
+    public string Name = "";
+    public int Grade;
+    public int Qty = 1;
+    public int Rank;
+    public long Price;
+    public bool Afar;
+    public bool Sold;
+    public bool Reserved;
+    public long Deposit;
+    public long ReservedUntil;
+
+    public void Hash(ref StateHasher h)
+    {
+        h.Add(Slot);
+        h.Add(Rng.StableHash(Type));
+        h.Add(Rng.StableHash(Record));
+        h.Add(Grade);
+        h.Add(Qty);
+        h.Add(Rank);
+        h.Add(Price);
+        h.Add(Afar);
+        h.Add(Sold);
+        h.Add(Reserved);
+        h.Add(Deposit);
+        h.Add(ReservedUntil);
+    }
+}
 
 /// <summary>Open the pick window for handing in a quest's goods (the clerk lists what your characters there carry).</summary>
 public sealed record ShowHandIn(CharacterId Clerk, int QuestId) : GuildCommand;

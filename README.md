@@ -1,4 +1,4 @@
-# Radiant Quests for Meitou (v0.12.2)
+# Radiant Quests for Meitou (v0.13.0)
 
 Repeatable guild work for Kenshi on **Meitou** (the open-source Kenshi engine). Talk to a bartender, choose *Adventurers' Guild*, take a
 job, do it, and get paid in cats and guild rep. Rep raises your guild rank from E to SS, and higher ranks open harder, better-paid work.
@@ -32,6 +32,7 @@ patch needed.
 | **Supply** | Bring goods the town lacks: trade goods or animal parts. The clerk tells you which towns sell them (they go on your map, and their shops will have them when you get there); when you pass a shop that has some, you hear of it. Shop goods that count get a gold check in the trade window. |
 | **Gear** | Bring a weapon or armour of a kind, worth at least a set amount (grade and maker count). A better piece earns a tip. |
 | **Find** | Track down something hard to get. |
+| **Store** | Spend guild rep at any clerk's Store tab: the faction's own gear and goods (now and then something from afar), rolled at your rank with a small chance of better; new stock every 3 days; reserve one item for a small deposit. Guild crates hold a random item of their rank, sometimes much better. Guild maps reveal a region's unknown places, a ruin, or a ruin said to hold rare finds. Rumours can be bought with rep, and a running quest can get one day more. Spending rep never lowers your rank. |
 | **Courier** | Carry a sealed guild parcel to a named person in another town or village (never to the giver's enemies). They are marked once you get near; right-click them and choose *Deliver the guild parcel*. Ambushes may wait on the road; if they knock you out they take the parcel, and you have an hour to win it back. |
 | **Recover** | A stolen item lies in a hostile camp. Get it back any way you like. |
 

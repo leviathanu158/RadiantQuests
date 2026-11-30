@@ -161,6 +161,14 @@ public sealed class GuildSettings
     [Setting("Item quests", Hint = "Supply, find, courier and recover quests (the item framework). Off: only the fighting quests.")]
     public bool ItemQuests { get; set; } = true;
 
+    [Setting("Store restock days", Min = 1, Max = 14, Step = 1, SubGroup = "Store",
+        Hint = "Every how many game days a faction's rep store gets new stock.")]
+    public int StoreDays { get; set; } = 3;
+
+    [Setting("Store out-of-faction chance", Min = 0, Max = 1, Step = 0.05, SubGroup = "Store",
+        Hint = "The chance a store slot (or a guild crate) holds anyone's items instead of the faction's own.")]
+    public double StoreStrayChance { get; set; } = 0.15;
+
     [Setting("Courier work weight", Min = 0, Max = 5, Step = 0.5, SubGroup = "Boards",
         Hint = "How much more often item work is a courier job than each other kind of item work. 1: the same; 2: twice as often.")]
     public double CourierWeight { get; set; } = 2;

@@ -177,6 +177,28 @@ internal static class TestChannel
                 if (rcp.Value != Arg(1)) return "no recipient placed for that quest";
                 Send(new DeliverParcel(Arg(1), rcp.Key) { Tick = tick });
                 return $"sent to {rcp.Key}";
+            case "store":
+                // store: open the open clerk's store (rolls its stock) / store buy <slot> / store reserve <slot> / store crate <rank> /
+                // store map <region|ruin|treasure> / store show
+                if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
+                var sclerk = clerks[s_openIndex].Id;
+                string sub = p.Length > 1 ? p[1] : "open";
+                switch (sub)
+                {
+                    case "open": Send(new OpenStore(sclerk) { Tick = tick }); return "sent";
+                    case "buy": Send(new BuyStore(sclerk, Arg(2)) { Tick = tick }); return "sent";
+                    case "reserve": Send(new ReserveStore(sclerk, Arg(2)) { Tick = tick }); return "sent";
+                    case "crate": Send(new BuyCrate(sclerk, Arg(2)) { Tick = tick }); return "sent";
+                    case "map": Send(new BuyStoreMap(sclerk, p.Length > 2 ? p[2] : "region") { Tick = tick }); return "sent";
+                    case "rumour": Send(new BuyRumourRep(sclerk, Arg(2)) { Tick = tick }); return "sent";
+                    case "extend": Send(new ExtendQuestCmd(sclerk, Arg(2)) { Tick = tick }); return "sent";
+                    default:
+                        if (view?.Store is not { } sv) return "no store view (store open first)";
+                        return $"{sv.FactionName} store, new stock in {sv.HoursToReroll:0} h, reserves left {sv.ReservesLeft}, rep {view.Balance}: "
+                            + string.Join(" | ", sv.Items.Select(i => $"[{i.Slot}] {i.Type}: {(i.Qty > 1 ? i.Qty + "x " : "")}{i.Name}{(i.Grade >= 0 ? $" g{i.Grade}" : "")} {Ranks.Name(i.Rank)} {i.Price}r{(i.Afar ? " afar" : "")}{(i.Sold ? " SOLD" : "")}{(i.Reserved ? $" reserved({i.Deposit})" : "")}"))
+                            + " || crates: " + string.Join(", ", sv.Crates.Select(c => $"{c.Label} {c.Price}r"))
+                            + " || maps: " + string.Join(", ", sv.Maps.Select(m => $"{m.Key}: {m.Label} {m.Price}r"));
+                }
             case "perf":
                 // perf: where the mod's time went since the last "perf" (costliest first), then starts over.
                 return Perf.Report();

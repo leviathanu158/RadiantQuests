@@ -26,6 +26,9 @@ public sealed record QuestView(int Id, string Text, int Rank, int Have, int Need
     /// <summary>The clerk's rumour of where to get its item ("" none), and what a better one costs now (0: none to buy).</summary>
     public string Rumour { get; init; } = "";
     public long RumourCost { get; init; }
+    /// <summary>The same rumour for guild rep (0: none), and a day more's price (0: not offered: done, no limit, or bought already).</summary>
+    public long RumourRep { get; init; }
+    public long ExtendCost { get; init; }
     public bool MarkersHidden { get; init; }
 }
 
@@ -50,6 +53,8 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public IReadOnlySet<int> TargetFactions { get; init; } = new HashSet<int>();
     /// <summary>Courier recipients placed in the world now (person to quest id): the right-click "Deliver the guild parcel" row.</summary>
     public IReadOnlyDictionary<CharacterId, int> Recipients { get; init; } = new Dictionary<CharacterId, int>();
+    /// <summary>The rep store of the clerk the window last opened it at (null: not opened, or a new period not rolled yet).</summary>
+    public StoreView? Store { get; init; }
     /// <summary>The pick window's list (a hand-in of goods being chosen), or null.</summary>
     public HandInView? HandIn { get; init; }
 }
@@ -125,6 +130,15 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                     case ClaimRankReward rr: ClaimReward(world, rr); break;
                     case AskTownsfolk at: AskTown(world, at); break;
                     case DeliverParcel dp: Deliver(world, dp); break;
+                    case OpenStore os:
+                        if (_clerks.TryGetValue(os.Clerk, out var sc)) { StoreFor(world, sc); _storeClerk = os.Clerk; }
+                        break;
+                    case BuyStore bs: BuyStoreItem(world, bs); break;
+                    case ReserveStore rs: ReserveStoreItem(world, rs); break;
+                    case BuyCrate bc: OpenCrate(world, bc); break;
+                    case BuyStoreMap bm: BuyMap(world, bm); break;
+                    case BuyRumourRep brr: BuyRumourWithRep(world, brr); break;
+                    case ExtendQuestCmd eq: ExtendQuest(world, eq); break;
                     case ShowHandIn sh: OpenHandIn(world, sh.Clerk, sh.QuestId); break;
                     case HandInPicked hp: HandInPick(world, hp); break;
                     case ToggleMarkers tm:
@@ -665,6 +679,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     /// <summary>Courier recipients placed and standing now (person to quest id), filled by the courier's look; display only.</summary>
     readonly Dictionary<CharacterId, int> _recipients = [];
 
+    /// <summary>The clerk whose store the window last opened (its view is made while it is shown).</summary>
+    CharacterId _storeClerk;
+
     /// <summary>Notes a courier's recipient for the right-click row (or clears the quest's entry).</summary>
     public void SetRecipient(int questId, CharacterId who)
     {
@@ -997,7 +1014,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             Cat.FactionNames.GetValueOrDefault(q.GiverFaction, q.GiverFaction),
             q.Done ? [] : _markers.TryGetValue(q.Id, out var at) ? [.. Shown(world, q, at)] : [], q.TargetId, Difficulty.Band(q.Score, q.Rank), TownName(q.Site),
             q.General ? 0 : (int)Math.Floor((q.Relation >= 0 ? q.Relation : Ranks.Relation(q.Rank, 0)) * q.PayShare))
-            { Kind = q.Kind, Site = q.Site, Rumour = q.Rumour, RumourCost = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourCost(q) : 0, MarkersHidden = q.MarkersHidden }).ToList();
+            { Kind = q.Kind, Site = q.Site, Rumour = q.Rumour, RumourCost = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourCost(q) : 0, MarkersHidden = q.MarkersHidden,
+                RumourRep = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourRepCost(q) : 0,
+                ExtendCost = !q.Done && !q.Extended && q.Deadline < double.MaxValue / 2 ? ExtendCost(q) : 0 }).ToList();
         var boards = new Dictionary<int, BoardView>();
         OfferView View(Offer o, int myRank)
         {
@@ -1028,6 +1047,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RewardChoices = _s.RewardsDue.Count > 0 ? (_rewardChoices ??= RewardChoices()) : [],
             TargetFactions = TargetFactionSet(),
             Recipients = new Dictionary<CharacterId, int>(_recipients),
+            Store = _storeClerk != CharacterId.None && _clerks.TryGetValue(_storeClerk, out var storeClerk) ? StoreViewOf(world, storeClerk) : null,
         });
     }
 
@@ -1054,6 +1074,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             _s.SpawnDefeats ??= [];
             _s.SpawnChecks ??= [];
             _s.SpawnStrikes = new Dictionary<string, int>(_s.SpawnStrikes ?? [], StringComparer.Ordinal);
+            _s.Stores = new Dictionary<string, Store>(_s.Stores ?? [], StringComparer.Ordinal);
+            _s.NoShopSites ??= [];
             foreach (var b in _s.Boards) b.FactionOffers ??= [];
             foreach (var q in _s.Quests)
             {

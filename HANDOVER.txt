@@ -261,6 +261,49 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.13.0 (2026-11-29): THE REP STORE (GuildSystem.Store.cs; "Store" tab in the guild window; settings group "Store").
+- Per faction (GuildState.Stores, by faction id; Store/StoreItem hashed). Stock rolled when the tab opens (OpenStore) for the period
+  (StorePeriod: game hours / (24 x StoreDays 3)), seeded by world seed + faction + period.
+- Slots: melee, crossbow, body (body armour, shirt), head (hat), limbs (leg armour, boots, gloves), pack, medical (item function 1),
+  goods (goods, food, drugs). Pools: FactionItems(f) = items its trader templates stock (chance >= 2%) + items its templates wear
+  (TemplateFaction = SpawnFaction, cached); -1 = everyone's (the out-of-faction roll, StoreStrayChance 0.15, "from afar").
+- Rank: StoreRank = your guild rank, +1 at 10% (+1% per faction rank), +2 at 2% (+0.4%); a type with nothing at that rank takes the
+  next LOWER rank (never higher). Worth band of a rank = Ranks.Cats / 1.5; gear at the grade (linear ValueLo..ValueHi) that hits the
+  band's middle; goods/medicine as a stack (<= 60, <= 100 kg). Price = worth / 10 (RepRate) x (1 + scarcity 0..0.5 by shop towns),
+  rounded to 5, min 5.
+- Buy (from the balance; given to the nearest of yours at the clerk, gear at its grade); Reserve: 10% deposit, held through the next
+  stock (ReservedUntil = period + 1), counted toward the price, one reservation (two from rank S).
+- Guild crates for each rank up to yours: price 70% of the band's middle / 10; roll +1 15%, +2 4%, +3 1% (his odds); any type; out-of-
+  faction roll too; nothing found = rep back. MEASURED over 162 crates at E: +1 12%, +2 2.5%, +3 1.9% (a rank with no item of the
+  type falls to a lower one).
+- Maps: region (unknown towns/villages/ruins of the clerk's region, 15 rep each), ruins map (nearest unknown ruin within 60,000, 50),
+  treasure map (nearest unknown ruin whose loot holds a Rare item, 150); revealed like rumours (RevealNamed).
+- Services on "Your quests" rows (both tabs): "or N rep" beside the cats rumour (RumourRepCost = cats / 10), "+1 day (N rep)" once per
+  quest (Quest.Extended; a quarter of its rep, min 10). Board reroll stays on the board (his call).
+- Test channel: store [open|show|buy n|reserve n|crate r|map k|rumour q|extend q]. VERIFIED by test channel at E (Squin, Shek
+  Kingdom): stock of 6 (no pack/medical cheap enough for E), buy, reserve, crates, ruins map, +1 day, rumour for rep. The WINDOW is his
+  to check (first build of the tab). mod-check PASS.
+
+REP STORE DESIGN (2026-11-29, his decisions; replaces DESIGN.md section 10 where they differ):
+- Stock is the FACTION'S OWN items (what it sells and wears), with an out-of-faction roll like the kill quests' stray roll (any
+  faction's items); the odds as before (higher faction rank = better rare odds).
+- Rarity scales with rank: each slot rolls at your rank, with a chance of being a rank higher (no easy high-end gear early). The
+  mystery roll uses the same rarity system.
+- Prices: not settled; in general from what the item costs (its worth).
+- Slots: either one slot per item type, or a constant number at every rank (plus the random roll); rarity rises with rank. (Pick open.)
+- Mystery roll: price and odds need ideas (proposed to him).
+- Items AND services. No cats, no healing. Maybe board rerolls. He wants to hire an NPC with high rep: good stats or something unique.
+- (2026-11-29, more) Board reroll STAYS on the board (not in the store: tedious). Services: guild maps YES (reveal unknown towns and
+  ruins of a region), plus single maps that show one ruin or a lab ("ruins map", "lab map"). NO "good word" (relations), NO training.
+  Mystery roll = a "guild crate" at each rank: one random item of that rank, with a chance of up to 3 ranks higher (+3 about 1%).
+- (2026-11-29, his picks) Slots: ONE PER ITEM TYPE (melee weapon, crossbow, body armour, head, legs/feet, backpack, medical,
+  goods/food/drugs) + the out-of-faction roll. Guild crate odds: +1 rank 15%, +2 4%, +3 1%. Services: guild maps (region, ruins,
+  lab/treasure), clerk rumours for rep, +1 day on a quest (once per quest). The hireable guild veteran waits for the NPC check.
+  Proposed numbers not objected to: slot rank +1 10%, +2 2% (faction rank helps a little); out-of-faction roll 15%; price about item
+  worth / 10 x 1.0-1.5 by scarcity; reserve deposit 10%.
+- Still from before: guild rep is spent (balance), lifetime rep (rank) never drops; rerolls every 3 days; reserve with a deposit
+  (10% proposed); no pity system.
+
 STATE 0.12.2 (2026-11-29, his request: reassess tools, optimize where needed). New tool: Perf.cs (named timers: calls, total, mean, worst)
 around the tick parts (Guarded), commands, each quest kind's track, stock news, orphans, publish, board fill and each kind's offers, and
 the UI builds (overlay, cells, trade marks, hand-in button, map markers); test channel "perf" prints and resets; the log says how long
