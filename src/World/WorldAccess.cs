@@ -1270,6 +1270,13 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         return Meitou.Simulation.Factions.SquadFactory.Plan(data.Db, t, 1f, 1UL, 1UL, population.States).TotalMembers > 0;
     });
 
+    /// <summary>
+    /// The TOWN version in place at site <paramref name="index"/> ("" its own record). Meitou keeps the place's own id on the site's Town when
+    /// a version replaces it, so the replacement is read here (the save keeps it).
+    /// </summary>
+    public string VersionAt(int index) => Guard(Area.Groups, "", () =>
+        index >= 0 && index < data.Sites.Count ? data.Sites[index].Replacement?.Id ?? "" : "");
+
     /// <summary>Puts TOWN <paramref name="town"/> in place at site <paramref name="index"/> (refused while the place is loaded: try again later).</summary>
     public bool ApplyTown(World world, int index, string town) => Guard(Area.Spawning, false, () =>
         population is not null && data.Db.Find(town) is { Type: FcsRecordType.Town } && population.ApplyTownVersion(world, index, town));

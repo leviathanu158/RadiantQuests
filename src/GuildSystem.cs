@@ -201,6 +201,16 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                         if (_clerks.TryGetValue(ts.Clerk, out var tsc)) { _s.FactionPoints[tsc.Faction] = ts.Points; _s.Served[tsc.Faction] = ts.Served; _dirty = true;
                             RadiantQuestsMod.Log($"test standing: {tsc.Faction} points {ts.Points}, served {ts.Served}, rank {Ranks.Name(RankWith(tsc.Faction))}, mission open {MissionOpen(tsc.Faction)}"); }
                         break;
+                    case TestOccupyCmd toc:
+                        if (_clerks.TryGetValue(toc.Clerk, out var occClerk))
+                        {
+                            var place = Access.SitesNear(new Vector2(occClerk.Position.X, occClerk.Position.Z), RaidQuest.Reach)
+                                .FirstOrDefault(x => x.Name.Contains(toc.Place, StringComparison.OrdinalIgnoreCase));
+                            string? version = place is null ? null : Access.OccupyVersion(place.Index, occClerk.Faction);
+                            RadiantQuestsMod.Log($"test occupy: {place?.Name ?? "no place"} (site {place?.Index}, version in place {(place is null ? "" : Access.VersionAt(place.Index) is { Length: > 0 } v ? v : "its own")}) -> {version ?? "no version for " + occClerk.Faction}");
+                            if (place is not null && version is not null) OrderOccupation(place.Index, version, occClerk.Faction);
+                        }
+                        break;
                     case TestRaidsCmd trc:
                         if (_clerks.TryGetValue(trc.Clerk, out var trClerk))
                             foreach (var t in RaidQuest.Targets(this, trClerk.Site, _data.FactionIndex(trClerk.Faction)))
@@ -905,7 +915,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         foreach (var o in _s.Occupations.Where(o => !o.Applied).ToList())
         {
             if (Access.Site(o.Site) is not { } site) { _s.Occupations.Remove(o); continue; }
-            if (site.TownId == o.Town) { o.Applied = true; Access.HoldTown(o.Site, true); continue; }
+            if (Access.VersionAt(o.Site) == o.Town) { o.Applied = true; Access.HoldTown(o.Site, true); continue; }
             if (Access.YoursNearPoint(world, site.At, 9000)) continue;
             if (!Access.ApplyTown(world, o.Site, o.Town)) continue;
             o.Applied = true;
@@ -922,8 +932,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         _hoursNow = world.GameHours;
         foreach (var o in _s.Occupations)
         {
-            if (Access.Site(o.Site) is not { } site) continue;
-            if (site.TownId == o.Town) Access.HoldTown(o.Site, true);
+            if (Access.Site(o.Site) is null) continue;
+            if (Access.VersionAt(o.Site) == o.Town) { o.Applied = true; Access.HoldTown(o.Site, true); }
             else o.Applied = false;
         }
     }

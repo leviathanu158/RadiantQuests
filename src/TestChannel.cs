@@ -164,6 +164,11 @@ internal static class TestChannel
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
                 Send(new TestStandingCmd(clerks[s_openIndex].Id, Math.Max(0, Arg(1)), Math.Max(0, Arg(2))) { Tick = tick });
                 return "sent (see log: test standing)";
+            case "occupy":
+                // occupy <place name part>: orders the open contact's faction's occupation of that place, as a won big mission does
+                if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
+                Send(new TestOccupyCmd(clerks[s_openIndex].Id, string.Join(" ", p.Skip(1))) { Tick = tick });
+                return "sent (see log: test occupy, occupation)";
             case "raids":
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
                 Send(new TestRaidsCmd(clerks[s_openIndex].Id) { Tick = tick });

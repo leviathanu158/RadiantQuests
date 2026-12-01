@@ -261,6 +261,18 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.1 (2026-11-30, his "test occupy"; mod-check PASS):
+- OCCUPATION TESTED IN GAME (test channel "occupy <place>" at a contact = what a won "Raid and occupy" hand-in orders): Stack ordered for
+  the Holy Nation Outlaws from the Hub -> applied while away ("town Stack: now Stack (override) outlaws (off screen)", message "Holy Nation
+  Outlaws have occupied Stack."); quicksave + load (quick.ps1 -Save quicksave): kept; visited: 17 Holy Nation Outlaws living there, Trade
+  Ninjas still at the bar, and the guild picked it up by itself: an Outlaw clerk at Stack and its own representative ("Power Technician").
+- BUG FIXED: Meitou keeps the place's own id on TownSite.Town when a version replaces it (TakenOver); the version in place is
+  TownSite.Replacement (saved as replacementTown). The mod compared Site().TownId with the occupied version, so after a load it thought
+  the occupation undone and kept asking Meitou, which refused silently (TryVersion: already in place). Now WorldAccess.VersionAt reads
+  the replacement (ApplyOccupations, HoldOccupations, test output). NOTE for later: lair/raid "changed hands" checks compare
+  Site().TownId, which a version swap does not change; a takeover by other means is not seen there (no harm found yet).
+OPEN: big missions' failure paths in game; the war confirm click.
+
 STATE 0.18.0 WIP, PART 2 (2026-11-30, big missions after his test runs; mod-check PASS):
 - HELPERS IN LAYERS (his rule): GuildSystem.AllyKinds: the giver's own squads (tier 0), its ALLIES' (1), HIRED (2); a helper faction must
   already be hostile to the place's owner, not hostile to the giver or to you; only squads the game would make now (WorldAccess.Spawnable:

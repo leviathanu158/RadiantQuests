@@ -822,6 +822,7 @@ public sealed record TestFinish(int QuestId) : GuildCommand;
 public sealed record TestVariety(CharacterId Clerk, int Days) : GuildCommand;
 public sealed record TestRecruitCmd(int Count) : GuildCommand;
 public sealed record TestRaidsCmd(CharacterId Clerk) : GuildCommand;
+public sealed record TestOccupyCmd(CharacterId Clerk, string Place) : GuildCommand;
 public sealed record TestStandingCmd(CharacterId Clerk, long Points, int Served) : GuildCommand;
 public sealed record TestOfferCmd(CharacterId Clerk, string Kind, int Rank, bool Take = false, string Filter = "", bool Squad = false) : GuildCommand;
 
