@@ -319,8 +319,14 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         // yours (a greeting's shakedown from the game data) is ended at once and they are sent back at the defenders.
         if (_s.Quests.Any(q => q.Kind == RaidQuest.KindId && q.Spawned)) Guarded("allies", () =>
         {
-            foreach (var q in _s.Quests.Where(q => q.Kind == RaidQuest.KindId && q.Spawned))
+            using var timed = Perf.Time("raid allies (per tick)");
+        {
+            foreach (var q in _s.Quests.Where(q => q.Kind == RaidQuest.KindId && q.Spawned).ToList())
+            {
                 if (Access.CalmAllies(world, q.Tag) > 0) RaidQuest.Resend(world, this, q);
+                RaidQuest.OrdersTick(world, this, q);
+            }
+        }
         });
         // (An open hand-in list is refreshed four times a second, so moved items keep their marks.)
         if (_dirty || world.Tick - _lastPublish >= (_handInView is null ? 60 : 8)) Publish(world);
@@ -805,22 +811,32 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         kinds = fitting;
         bool others = kinds.Any(k => k.Tier > 0);
-        foreach (var tier in new[] { 0, 1, 2 })
+        // Like for like first (his rule, 2026-11-30): in each layer the kind whose soldiers are nearest the defenders' strength, so the numbers
+        // come out near two thirds of theirs; two thirds of the STRENGTH stays the limit, so strong allies never make it easy; never fewer
+        // than a small squad. When that needs more bodies than the cap allows (weak soldiers against a city), the plan is made again with each
+        // layer's STRONGEST fitting kind, so stronger mercenaries fill in and the force stays under the cap (his rule: 200 at SS).
+        (List<(AllyKind, int)> Plan, double Have) Fill(Func<IEnumerable<AllyKind>, AllyKind?> choose)
         {
-            // Like for like first (his rule, 2026-11-30): the kind whose soldiers are nearest the defenders' strength, so the numbers come out
-            // near two thirds of theirs; much stronger soldiers come fewer (two thirds of the STRENGTH stays the limit, so strong allies never
-            // make it easy), but never fewer than a small squad (his Levi Ronin test planned one soldier against 28).
-            var best = kinds.Where(k => k.Tier == tier).OrderBy(k => Math.Abs(Math.Log(Math.Max(0.01, k.Unit) / Math.Max(0.01, defUnit))))
-                .ThenByDescending(k => k.Unit).FirstOrDefault();
-            if (best is null) continue;
-            int limit = tier == 0 && others ? cap / 2 : cap;
-            double each = Math.Pow(best.Unit / Math.Max(0.01, defUnit), 2);
-            int n = 0;
-            while ((have < goal || bodies < SmallestForce) && bodies < limit) { have += each; bodies++; n++; }
-            if (n > 0) plan.Add((best, n));
-            if (have >= goal) break;
+            var made = new List<(AllyKind, int)>();
+            double got = 0;
+            int count2 = 0;
+            foreach (var tier in new[] { 0, 1, 2 })
+            {
+                if (choose(kinds.Where(k => k.Tier == tier)) is not { } best) continue;
+                int limit = tier == 0 && others ? cap / 2 : cap;
+                double each = Math.Pow(best.Unit / Math.Max(0.01, defUnit), 2);
+                int n = 0;
+                while ((got < goal || count2 < SmallestForce) && count2 < limit) { got += each; count2++; n++; }
+                if (n > 0) made.Add((best, n));
+                if (got >= goal) break;
+            }
+            return (made, got);
         }
-        return (plan, have >= goal);
+        var like = Fill(ks => ks.OrderBy(k => Math.Abs(Math.Log(Math.Max(0.01, k.Unit) / Math.Max(0.01, defUnit)))).ThenByDescending(k => k.Unit).FirstOrDefault());
+        if (like.Have >= goal) return (like.Plan, true);
+        var strong = Fill(ks => ks.OrderByDescending(k => k.Unit).ThenBy(k => k.Template, StringComparer.Ordinal).FirstOrDefault());
+        var chosen = strong.Have > like.Have ? strong : like;
+        return (chosen.Plan, chosen.Have >= goal);
     }
 
     /// <summary>
@@ -966,11 +982,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     public const int MostAllies = 80;
 
     /// <summary>
-    /// The most allies a big mission brings at your rank with the faction (his rule, 2026-11-30): B 50, A 70, S 100, and NO LIMIT at SS
-    /// (two thirds of the defenders' strength, however big the battle gets: "exactly what someone wants at SS"). A hard stop of 2000 guards
-    /// against a broken record, never a game rule.
+    /// The most allies a big mission brings at your rank with the faction (his rule, 2026-11-30): B 50, A 70, S 100, SS 200 (he first said no
+    /// limit, then 200 with stronger mercenaries filling in to stay under it, after the 532-ally Stack battle).
     /// </summary>
-    public static int AllyCap(int rank) => rank switch { <= 3 => 50, 4 => 70, 5 => 100, _ => 2000 };
+    public static int AllyCap(int rank) => rank switch { <= 3 => 50, 4 => 70, 5 => 100, _ => 200 };
 
     /// <summary>The most armed defenders a big mission's target may have at your rank with the faction: B 40, A 80, S 140, none at SS.</summary>
     public static int DefenderCap(int rank) => rank switch { <= 3 => 40, 4 => 80, 5 => 140, _ => int.MaxValue };

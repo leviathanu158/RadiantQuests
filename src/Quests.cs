@@ -297,6 +297,8 @@ public sealed class Quest
     public bool NoAllies;
     /// <summary>How many allies the big mission brought so far (the reinforcement check).</summary>
     public int AlliesCame;
+    /// <summary>The defenders standing at the last look (lasting ids): what the allies are sent at, a few each tick.</summary>
+    public List<ulong> Foes = [];
     public double AwaySince = -1;
     /// <summary>The place the best rumour names (marked on the map once bought, his rule 2026-11-24), if any.</summary>
     public bool HasHint;
@@ -523,6 +525,8 @@ public sealed class Quest
         h.Add(Counted);
         h.Add(NoAllies);
         h.Add(AlliesCame);
+        h.Add(Foes.Count);
+        foreach (var x in Foes) h.Add(x);
         h.Add(LaunchHours);
         h.Add(AwaySince);
         h.Add(HasHint);

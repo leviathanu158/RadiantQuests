@@ -309,10 +309,7 @@ public sealed class RaidQuest : IQuestType
         if (!q.Spawned) Stage(world, guild, q, site, new Vector2((float)q.StageX, (float)q.StageZ), 500);
         guild.Access.HoldTagged(world, q.Tag, false);
         RadiantQuestsMod.Toast($"You are at the rally point for {site.Name.Trim()}: the attack begins. Strike with them: they can't take it without you.");
-        // In at once: a move into the place (its defenders may not be loaded yet), then attack orders as soon as they are seen.
-        foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
-            guild.Access.OrderMove(world, guild.Access.StandingIds(world, g.Id), site.At);
-        Resend(world, guild, q);
+        // From the next tick the allies get their orders a few at a time (OrdersTick): into the place, then at the defenders as they are seen.
     }
 
     /// <summary>
@@ -346,11 +343,8 @@ public sealed class RaidQuest : IQuestType
         var (area, leash, _) = Sizes(site);
         var (people, _) = guild.Access.CampPeople(world, q.Lair, site.At);
         var defenders = people.Where(p => p.Standing && p.FromCamp <= leash && MustFall(q, p)).ToList();
-        // The allies keep at it: at every look, those standing and not already fighting are told to attack the nearest defender still up
-        // (spread out; his Levi Ronin test: they stood idle for a long time with orders only every half minute).
-        if (defenders.Count > 0)
-            foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
-                guild.Access.OrderAttack(world, guild.Access.StandingIds(world, g.Id), [.. defenders.Select(p => p.Id)], g.Faction);
+        // The foes the allies are sent at, a few each tick (OrdersTick).
+        q.Foes = [.. defenders.Select(p => p.Id)];
         if (q.Counted || defenders.Count == 0) return;
         q.Counted = true;
         int standing = defenders.Count;
@@ -366,7 +360,6 @@ public sealed class RaidQuest : IQuestType
             var away = rally + Vector2.Normalize(rally - site.At) * (OutOfSight + 400);
             int more = guild.SpawnAllies(world, q, away, wanted, runit, OutOfSight, Math.Min(cap, needed) - q.AlliesCame);
             if (more > 0) RadiantQuestsMod.Toast($"{site.Name.Trim()} is held by more than expected: {more} more soldiers are on their way.");
-            Resend(world, guild, q);
         }
         var db = RadiantQuestsMod.Context?.Data;
         double unit = db is not null ? defenders.Average(p => Math.Max(0.1, Catalog.PersonUnit(db, p.Record))) : Cat.UnitOf.GetValueOrDefault(Cat.Head(q.Enemy), 1);
@@ -382,16 +375,24 @@ public sealed class RaidQuest : IQuestType
         RadiantQuestsMod.Detail($"quest #{q.Id}: {standing} defenders standing (data guessed {q.GroupSize})");
     }
 
-    /// <summary>The allies are sent back at the defenders standing now (after a contract against you was called off).</summary>
+    /// <summary>After a fight with one of yours was called off: the foes refreshed; the stopped allies are sent back in by OrdersTick.</summary>
     public static void Resend(World world, GuildSystem guild, Quest q)
     {
         if (guild.Access.Site(q.Lair) is not { } site) return;
-        var (area, _, _) = Sizes(site);
+        var (_, leash, _) = Sizes(site);
         var (people, _) = guild.Access.CampPeople(world, q.Lair, site.At);
-        var defenders = people.Where(p => p.Standing && p.FromCamp <= area * 1.6f && MustFall(q, p)).Select(p => p.Id).ToList();
-        if (defenders.Count == 0) return;
-        foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
-            guild.Access.OrderAttack(world, guild.Access.StandingIds(world, g.Id), defenders, g.Faction, force: true);
+        q.Foes = [.. people.Where(p => p.Standing && p.FromCamp <= leash && MustFall(q, p)).Select(p => p.Id)];
+    }
+
+    /// <summary>The most ally orders given in one tick (his rule: spread, no frame spike).</summary>
+    const int OrdersPerTick = 25;
+
+    /// <summary>Every tick of a launched big mission: a few of the idle allies get their orders (into the place, or at a defender).</summary>
+    public static void OrdersTick(World world, GuildSystem guild, Quest q)
+    {
+        if (!q.Launched || q.Done || guild.Access.Site(q.Lair) is not { } site) return;
+        var (area, _, _) = Sizes(site);
+        guild.Access.OrderAlliesTick(world, q.Tag, q.Foes, site.At, area * 0.8f, OrdersPerTick);
     }
 
     /// <summary>Every defender is down: complete when the last enemy falls (his rule, 2026-11-30: with these allies, a won battle means your

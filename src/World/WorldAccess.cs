@@ -1195,6 +1195,84 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         return 0;
     });
 
+    /// <summary>
+    /// A few orders a tick (his rule, 2026-11-30: a wave of hundreds of orders in one tick spiked the frame; spread them): the idle allies of
+    /// <paramref name="tag"/> (an empty order queue), taken in turn from a point that moves each tick, at most <paramref name="budget"/>:
+    /// each is sent at the nearest of <paramref name="foes"/> with the fewest allies already on him (at most 2 while others are free; the count
+    /// read from the allies' own orders), or, with no defender seen yet, walked into the place. Never one of yours, only a foe its faction is at
+    /// war with. How many orders were given.
+    /// </summary>
+    public int OrderAlliesTick(World world, string tag, IReadOnlyList<ulong> foeIds, Vector2 place, float inside, int budget) => Guard(Area.Orders, 0, () =>
+    {
+        var table = world.Characters;
+        var allies = new List<(CharacterId Id, int Slot, int Faction)>();
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.ModTag != tag || p.SquadId < 0 || world.Squads.Find(p.SquadId) is not { } squad) continue;
+            foreach (var m in squad.Members)
+                if (table.TryResolveNext(m, out int s) && table.Next[s].Alive && table.Cold(s) is { IsPlayer: false, Medical.Incapacitated: false } c
+                    && c.CarriedBy.IsNone)
+                    allies.Add((m, s, c.Faction));
+        }
+        if (allies.Count == 0) return 0;
+        allies.Sort((a, b) => a.Slot.CompareTo(b.Slot));
+        var foes = foeIds.Select(l => world.LastingIds.Find(new LastingId(l)))
+            .Where(c => !c.IsNone && table.TryResolveNext(c, out int s) && table.Next[s].Alive && table.Cold(s) is { IsPlayer: false } cold
+                && cold.Faction != data.PlayerFaction)
+            .ToList();
+        var pos = foes.Select(c => table.TryResolveNext(c, out int s) ? table.Next[s].Position : new Vector3(float.MaxValue)).ToArray();
+        var fac = foes.Select(c => table.TryResolveNext(c, out int s) && table.Cold(s) is { } fc ? fc.Faction : -1).ToArray();
+        // How many allies are already on each foe (their orders' targets).
+        var on = new int[foes.Count];
+        var index = new Dictionary<CharacterId, int>();
+        for (int i = 0; i < foes.Count; i++) index[foes[i]] = i;
+        foreach (var a in allies)
+            if (table.Cold(a.Slot) is { } ac && ac.OrderQueue.Count > 0 && index.TryGetValue(ac.OrderQueue[0].Target, out int fi)) on[fi]++;
+        float engaged2 = Engaged * Engaged, inside2 = inside * inside;
+        var combat = world.Systems.OfType<Meitou.Simulation.Combat.CombatSystem>().FirstOrDefault();
+        int given = 0, start = (int)(world.Tick % allies.Count);
+        for (int k = 0; k < allies.Count && given < budget; k++)
+        {
+            var (id, slot, faction) = allies[(start + k) % allies.Count];
+            // Each ally is looked at once a second (his Stack test: re-ordering the same men every tick re-planned their paths and the frame
+            // time climbed to 265 ms), and one the game has fighting someone is left to it.
+            if ((slot + world.Tick) % LookEvery != 0) continue;
+            if (table.Cold(slot) is not { } me || me.OrderQueue.Count > 0) continue;   // carrying out an order: left to it
+            if (combat is not null && combat.StateOf(id).Fighting) continue;
+            var at = table.Next[slot].Position;
+            if (foes.Count == 0)
+            {
+                // None seen yet: into the place (once there, they wait for the defenders to show).
+                if (Vector2.DistanceSquared(new Vector2(at.X, at.Z), place) <= inside2) continue;
+                double a = slot * 2.399;
+                var p = place + new Vector2((float)Math.Cos(a), (float)Math.Sin(a)) * (60 + slot % 40 * 15);
+                world.GiveOrder(id, Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, point: new Vector3(p.X, at.Y, p.Y));
+                given++;
+                continue;
+            }
+            bool busy = false;
+            for (int i = 0; i < pos.Length && !busy; i++) busy = Vector3.DistanceSquared(pos[i], at) <= engaged2;
+            if (busy) continue;   // in a fight already
+            int least = int.MaxValue;
+            bool allTwo = true;
+            for (int i = 0; i < on.Length; i++) { least = Math.Min(least, on[i]); allTwo &= on[i] >= 2; }
+            int pick = -1;
+            float best = float.MaxValue;
+            for (int i = 0; i < foes.Count; i++)
+            {
+                if (faction < 0 || fac[i] < 0 || !data.Relations.IsHostile(faction, fac[i])) continue;
+                if (!(on[i] <= Math.Max(least, 1) && on[i] < 2 || allTwo)) continue;
+                float d = Vector3.DistanceSquared(pos[i], at);
+                if (pick < 0 || on[i] < on[pick] || on[i] == on[pick] && (d < best || d == best && foes[i].Slot < foes[pick].Slot)) { pick = i; best = d; }
+            }
+            if (pick < 0) continue;
+            on[pick]++;
+            world.GiveOrder(id, Meitou.Data.Gameplay.Ai.TaskType.MeleeAttack, foes[pick]);
+            given++;
+        }
+        return given;
+    });
+
     /// <summary>Tells <paramref name="who"/> to walk to <paramref name="to"/> (the player's move command, spread round the point).</summary>
     public void OrderMove(World world, IReadOnlyList<CharacterId> who, Vector2 to) => Guard(Area.Orders, 0, () =>
     {
@@ -1213,6 +1291,9 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         if (moves.Count > 0) RadiantQuestsMod.Detail("ally move orders: " + string.Join(", ", moves.Select(kv => $"{kv.Value} {kv.Key}")));
         return 0;
     });
+
+    /// <summary>How often (ticks) each ally is looked at for a new order.</summary>
+    const int LookEvery = 30;
 
     /// <summary>How near a defender an ally counts as already in a fight (left to it).</summary>
     const float Engaged = 250;
