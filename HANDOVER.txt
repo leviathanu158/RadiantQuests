@@ -261,6 +261,9 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.15.1 (2026-11-30, his finding: both labels cut off): the clerk's button is "<Faction> work" again (wider for long names; the
+click names the rep in the message and marks them gold on the map); the rep's right-click row is "Faction contracts". UI: HE CHECKS.
+
 FACTION REWORK PLAN (agreed 2026-11-30, his "yeah lets do it"): build order 1) representatives + the guild pointing to them, 2) capture
 quests (General and Faction; real bounties via CrimeSystem.AssignBounty), 3) squad contracts (two clearly distinct buttons; "alone" only
 with one of yours near; a solo quest counts only its one character's blows, helpers turn it into a squad job at a squad's share),

@@ -341,7 +341,7 @@ public sealed class GuildUi : IUiExtension
         var view = v;
         if (!view.Clerks.TryGetValue(m.Target.Id, out var clerk)) return [];
         var selected = m.Selected.ToList();
-        return [new UiMenuVerb(clerk.Rep ? $"{clerk.FactionName} contracts" : "Adventurers' Guild", () =>
+        return [new UiMenuVerb(clerk.Rep ? "Faction contracts" : "Adventurers' Guild", () =>
         {
             if (selected.Count == 0)
             {
@@ -620,9 +620,9 @@ public sealed class GuildUi : IUiExtension
         var siteRep = atRep ? clerk : view.Clerks.Values.FirstOrDefault(c => c.Rep && c.Site == s_site);
         if (!atRep) tabs.Children.Add(Button("rq-tab-g", "General", _tab, "general", true, 150 * s, lv, !factionTab, line));
         if (!atRep && siteRep is not null && RadiantQuestsMod.Settings.FactionQuests)
-            tabs.Children.Add(Button("rq-tab-f", $"{clerk?.FactionName} work: see {siteRep.Name}", _findRep,
+            tabs.Children.Add(Button("rq-tab-f", $"{clerk?.FactionName} work", _findRep,
                 $"{clerk?.FactionName} hires through {siteRep.Name}, their representative here. Marked on your map. Right-click them for contracts.",
-                true, 300 * s, lv, false, line));
+                true, Math.Max(260, 24 + (clerk?.FactionName.Length ?? 0) * 11 + 55) * s, lv, false, line));
         else if (RadiantQuestsMod.Settings.FactionQuests)
             tabs.Children.Add(factionOpen
                 ? Button("rq-tab-f", $"{clerk?.FactionName} work", _tab, "faction", true, 260 * s, lv, factionTab, line)
