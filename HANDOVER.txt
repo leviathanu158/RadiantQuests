@@ -261,6 +261,13 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.17 (2026-12-01, a player's report: the trial said "No Painted Tribe around anymore. Pick another quest." on every try at one
+town, fine at another): the trial takes the easiest (entry) or nearest-Medium (rank) pick with NO reroll, so a pick whose people can't be
+brought in there (SpawnNear fails, none standing near) failed the same way every time. TakeTrial now tries up to 6 different picks
+(TrialTries) in that order; each try's messages are held (RadiantQuestsMod.Quiet/Held) and only the working one's are shown; none works:
+"The clerk has no trial for you here today. Try another town's clerk." Verified in game: give up + new trial shows "Quest taken: Entry
+trial..." once. The fallback itself not reproduced (needs the reporter's town). mod-check PASS.
+
 STATE 0.18.16 (2026-12-01): GUILD HALL PROTOTYPE (his "yes, build it"; his rule: our own work, GuildQuests only as inspiration, nothing
 copied; base-game assets only). VERIFIED IN GAME (Newrqtest): "Adventurers' Guild Hall" ~4500 west of the Hub (-54426,5825, zone 20.33):
 discovered on the map, 6 squads / 25 characters, both houses lived in by the guild's own faction ("Adventurers' Guild"), drifters,

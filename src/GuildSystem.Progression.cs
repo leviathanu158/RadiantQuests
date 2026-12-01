@@ -81,16 +81,41 @@ public sealed partial class GuildSystem
             return;
         }
         // Entry: the easiest; rank trial: the one nearest Medium for the new rank (his call, 2026-11-25: the hardest was too far on the hard side).
-        var pick = due.Kind == 1 ? picks.OrderBy(c => c.Offer.Score).First()
-            : picks.OrderBy(c => Math.Abs(Difficulty.Within(c.Offer.Score, due.Rank) - 0.5)).ThenBy(c => c.Offer.Score).First();
+        var order = due.Kind == 1 ? picks.OrderBy(c => c.Offer.Score).ToList()
+            : picks.OrderBy(c => Math.Abs(Difficulty.Within(c.Offer.Score, due.Rank) - 0.5)).ThenBy(c => c.Offer.Score).ToList();
         var board = BoardFor(world, clerk);
-        var o = Clone(pick.Offer);
-        o.Trial = due.Kind;
-        (o.Cats, o.Rep) = Difficulty.Pay(o.Score, o.Rank, 0.5, 0.5);
-        o.Slot = board.Offers.Count;
-        board.Offers.Add(o);
-        Accept(world, new AcceptOffer(clerkId, clerk.Site, o.Slot) { Tick = world.Tick });
+        // A pick that can't be given (its people can't be brought in here: a player's report, 2026-12-01, "No Painted Tribe around anymore"
+        // on every try at one town, as the same pick came first each time): the next one is tried, quietly, up to a few; the clerk speaks once.
+        var tried = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pick in order)
+        {
+            if (!tried.Add(pick.Offer.Kind + "|" + pick.Offer.TargetId) || tried.Count > TrialTries) continue;
+            var o = Clone(pick.Offer);
+            o.Trial = due.Kind;
+            (o.Cats, o.Rep) = Difficulty.Pay(o.Score, o.Rank, 0.5, 0.5);
+            o.Slot = board.Offers.Count;
+            board.Offers.Add(o);
+            bool last = tried.Count >= TrialTries || ReferenceEquals(pick, order[^1]);
+            RadiantQuestsMod.Held.Clear();
+            RadiantQuestsMod.Quiet++;
+            try { Accept(world, new AcceptOffer(clerkId, clerk.Site, o.Slot) { Tick = world.Tick }); }
+            finally { RadiantQuestsMod.Quiet--; }
+            var held = RadiantQuestsMod.Held.ToList();
+            RadiantQuestsMod.Held.Clear();
+            if (TrialRunning)
+            {
+                foreach (var text in held) RadiantQuestsMod.Toast(text);   // the taken trial's own messages
+                return;
+            }
+            board.Offers.Remove(o);
+            RadiantQuestsMod.Detail($"trial pick {o.Kind} {o.TargetName} could not be given here; trying the next");
+            if (last) break;
+        }
+        RadiantQuestsMod.Toast("The clerk has no trial for you here today. Try another town's clerk.");
     }
+
+    /// <summary>How many different trial picks a clerk tries before giving up.</summary>
+    const int TrialTries = 6;
 
     /// <summary>A trial was handed in: membership or the promotion, the title and the reward to pick.</summary>
     void TrialDone(Quest q)

@@ -63,8 +63,16 @@ public sealed class RadiantQuestsMod : IMod
     static readonly ConcurrentQueue<string> s_toasts = new();
 
     /// <summary>Queues a message for the screen (any thread); the interface shows it for a few seconds.</summary>
+    /// <summary>While above 0, messages are held in <see cref="Held"/>, not shown (a step that tries several things shows only the one that
+    /// worked).</summary>
+    public static int Quiet;
+
+    /// <summary>The messages held while <see cref="Quiet"/>.</summary>
+    public static readonly List<string> Held = [];
+
     public static void Toast(string text)
     {
+        if (Quiet > 0) { Held.Add(text); if (Settings.Debug || TestChannel.On) Log("message (held): " + text); return; }
         if (s_toasts.Count < 16) s_toasts.Enqueue(text);
         if (Settings.Debug || TestChannel.On) Log("message: " + text);
     }
