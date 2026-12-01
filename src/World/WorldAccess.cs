@@ -1139,7 +1139,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         for (int s = 0; s < table.HighWater; s++)
             if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true }) mine.Add((s, table.IdOf(s)));
         bool Fights(CharacterId c) => combat is not null && combat.StateOf(c) is { Fighting: true } st
-            && st.TargetSlot < table.Next.Length && table.Cold(st.TargetSlot) is { } tc && (tc.IsPlayer || tc.Faction == data.PlayerFaction);
+            && st.TargetSlot >= 0 && st.TargetSlot < table.Next.Length && table.Cold(st.TargetSlot) is { } tc && (tc.IsPlayer || tc.Faction == data.PlayerFaction);
         int n = 0;
         foreach (var p in world.Platoons.All)
         {

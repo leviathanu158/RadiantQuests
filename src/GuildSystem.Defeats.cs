@@ -167,7 +167,8 @@ public sealed partial class GuildSystem : ICombatHitObserver
                 if (cleared) q.Have = q.Need;
                 else if (q.Have >= q.Need) q.Have = q.Need - 1;   // the roster decides, not the data's count
             }
-            q.Deadline = Math.Min(q.Deadline + _set.KillRefreshHours, world.GameHours + _set.KillHours);
+            // (A quest with no time limit keeps none: review 2026-12-01, a big mission got 72 hours after its first defeat.)
+            if (q.Deadline < double.MaxValue) q.Deadline = Math.Min(q.Deadline + _set.KillRefreshHours, world.GameHours + _set.KillHours);
             _dirty = true;
             RadiantQuestsMod.Toast(q.Done ? $"{q.Describe()}: done! Hand it in at a guild clerk." : $"{q.Describe()}: {q.Have}/{q.Need}");
         }

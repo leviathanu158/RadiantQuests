@@ -49,7 +49,7 @@ public sealed class RaidQuest : IQuestType
 
     public bool Squads => true;
 
-    static (long Tick, int Site, int Giver, List<Target> List)? s_last;
+    static (World World, long Tick, int Site, int Giver, List<Target> List)? s_last;
 
     /// <summary>A target: the site, its owner, the defenders' strength, and the occupied version (null: raid only).</summary>
     public sealed record Target(SiteInfo Site, string Enemy, int Defenders, double Score, string? Occupy)
@@ -69,8 +69,8 @@ public sealed class RaidQuest : IQuestType
         bool random = !earned && rank >= 5 && guild.MissionAllowed(giver) && ctx.Dice.Chance(RandomChance);
         if (!earned && !random) yield break;
         // (Worked out once per board: the same for every rank's call while the board is made at this tick.)
-        if (s_last is not { } last || last.Tick != ctx.World.Tick || last.Site != ctx.Site || last.Giver != ctx.Giver)
-            s_last = last = (ctx.World.Tick, ctx.Site, ctx.Giver, Targets(guild, ctx.Site, ctx.Giver));
+        if (s_last is not { } last || !ReferenceEquals(last.World, ctx.World) || last.Tick != ctx.World.Tick || last.Site != ctx.Site || last.Giver != ctx.Giver)
+            s_last = last = (ctx.World, ctx.World.Tick, ctx.Site, ctx.Giver, Targets(guild, ctx.Site, ctx.Giver));
         var targets = last.List;
         if (targets.Count == 0) yield break;
         // Earned: one offer, at the strongest rank up to your rank with the faction that has a target (none that weak: the weakest target).
@@ -263,7 +263,8 @@ public sealed class RaidQuest : IQuestType
         {
             // The place changed (taken, destroyed, a mod's world state): won if you were fighting it, else called off.
             if (q.Launched && q.Hit) return Taken(world, guild, q);
-            if (q.Launched) guild.MissionTaken(q.GiverFaction, q.RandomMission ? 0 : -1);
+            // (Not your doing: an earned mission stays earned, before or after the launch; review 2026-12-01.)
+            if (!q.RandomMission) guild.MissionTaken(q.GiverFaction, -1);
             RadiantQuestsMod.Toast($"\"{q.Describe()}\": the place has changed hands. Called off, no penalty.");
             return TrackResult.CallOff;
         }
@@ -283,12 +284,15 @@ public sealed class RaidQuest : IQuestType
         // Failure (harsh, his rule).
         var (_, leash, _) = Sizes(site);
         // (No time limit, his rule 2026-11-30: a big fight may take long.)
-        bool near = guild.Access.YoursNearPoint(world, site.At, leash * 2);
+        // "There" is the place AND its rally point (review 2026-12-01: for a small place the rally point lies beyond the place's own range,
+        // so waiting there with the allies counted as having left).
+        float rallyRange = RallyReach * 1.5f;
+        bool near = guild.Access.YoursNearPoint(world, site.At, leash * 2) || guild.Access.YoursNearPoint(world, rally, rallyRange);
+        bool There(CharacterId c) => guild.Access.Within(world, c, site.At, leash * 2) || guild.Access.Within(world, c, rally, rallyRange);
         // Your people going down doesn't lose it (his rule): it is lost only when the attack is beaten back, every one of yours there down
         // AND every ally down too.
-        if (near && guild.Access.YoursStanding(world, site.At, leash * 2).Count == 0
-            && guild.Access.Groups(world).Where(g => g.Tag == q.Tag)
-                .Sum(g => guild.Access.StandingIds(world, g.Id).Count(c => guild.Access.Within(world, c, site.At, leash * 2))) == 0)
+        if (near && guild.Access.YoursStanding(world, site.At, leash * 2).Count == 0 && guild.Access.YoursStanding(world, rally, rallyRange).Count == 0
+            && guild.Access.Groups(world).Where(g => g.Tag == q.Tag).Sum(g => guild.Access.StandingIds(world, g.Id).Count(There)) == 0)
             return Failed(world, guild, q, "the attack was beaten back");
         if (!near)
         {

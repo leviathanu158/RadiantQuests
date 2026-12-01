@@ -261,6 +261,16 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.14 (2026-12-01, code review of the faction rework, 8 fixes; built, mod-check PASS on 0.25.1 nightly, NOT played in game):
+- Raids: "there" is the place (leash x 2) OR its rally point (RallyReach x 1.5): for small places the rally point lay beyond the place's range,
+  so waiting there failed the raid after an hour ("left") or as "beaten back". A failed raid takes ONLY RaidFailed's penalty (FailQuest and
+  the abandon cost no longer add theirs). Giving up a WON raid (not handed in) is no failure. An earned mission is given back when the place
+  changes hands (before or after launch) or the giver turns hostile. Quests with no time limit keep none (Count's deadline refresh gave
+  raids 72 h after the first defeat).
+- Ally watchdog: a fighting state with TargetSlot -1 no longer throws (it aborted the whole check that tick).
+- Captures: when fewer people come than the pay was set for (a squad's size beyond the group's), pay, rep and score drop to match; the
+  bounty is set after that. Raid target cache is keyed by the world too.
+
 ROADMAP (his decisions, 2026-12-01; details still to design with him):
 1. BUG FIXING first (code review of raids/captures/squads, the untested paths, his own play session) + a PAY CHECK against Kenshi's economy.
 2. IMMERSION is the frame for everything after: everything through the DIALOGUE menu except the quest tracker. Flow (tentative): talk to

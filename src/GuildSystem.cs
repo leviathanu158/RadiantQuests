@@ -759,7 +759,14 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RadiantQuestsMod.Toast($"Put off: {q.Describe()}. Take it again from {FactionName(q.GiverFaction)}'s representative when you are ready.");
             return;
         }
-        if (q.Kind == RaidQuest.KindId) RaidFailed(world, q);
+        // Given up after the launch and not won: failed, with the big mission's own penalty only (review 2026-12-01: it was taken twice).
+        // A won one (the place has fallen, not handed in) is given up like any finished quest.
+        if (q.Kind == RaidQuest.KindId && !q.Done)
+        {
+            End(world, q);
+            RaidFailed(world, q);
+            return;
+        }
         // Nothing of it can be found now (no target marked, none defeated): not your fault, so giving it up is free.
         // (Fights only: an item quest shows no marker by design, a supply quest's goods can always be bought.)
         bool nothing = q.Kind is Catalog.Hunt or Catalog.Cull or GroupQuest.KindId or LairQuest.KindId
@@ -1134,6 +1141,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             if (!q.General && Access.Hostile(_data.FactionIndex(q.GiverFaction), _data.PlayerFaction))
             {
                 End(world, q);
+                if (q.Kind == RaidQuest.KindId && !q.RandomMission && !q.Done) MissionTaken(q.GiverFaction, -1);
                 Notices.Post($"{Cat.FactionNames.GetValueOrDefault(q.GiverFaction, q.GiverFaction)} is hostile to you now: "
                     + $"their quest is called off ({q.Describe()}), no penalty.");
                 continue;
@@ -1152,6 +1160,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         if (TrialEnded(world, q, $"failed ({why})")) return;
         if (SettleDelivered(world, q, $"ended ({why})")) return;
         End(world, q);
+        // A big mission's failure has its own (harsh) penalty, already taken by RaidFailed: not a second one here (review 2026-12-01).
+        if (q.Kind == RaidQuest.KindId) { Notices.Post($"Quest failed ({why}): {q.Describe()}."); return; }
         int cost = (int)Math.Round(q.Rep * _set.FailCost * Math.Max(1, q.PenaltyMult));
         int relation = q.General ? 0 : Ranks.FailRelation(q.Rank);
         Notices.Post($"Quest failed ({why}): {q.Describe()}." + (cost > 0 ? $" -{cost} guild rep" + (q.General ? "." : " and faction points.") : "")

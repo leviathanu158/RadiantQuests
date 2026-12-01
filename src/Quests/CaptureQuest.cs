@@ -80,12 +80,21 @@ public sealed class CaptureQuest : IQuestType
     {
         if (Cat.FindTarget(Catalog.Cull, q.TargetId) is not { } t) return false;
         var survey = Survey.Of(world, guild.Access, Cat, at, guild.Settings.TargetRange);
-        q.Bounty = (int)Math.Max(50, Math.Round(q.Cats * BountyShare / 10) * 10);
         for (int attempt = 0; attempt < 3; attempt++)
             if (guild.SpawnNear(world, q, t, survey, want: Math.Max(1, q.GroupSize), stray: false) is { } g)
             {
                 if (g.Size != q.GroupSize) RadiantQuestsMod.Detail($"quest #{q.Id}: {q.Recipient}'s group came {g.Size} strong (planned {q.GroupSize})");
+                // Fewer came than the pay was set for (a squad's size beyond what the group can be): the pay follows the fight (review
+                // 2026-12-01). Never raised here.
+                if (g.Size > 0 && g.Size < q.GroupSize)
+                {
+                    double f = Catalog.Fight(1, g.Size) / Catalog.Fight(1, q.GroupSize);
+                    q.Cats = (long)Math.Round(q.Cats * f / 10) * 10;
+                    q.Rep = (int)Math.Round(q.Rep * f);
+                    q.Score *= f;
+                }
                 q.GroupSize = g.Size;
+                q.Bounty = (int)Math.Max(50, Math.Round(q.Cats * BountyShare / 10) * 10);
                 return true;
             }
         RadiantQuestsMod.Toast($"Nobody has seen {q.Recipient} around here lately. Pick another quest.");
