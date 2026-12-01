@@ -261,6 +261,21 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STRENGTH TEST (2026-11-30, 0.18.10, his request: "is the strength number representative?"):
+- One Levi Ronin Elite (17-The Leviathan Ronin.mod, catalog score 142) against ordinary Cannibals (2604-gamedata.base, score 14.9, spawned
+  with --faction 518-gamedata.base: without it the agent's spawn-at gave them "the first faction hostile to the player", the Medics Guild),
+  at a quiet spot (test "quiet x z": open ground, no settlement within 8000, nobody within 3000) with outsiders removed (a Dust Bandit
+  caravan wandered in the first time) and test "brawl x z r" ordering everyone there not fighting at the nearest hostile one (spawned
+  people don't engage on their own). RESULTS: he WON against 10 (35 s), 20 (47 s), 40 and 80 (his eyewitness; only at 80 did he take
+  real damage). The agent's observe list is capped, so counts of large fights must come from the mod (brawl's "standing by faction").
+- CONCLUSION: the ALLY PLANNER's rating (strength SQUARED, linear in numbers: 1 elite = (142/14.9)^2 ~ 90 of these cannibals, ~63 at
+  the village's 18) is about right, if anything low (his read: his armour and toughness make the cannibals' hits almost nothing). The
+  DIFFICULTY formula (Catalog.Fight: strength^2 x count^1.35, the "surrounded" factor) rates him at only ~21 and so overrates crowds of
+  weak enemies against strong ones. Decision on difficulty pending with him.
+- A crash during the first try ended with PZA's LEAF cloth mod driving the elite's "Samurai pants" mesh after garbage LEAF counters
+  (faults=-1, NaN): not seen again in four rounds with the same elite: a fluke so far (he would report it to PZA if it came back).
+- Test tools added: "records <template>", "faction <id>", "quiet", "brawl", "townlists".
+
 STATE 0.18.9 (2026-11-30, his "yes, use it"): RESPECTABLE (GuildSystem.Respectable) = not Catalog.Bandits (FundamentalType Bandit + the
 overrides' outlaws) and not Catalog.IsOutlaw (General kill targets), checked on the faction and its family head. A respectable giver never
 gets bandit or outlaw helpers (AllyKinds). Test channel "faction <id>": name, fundamental type, bandit/outlaw/respectable.

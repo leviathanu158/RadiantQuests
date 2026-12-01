@@ -172,6 +172,24 @@ internal static class TestChannel
             case "allies":
                 Send(new TestAlliesCmd(Arg(1)) { Tick = tick });
                 return "sent (see log: test allies)";
+            case "brawl":
+                // brawl <x> <z> <r>: test only, those there not fighting are ordered at the nearest hostile one there
+                Send(new TestBrawlCmd(Arg(1), Arg(2), Arg(3)) { Tick = tick });
+                return "sent (see log: test brawl)";
+            case "quiet":
+                // quiet <x> <z>: a secluded spot for a test fight (see log: test quiet spot)
+                Send(new TestQuietCmd(Arg(1), Arg(2)) { Tick = tick });
+                return "sent (see log: test quiet spot)";
+            case "records":
+                // records <squad template>: its people (CHARACTER records) with the catalog's strength score each
+                var rdb = RadiantQuestsMod.Context?.Data;
+                string rtid = string.Join(" ", p.Skip(1));
+                if (rdb?.Find(rtid) is not { Type: Meitou.Data.Fcs.FcsRecordType.SquadTemplate } rtrec) return "no such squad template";
+                var rtt = Meitou.Data.Gameplay.SquadTemplate.From(rtrec);
+                var ids = new List<string>();
+                if (rtt.Leader is { } ld) ids.Add(ld.Id);
+                ids.AddRange(rtt.Squad.Concat(rtt.Squad2).Concat(rtt.ChooseFrom).Select(l => l.Id));
+                return string.Join(" | ", ids.Distinct().Select(id => $"{id} {(rdb.Find(id)?.Name ?? "?").Trim()} {Catalog.PersonUnit(rdb, id):0.#}"));
             case "faction":
                 // faction <id>: its name, the data's fundamental type, and whether the mod counts it bandit / outlaw / respectable
                 var fdb = RadiantQuestsMod.Context?.Data;

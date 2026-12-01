@@ -214,6 +214,46 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                                 .SelectMany(g => Access.StandingIds(world, g.Id)).Select(c => $"c:{c.Slot}.{c.Generation}")));
                         }
                         break;
+                    case TestBrawlCmd tb:
+                        {
+                            // Test only: everyone (not yours) within R of the point who isn't fighting is ordered at the nearest hostile one there.
+                            var table = world.Characters;
+                            var combat = world.Systems.OfType<Meitou.Simulation.Combat.CombatSystem>().FirstOrDefault();
+                            var here = new List<(CharacterId Id, int Slot, int Faction, Vector3 At)>();
+                            for (int s = 0; s < table.HighWater; s++)
+                                if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: false, Medical.Incapacitated: false } bc
+                                    && Vector2.Distance(new Vector2(table.Next[s].Position.X, table.Next[s].Position.Z), new Vector2(tb.X, tb.Z)) <= tb.R)
+                                    here.Add((table.IdOf(s), s, bc.Faction, table.Next[s].Position));
+                            int ordered = 0;
+                            foreach (var a in here)
+                            {
+                                if (combat is not null && combat.StateOf(a.Id).Fighting) continue;
+                                var foe = here.Where(b => b.Faction != a.Faction && _data.Relations.IsHostile(a.Faction, b.Faction))
+                                    .OrderBy(b => Vector3.DistanceSquared(a.At, b.At)).ThenBy(b => b.Slot).Select(b => b.Id).FirstOrDefault();
+                                if (foe.IsNone) continue;
+                                Access.OrderAttack(world, a.Id, foe);
+                                ordered++;
+                            }
+                            RadiantQuestsMod.Log($"test brawl: {here.Count} there, {ordered} ordered; standing by faction: "
+                                + string.Join(", ", here.GroupBy(h => _data.FactionId(h.Faction) ?? "?").OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={g.Count()}")));
+                        }
+                        break;
+                    case TestQuietCmd tqc:
+                        {
+                            // A quiet spot for a test fight: open ground, 8000+ from every settlement, nobody within 3000; searched outward.
+                            var from = new Vector2(tqc.X, tqc.Z);
+                            var groups = Access.Groups(world).Select(g => g.At).ToList();
+                            Vector2? found = null;
+                            for (float r = 4000; r <= 60000 && found is null; r += 2000)
+                                for (int i = 0; i < 36 && found is null; i++)
+                                {
+                                    var p = from + new Vector2((float)Math.Cos(i * Math.PI / 18), (float)Math.Sin(i * Math.PI / 18)) * r;
+                                    if (Access.SitesNear(p, 8000).Count > 0 || groups.Any(g => Vector2.Distance(g, p) < 3000)) continue;
+                                    if (Access.SpotProblem(world, p, p + new Vector2(10, 0)) is null) found = p;
+                                }
+                            RadiantQuestsMod.Log(found is { } q2 ? $"test quiet spot: {q2.X:0} {q2.Y:0}" : "test quiet spot: none");
+                        }
+                        break;
                     case TestRaidAgeCmd tra:
                         if (_s.Quests.FirstOrDefault(x => x.Id == tra.QuestId) is { Launched: true } aged)
                         {
