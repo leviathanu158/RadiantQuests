@@ -373,6 +373,9 @@ public sealed class Quest
     static string Article(string word) => word.Length > 0 && "AEIOUaeiou".Contains(word[0]) ? "an" : "a";
 
     /// <summary>A faction's name as one of its people: "Dust Bandits" -> "Dust Bandit", "The Holy Nation" -> "Holy Nation".</summary>
+    /// <summary>A name without a leading "The " ("The Holy Nation" -> "Holy Nation"), for sentences that put their own words before it.</summary>
+    public static string NoThe(string name) => name.StartsWith("The ", StringComparison.Ordinal) ? name[4..] : name;
+
     public static string LonerName(string faction) => Loner(faction) + " Loner";
 
     static string Loner(string faction)
@@ -511,6 +514,11 @@ public sealed class GuildState
     public List<Board> Boards = [];
     /// <summary>Lifetime points with each faction (its Faction board's rank); never spent.</summary>
     public Dictionary<string, long> FactionPoints = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The service record (his design, 2026-11-30): faction jobs finished for each faction (string id). Shown at its representative; the big
+    /// missions (step 5) are earned from it.
+    /// </summary>
+    public Dictionary<string, int> Served = new(StringComparer.Ordinal);
     /// <summary>Groups the mod brought in, by platoon key: the game hour of their last defeat (they leave some hours after it).</summary>
     public Dictionary<ulong, double> SpawnDefeats = [];
     /// <summary>
@@ -553,6 +561,12 @@ public sealed class GuildState
         foreach (var x in NoShopSites) h.Add(x);
         h.Add(FactionPoints.Count);
         foreach (var kv in FactionPoints.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            h.Add(Rng.StableHash(kv.Key));
+            h.Add(kv.Value);
+        }
+        h.Add(Served.Count);
+        foreach (var kv in Served.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             h.Add(Rng.StableHash(kv.Key));
             h.Add(kv.Value);

@@ -170,7 +170,7 @@ public abstract class CountQuest : IQuestType
         int usable = Keep(survey.StandingOf(t), set);
         if (survey.StandingOf(t) <= 0)
         {
-            RadiantQuestsMod.Toast($"No {q.TargetName} are around any more. Pick another quest.");
+            RadiantQuestsMod.Toast($"No {Quest.NoThe(q.TargetName)} are around any more. Pick another quest.");
             return false;
         }
         if (usable < q.Need)
@@ -452,7 +452,7 @@ public sealed class GroupQuest : IQuestType
         var survey = Survey.Of(world, guild.Access, Cat, at, guild.Settings.TargetRange);
         if (guild.SpawnNear(world, q, t, survey, want: q.GroupSize) is not { } g)
         {
-            RadiantQuestsMod.Toast($"No {q.TargetName} group could be found. Pick another quest.");
+            RadiantQuestsMod.Toast($"No group of {Quest.NoThe(q.TargetName)} could be found. Pick another quest.");
             return false;
         }
         if (g.Size != q.GroupSize)

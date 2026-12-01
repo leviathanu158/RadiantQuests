@@ -107,7 +107,7 @@ internal static class TestChannel
             case "factions":
                 if (view is null) return "no view yet";
                 return string.Join(" | ", view.Factions.Select(kv => string.Create(CultureInfo.InvariantCulture,
-                    $"{RadiantQuestsMod.Catalog.FactionNames.GetValueOrDefault(kv.Key, kv.Key)}: rank {Ranks.Name(kv.Value.Rank)} {kv.Value.Points} pts relation {kv.Value.Relation:0.##}")));
+                    $"{RadiantQuestsMod.Catalog.FactionNames.GetValueOrDefault(kv.Key, kv.Key)}: rank {Ranks.Name(kv.Value.Rank)} {kv.Value.Points} pts relation {kv.Value.Relation:0.##} served {kv.Value.Served}")));
             case "reroll":
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
                 Send(new RerollBoard(clerks[s_openIndex].Id) { Tick = tick });

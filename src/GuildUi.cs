@@ -683,7 +683,8 @@ public sealed class GuildUi : IUiExtension
         var standing = clerk is not null && view.Factions.TryGetValue(clerk.Faction, out var st) ? st : new FactionStanding(0, 0, RadiantQuestsMod.Settings.RankC);
         if (factionTab)
             body.Children.Add(Label("rq-frep", $"{clerk?.FactionName}: rank {Ranks.Name(standing.Rank)}   ·   {standing.Points} points"
-                + (standing.NextRankAt < 0 ? " (top rank)" : $" (next rank at {standing.NextRankAt})"), _text[lv], small));
+                + (standing.NextRankAt < 0 ? " (top rank)" : $" (next rank at {standing.NextRankAt})")
+                + $"   ·   contracts done: {standing.Served}", _text[lv], small));
 
         var tabs = Row("rq-tabs", line);
         bool storeTab = false;

@@ -261,6 +261,31 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.17.0 (2026-11-30, step 4): FACTION JOBS.
+- ARMY SUPPLIES: on the faction tab, Supply asks only MEDICAL items and FOOD (food with the food setting); Gear asks only weapon/armour
+  KINDS the faction's own soldiers wear (a group with a member WornBy one of its templates), same rules as General gear (typical worth,
+  at most 3 pieces). Find is General-only now.
+- INTELLIGENCE RUNS: faction couriers go only to towns owned by the giver or its ALLIES (WorldAccess.Ally = FactionRelations.IsAlly,
+  live); the board note says "sealed orders: its enemies will try to stop you"; ambushes are drawn from the giver's ENEMIES that are
+  hostile to you (GuildSystem.EnemiesFirst), else any hostile kind (failsafe). A faction with no other town or ally in reach gets none.
+- RECOVER on the faction tab was already only from its enemies' camps (LairQuest.Allowed).
+- SERVICE RECORD: GuildState.Served (faction id -> faction jobs finished, not trials; saved, hashed). Shown at the rep window
+  ("contracts done: N"), FactionStanding.Served; test channel "factions" prints "served N".
+- Wording: "No The Holy Nation group could be found" -> "No group of Holy Nation ..." (Quest.NoThe).
+TESTED IN GAME (Newrqtest, the Hub, Holy Nation Outlaws): 4-day faction board survey: captures, gear (katana, hacker, blunt weapon,
+heavy weapon), supply of food/medical, groups, culls, a lair; no Find; no couriers (the Outlaws own no other town in reach and have no
+allies). Took "Bring 2 Sealant Pack" (a repair kit, medical) at Gref, handed in: +3450 cats, +202 points, relations +2, served 1.
+NOT TESTED: an intelligence run and its enemy ambushes (needs a faction with towns or allies in reach, e.g. the Holy Nation, United
+Cities). Boards made before an update keep their offers for the day. mod-check PASS.
+
+FACTION JOBS: HIS DECISIONS (2026-11-30, step 4):
+- ARMY SUPPLIES: the faction's OWN KIT (weapon/armour kinds its soldiers use), NOT in bulk (balance for interesting play), NOT overly
+  specific (hand-in must stay easy: kinds, like gear quests), plus MEDICAL items and FOOD.
+- INTELLIGENCE RUNS: to the faction's own towns AND its allies' (Meitou: FactionRelations.IsAlly, relation >= AllyThreshold, live).
+- SERVICE RECORD: yes, per faction, shown at the representative; step 5 uses it. ALSO (step 5): big missions appear now and then at their
+  own (very high) ranks at random, very rarely, still with allied soldiers spawned to help.
+- RECOVER on the faction tab only from camps of the faction's enemies; FIND stays General-only.
+
 STATE 0.16.6 (2026-11-30, his rule): gear quests ask for AT MOST 3 pieces (MostPieces 3). Kinds that can't fit the rank's worth with 3
 typical pieces (a shirt at A) are simply not offered there; high ranks get item work from Find (rare items) and Supply instead. NOTE:
 Supply covers goods, medical, drugs, food and animal parts, not weapons or armour (offered to him as a possible addition). mod-check PASS.

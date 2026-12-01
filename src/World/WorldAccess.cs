@@ -908,6 +908,9 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
 
     public bool Hostile(int a, int b) => Guard(Area.Relations, false, () => a >= 0 && b >= 0 && data.Relations.IsHostile(a, b));
 
+    /// <summary>Whether <paramref name="a"/> and <paramref name="b"/> are the same faction or allies now (the game's ally line).</summary>
+    public bool Ally(int a, int b) => Guard(Area.Relations, false, () => a >= 0 && b >= 0 && data.Relations.IsAlly(a, b));
+
     public float Relation(int a, int b) => Guard(Area.Relations, 0f, () => a >= 0 && b >= 0 ? data.Relations.Get(a, b) : 0f);
 
     /// <summary>Changes <paramref name="faction"/>'s relation with you through the game's own path (its threshold messages included).</summary>

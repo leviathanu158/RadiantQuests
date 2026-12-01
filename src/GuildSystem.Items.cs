@@ -162,6 +162,7 @@ public sealed partial class GuildSystem : ITradeObserver
             var fit = group ? sizes.Where(n => n >= 2).ToList() : [.. sizes];
             if (fit.Count > 0) choices.Add((t, fit[dice.Int(0, fit.Count - 1)], templates));
         }
+        choices = EnemiesFirst(q, choices);
         // No kind makes a group here: whatever fits.
         if (choices.Count == 0 && group) return SpawnAmbushAny(world, q, at, toward, cap, survey, dice, stray);
         if (choices.Count == 0) return 0;
@@ -199,6 +200,18 @@ public sealed partial class GuildSystem : ITradeObserver
         RadiantQuestsMod.Toast($"Someone has moved back into {camp.Name.Trim()}: the {q.TargetName} is guarded.");
     }
 
+    /// <summary>
+    /// A faction's intelligence run (his rule, 2026-11-30): its ENEMIES lie in wait. The ambush kinds narrowed to the giver's enemies (who are
+    /// hostile to you too); none of them around: any hostile kind, as for guild couriers (failsafe).
+    /// </summary>
+    List<(Target T, int Size, List<string> Templates)> EnemiesFirst(Quest q, List<(Target T, int Size, List<string> Templates)> choices)
+    {
+        if (q.General || _data.FactionIndex(q.GiverFaction) is var giver && giver < 0) return choices;
+        var enemies = choices.Select(c => (c.T, c.Size, Templates: c.Templates.Where(id => Access.SpawnFaction(id) is var f && f >= 0 && Access.Hostile(giver, f)).ToList()))
+            .Where(c => c.Templates.Count > 0).ToList();
+        return enemies.Count > 0 ? enemies : choices;
+    }
+
     /// <summary>How near one of yours must be for an empty recover camp to get its guards (the camp is loaded then).</summary>
     const float GuardLook = 6000;
 
@@ -225,6 +238,7 @@ public sealed partial class GuildSystem : ITradeObserver
             }
             if (sizes.Count > 0) choices.Add((t, sizes[dice.Int(0, sizes.Count - 1)], templates));
         }
+        choices = EnemiesFirst(q, choices);
         if (choices.Count == 0) return 0;
         var (target, size, ok) = choices[dice.Int(0, choices.Count - 1)];
         if (SpawnNear(world, q, target, survey, want: size, most: size, ahead: toward, stray: stray, only: ok) is not { } g) return 0;

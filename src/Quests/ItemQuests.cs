@@ -214,7 +214,10 @@ public sealed class SupplyQuest : BringItemsQuest
         // Goods (not animal parts) only when a shop you can use sells them within a good walk (his call, 2026-11-25).
         // Food only with the setting on (his worry, 2026-11-25: your squad eats food it carries, so a food order could be eaten on the way).
         bool food = ctx.Guild.Settings.SupplyFood;
+        // Faction work (his rule, 2026-11-30): army supplies are medical items and food (food only with the food setting on).
+        bool army = ctx.Tab == Tab.Faction;
         var pool = Items.Items.Values.Where(i => Suits(i, food) && i.Value >= 20 && !Items.Outlier(i.Id) && !(soldHere?.Contains(i.Id) ?? false)
+            && (!army || i.Kind == ItemKind.Medical || food && i.Kind == ItemKind.Food)
             && !Items.IllegalIn(i.Id, townId, owner)).OrderBy(i => i.Id, StringComparer.Ordinal)
             .Where(i => i.AnimalPart || ctx.Guild.NearestShop(i.Id, from) is { } d && d <= ItemQuestKinds.SupplyReach).ToList();
         if (pool.Count == 0) yield break;
@@ -270,6 +273,11 @@ public sealed class GearQuest : BringItemsQuest
     {
         if (rank < 2) yield break;
         var groups = Items.Groups.Values.OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+        // Faction work (his rule, 2026-11-30): army supplies, the kinds of weapon and armour its OWN soldiers wear (read from its squads' gear),
+        // asked as kinds (easy to hand in), at most 3 pieces.
+        if (ctx.Tab == Tab.Faction)
+            groups = [.. groups.Where(g => g.Members.Any(id => Items.Items.TryGetValue(id, out var f)
+                && f.WornBy.Any(t => ctx.Guild.Access.SpawnFaction(t) == ctx.Giver)))];
         if (groups.Count == 0) yield break;
         var here = ctx.Survey.At;
         var local = new HashSet<string>(Cat.Culls.SelectMany(t => ctx.Survey.LocalTemplates(Cat, t)), StringComparer.Ordinal);
@@ -345,6 +353,9 @@ public sealed class GearQuest : BringItemsQuest
 public sealed class FindQuest : BringItemsQuest
 {
     public override string Kind => ItemQuestKinds.Find;
+
+    /// <summary>General work only (his rule, 2026-11-30).</summary>
+    public override bool Offered(SettingsCopy set, Tab tab) => set.ItemQuests && tab == Tab.General;
 
     /// <summary>The fewest places (a shop counting double) that must have an item for it to be asked for.</summary>
     const int FewestPlaces = 2;
@@ -450,6 +461,8 @@ public sealed class CourierQuest : IQuestType
         int giver = ctx.Guild.OwnerOf(ctx.Site);
         var towns = ctx.Guild.FriendlyTowns().Where(t => t.Index != ctx.Site && Vector2.Distance(t.At, here) is var d && d >= near && d <= far)
             .Where(t => giver < 0 || ctx.Guild.OwnerOf(t.Index) is var o && (o < 0 || o == giver || !ctx.Guild.Access.Hostile(giver, o)))
+            // Faction work (his rule, 2026-11-30): intelligence runs, sealed orders to the faction's own towns or its allies' only.
+            .Where(t => ctx.Tab == Tab.General || ctx.Guild.OwnerOf(t.Index) is var o2 && o2 >= 0 && ctx.Guild.Access.Ally(ctx.Giver, o2))
             .OrderBy(t => t.Index).ToList();
         var (lo, hi) = ItemQuestKinds.Band(rank);
         for (int n = 0; n < Math.Min(2, towns.Count); n++)
@@ -466,6 +479,7 @@ public sealed class CourierQuest : IQuestType
             {
                 Kind = Kind, TargetId = ItemCatalog.ParcelRecord, TargetName = name is null ? place : $"{name.Trim()} in {place}", Rank = rank, Need = 1,
                 DestSite = town.Index, Score = score, Recipient = name?.Trim() ?? "", RecipientTemplate = name is null ? "" : template!,
+                Note = ctx.Tab == Tab.Faction ? "sealed orders: its enemies will try to stop you" : "",
             }, 1, true);
         }
     }

@@ -56,7 +56,11 @@ public sealed record OfferView(int Slot, string Text, int Rank, long Cats, int R
 public sealed record BoardView(int Site, long Day, IReadOnlyList<OfferView> Offers, IReadOnlyList<OfferView> FactionOffers, int RerollCost = 0);
 
 /// <summary>Your standing with one faction's guild: its Faction board rank and lifetime points.</summary>
-public sealed record FactionStanding(int Rank, long Points, long NextRankAt, float Relation = 0);
+public sealed record FactionStanding(int Rank, long Points, long NextRankAt, float Relation = 0)
+{
+    /// <summary>Faction jobs finished for it (the service record).</summary>
+    public int Served { get; init; }
+}
 
 /// <summary>What the interface shows, made by the world after a change (never touched by the world again).</summary>
 public sealed record GuildView(long Tick, double Hours, long Lifetime, long Balance, int Rank, long NextRankAt, IReadOnlyList<QuestView> Quests,
@@ -619,6 +623,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RadiantQuestsMod.Toast($"Quest done for {factionName}: {q.Describe()}. +{cats} cats, +{rep} {factionName} points, "
                 + $"+{guildRep} guild rep" + (relation > 0 ? $", relations +{relation}." : ".") + cut);
             GainPoints(q.GiverFaction, rep);
+            if (q.Trial == 0) _s.Served[q.GiverFaction] = _s.Served.GetValueOrDefault(q.GiverFaction) + 1;
             Access.ChangeRelation(world, _data.FactionIndex(q.GiverFaction), relation, "Guild quest");
             rep = guildRep;
         }
@@ -1157,7 +1162,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         foreach (var f in _clerks.Values.Select(c => c.Faction).Concat(_s.FactionPoints.Keys).Distinct())
         {
             int fr = RankWith(f);
-            standings[f] = new FactionStanding(fr, _s.PointsWith(f), _set.FactionNextAt(fr), Access.Relation(_data.FactionIndex(f), _data.PlayerFaction));
+            standings[f] = new FactionStanding(fr, _s.PointsWith(f), _set.FactionNextAt(fr), Access.Relation(_data.FactionIndex(f), _data.PlayerFaction))
+                { Served = _s.Served.GetValueOrDefault(f) };
         }
         Volatile.Write(ref s_view, new GuildView(world.Tick, world.GameHours, _s.Lifetime, _s.Balance, rank, _set.NextRankAt(rank), quests, boards,
             new Dictionary<CharacterId, ClerkInfo>(_clerks), standings)
@@ -1193,6 +1199,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             _s.Quests ??= [];
             _s.Boards ??= [];
             _s.FactionPoints = new Dictionary<string, long>(_s.FactionPoints ?? [], StringComparer.Ordinal);
+            _s.Served = new Dictionary<string, int>(_s.Served ?? [], StringComparer.Ordinal);
             _s.SpawnDefeats ??= [];
             _s.SpawnChecks ??= [];
             _s.SpawnStrikes = new Dictionary<string, int>(_s.SpawnStrikes ?? [], StringComparer.Ordinal);
