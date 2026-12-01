@@ -261,6 +261,15 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.13 (2026-12-01, Meitou 0.25.1-nightly.20261201, commit ed549bc9a; C:\KenshiRef\MeitouClient checked out at it):
+- build.ps1 $wantVersion = "0.25.1-nightly.20261201". Compiles with no change; every reflected name (PlayerInterface UiPainter, ItemCells,
+  TooltipRuntime/ItemTip/ItemLines, Steer, Notice, ExecuteUiAction, FaithfulScreens.IsOpen, UiHost.Control, World.ApplyPausedInterfaceCommands,
+  PopulationSystem.SpawnPlatoon with the member cap) is there with the same signature. Code-mod API now 4; our apiVersion 2 is still accepted
+  (1..4). Removed members (BedSystem.PlayerBedRent etc.) are not used by the mod. mod-check PASS.
+- The one change near our code: slavers/guards now snatch a HANDED-OVER body from its carrier (#1784). Capture quests re-tested in game
+  (his choice, only that): "Capture Laika (Starving Bandits) alive" E 250c, spawned, named, KO -> carried by Su -> 1/1 DONE, at the clerk
+  "Lay Laika down here...", then "The clerk has Laika taken away.", +250 cats +42 rep, quest gone. No mod errors.
+
 STATE 0.18.12 (2026-11-30, his choice "weakest own type"; mod-check PASS; checked offline, not yet in game):
 - AT LEAST ONE OF THE GIVER'S OWN: GuildSystem.PlanAllies always starts with ONE soldier of the giver's weakest own kind (tier 0, lowest
   unit), counted at full strength (unit/defUnit squared); the rest fills as before (like for like, then strongest), skipped when he alone
