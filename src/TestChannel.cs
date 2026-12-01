@@ -172,6 +172,14 @@ internal static class TestChannel
             case "allies":
                 Send(new TestAlliesCmd(Arg(1)) { Tick = tick });
                 return "sent (see log: test allies)";
+            case "faction":
+                // faction <id>: its name, the data's fundamental type, and whether the mod counts it bandit / outlaw / respectable
+                var fdb = RadiantQuestsMod.Context?.Data;
+                string fid = string.Join(" ", p.Skip(1));
+                if (fdb?.Find(fid) is not { Type: Meitou.Data.Fcs.FcsRecordType.Faction } frec) return "no such faction";
+                var fd = Meitou.Data.Gameplay.FactionData.From(frec);
+                var fcat = RadiantQuestsMod.Catalog;
+                return $"{fd.Name} [{fd.FundamentalType}] bandit {fcat.Bandits.Contains(fid)} outlaw {fcat.IsOutlaw(fid)} head {fcat.Head(fid)} respectable {GuildSystem.Respectable(fid)}";
             case "townlists":
                 // townlists <name part>: a town's resident, roaming, bar squads, nest population and type, from the data (as it is now)
                 var pd = RadiantQuestsMod.Context?.Population;

@@ -778,11 +778,15 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         int giver = _data.FactionIndex(giverId);
         if (giver < 0) return list;
         foreach (var id in AllyTemplates(giverId, site)) list.Add(new AllyKind(id, giver, Catalog.TemplateUnit(_data.Db, id), 0));
+        bool respectable = Respectable(giverId);
         if (enemy >= 0)
             for (int f = 0; f < _data.Factions.Count; f++)
             {
                 if (f == giver || f == enemy || f == _data.PlayerFaction) continue;
                 if (!Access.Hostile(f, enemy) || Access.Hostile(f, giver) || Access.Hostile(f, _data.PlayerFaction)) continue;
+                // No bandits or outlaws for a respectable faction (his rule, 2026-11-30: "57 hired Bandit Variety soldiers" didn't fit the
+                // Levi Ronin); bandit and outlaw givers may still hire their kind.
+                if (respectable && !Respectable(FactionId(f))) continue;
                 // Friends before strangers (his rule, 2026-11-30): the giver's allies, then factions on good terms with it (relations 25+),
                 // then neutral ones.
                 int tier = Access.Ally(giver, f) ? 1 : Access.Relation(giver, f) >= FriendRelation ? 2 : 3;
@@ -790,6 +794,15 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             }
         return [.. list.Where(k => k.Unit > 0).OrderBy(k => k.Tier).ThenByDescending(k => k.Unit).ThenBy(k => k.Template, StringComparer.Ordinal)];
     }
+
+    /// <summary>
+    /// A respectable faction (his definition, 2026-11-30): not marked a bandit in the game data (FUNDAMENTAL type Bandit, or the overrides'
+    /// outlaw list) and not one of the catalog's outlaw factions (hostile to most, the General kill targets). Data-driven: mods' factions
+    /// are sorted by the same data.
+    /// </summary>
+    public static bool Respectable(string faction) =>
+        faction.Length > 0 && !Cat.Bandits.Contains(faction) && !Cat.Bandits.Contains(Cat.Head(faction))
+        && !Cat.IsOutlaw(faction) && !Cat.IsOutlaw(Cat.Head(faction));
 
     /// <summary>
     /// How many of each kind go (his rules): enough for two thirds of the defenders' fighting strength (count weighted by strength squared, the
