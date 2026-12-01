@@ -270,6 +270,9 @@ STATE 0.18.14 (2026-12-01, code review of the faction rework, 8 fixes; built, mo
 - Ally watchdog: a fighting state with TargetSlot -1 no longer throws (it aborted the whole check that tick).
 - Captures: when fewer people come than the pay was set for (a squad's size beyond the group's), pay, rep and score drop to match; the
   bounty is set after that. Raid target cache is keyed by the world too.
+- TESTED IN GAME (his request): Raid Sinners Gulch (A, 69 allies), Su waiting at the rally point 1.7 game hours (allies took 5/26), then
+  1000 further out (inside the rally zone, outside the place's own range: the counter stopped at 5/26) for 2.3 more hours: not failed
+  (before the fix: failed after 1 hour). Note: defeats are only counted while one of yours is within the place's range (unchanged rule).
 
 ROADMAP (his decisions, 2026-12-01; details still to design with him):
 1. BUG FIXING first (code review of raids/captures/squads, the untested paths, his own play session) + a PAY CHECK against Kenshi's economy.
