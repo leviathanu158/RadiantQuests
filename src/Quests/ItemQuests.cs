@@ -214,7 +214,7 @@ public sealed class SupplyQuest : BringItemsQuest
         // Goods (not animal parts) only when a shop you can use sells them within a good walk (his call, 2026-11-25).
         // Food only with the setting on (his worry, 2026-11-25: your squad eats food it carries, so a food order could be eaten on the way).
         bool food = ctx.Guild.Settings.SupplyFood;
-        var pool = Items.Items.Values.Where(i => Suits(i, food) && i.Value >= 20 && !(soldHere?.Contains(i.Id) ?? false)
+        var pool = Items.Items.Values.Where(i => Suits(i, food) && i.Value >= 20 && !Items.Outlier(i.Id) && !(soldHere?.Contains(i.Id) ?? false)
             && !Items.IllegalIn(i.Id, townId, owner)).OrderBy(i => i.Id, StringComparer.Ordinal)
             .Where(i => i.AnimalPart || ctx.Guild.NearestShop(i.Id, from) is { } d && d <= ItemQuestKinds.SupplyReach).ToList();
         if (pool.Count == 0) yield break;
@@ -259,6 +259,9 @@ public sealed class GearQuest : BringItemsQuest
     /// <summary>A kind with fewer items than that is asked for only when local groups wearing them number at least this (extremely common).</summary>
     const int Abundant = 8;
 
+    /// <summary>The most pieces one gear quest asks for.</summary>
+    const int MostPieces = 5;
+
     /// <summary>
     /// His rules (2026-11-24): gear quests from rank C, for gear that local enemies wear or local camps hold (so it really drops around here),
     /// worth what a looted piece can be (at most a third of the way up its grades); the pay is its worth times 1.3-1.6, two pieces when cheap.
@@ -277,18 +280,25 @@ public sealed class GearQuest : BringItemsQuest
             var g = groups[ctx.Dice.Int(0, groups.Count - 1)];
             double over = ItemQuestKinds.PayOver(ctx.Dice);
             double target = Difficulty.CatsAt(ItemQuestKinds.ScoreIn(rank, ctx.Dice), rank);
+            // Enough pieces that each is worth what a typical one of the kind can be (his rule, 2026-11-30: higher ranks ask for several
+            // ordinary pieces rather than one near-impossible one): one, two when cheap, up to five.
+            double typical = TypicalWorth(g);
             int count = target / over < 1000 ? 2 : 1;
+            while (count < MostPieces && target / over / count > typical) count++;
             int each = (int)Math.Max(50, Math.Round(target / over / count / 50) * 50);
             // Achievable (his rules): several kinds of item that count drop around here, or (a kind with few items, his report: the only "light
             // boots" were Drifter's Boots) one that is extremely common here: worn by many local groups.
             int able = 0, wearers = 0;
             foreach (var id in g.Members.OrderBy(m => m, StringComparer.Ordinal))
             {
-                if (!Items.Items.TryGetValue(id, out var f) || Lootable(f) < each || !Drops(f)) continue;
+                if (!Items.Items.TryGetValue(id, out var f) || Items.Outlier(id) || Lootable(f) < each || !Drops(f)) continue;
                 able++;
                 wearers += f.WornBy.Count(local.Contains);
             }
             if (able < Achievable && wearers < Abundant) continue;
+            // (His rule, 2026-11-30: no near-impossible gear. The worth asked is one a TYPICAL piece of the kind can reach when looted: at
+            // most the median of its items' lootable worth, so a few costly modded pieces can't make "a light shirt worth 7,850".)
+            if (typical < each) continue;
             double score = Difficulty.ScoreForCats(each * count * over);
             if (Difficulty.RankOf(score) != rank) continue;
             made++;
@@ -309,6 +319,21 @@ public sealed class GearQuest : BringItemsQuest
         ? f.ValueLo * Math.Pow((double)f.ValueHi / f.ValueLo, 1.0 / 3)
         : Math.Max(f.ValueLo, f.Value);
 
+    static readonly Dictionary<string, double> s_typical = new(StringComparer.Ordinal);
+
+    /// <summary>The median lootable worth of a gear kind's items (outliers left out); cached (the catalog doesn't change in a session).</summary>
+    static double TypicalWorth(ItemGroup g)
+    {
+        lock (s_typical)
+        {
+            if (s_typical.TryGetValue(g.Key, out double v)) return v;
+            var worths = g.Members.Where(id => !Items.Outlier(id)).Select(id => Items.Items.TryGetValue(id, out var f) ? Lootable(f) : 0)
+                .Where(w => w > 0).OrderBy(w => w).ToList();
+            v = worths.Count == 0 ? 0 : worths[(worths.Count - 1) / 2];
+            return s_typical[g.Key] = v;
+        }
+    }
+
     static Catalog Cat => RadiantQuestsMod.Catalog;
 }
 
@@ -324,7 +349,8 @@ public sealed class FindQuest : BringItemsQuest
     /// <summary>The fewest places (a shop counting double) that must have an item for it to be asked for.</summary>
     const int FewestPlaces = 2;
 
-    static bool Suits(ItemFacts i) => i.Rarity is ItemRarity.Rare or ItemRarity.Uncommon && i.Value > 0 && i.Kind is not (ItemKind.RawMeat or ItemKind.Map);
+    static bool Suits(ItemFacts i) => i.Rarity is ItemRarity.Rare or ItemRarity.Uncommon && i.Value > 0 && i.Kind is not (ItemKind.RawMeat or ItemKind.Map)
+        && !RadiantQuestsMod.Items.Outlier(i.Id);
 
     /// <summary>
     /// What finding it pays (his rule, 2026-11-24): its real price times 1.3-1.6, plus up to half again for scarcity (2 places: +50%, 8 or
@@ -745,7 +771,7 @@ public sealed class RecoverQuest : IQuestType
 
     public IEnumerable<Candidate> Candidates(BoardContext ctx, int rank)
     {
-        var items = Items.Items.Values.Where(i => i.Rarity is ItemRarity.Rare or ItemRarity.Uncommon && i.Value >= 100
+        var items = Items.Items.Values.Where(i => i.Rarity is ItemRarity.Rare or ItemRarity.Uncommon && i.Value >= 100 && !Items.Outlier(i.Id)
             && i.Kind is not (ItemKind.RawMeat or ItemKind.Food or ItemKind.Map)).OrderBy(i => i.Id, StringComparer.Ordinal).ToList();
         if (items.Count == 0) yield break;
         var set = ctx.Guild.Settings;

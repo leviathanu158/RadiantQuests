@@ -108,6 +108,33 @@ public sealed class ItemCatalog
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlySet<string>> AllDrop { get; private init; } = new Dictionary<string, IReadOnlySet<string>>();
 
+    /// <summary>
+    /// Items priced far above others of their kind in this load order (his rule, 2026-11-30: a few outliers must not make quests that are
+    /// basically impossible): above 3x the price 90% of their kind stay under (kinds of 10 or more). No item quest ever asks for one.
+    /// </summary>
+    public IReadOnlySet<string> Outliers { get; private init; } = new HashSet<string>();
+
+    /// <summary>Whether <paramref name="id"/> is an outlier (see <see cref="Outliers"/>).</summary>
+    public bool Outlier(string id) => Outliers.Contains(id);
+
+    /// <summary>The outliers among <paramref name="items"/>: by kind (weapons and armour by group), priced over 3x the kind's 90th percentile.</summary>
+    static HashSet<string> FindOutliers(IReadOnlyDictionary<string, ItemFacts> items, List<string> notes)
+    {
+        var outliers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var kind in items.Values.Where(i => i.Price > 0).GroupBy(i => i.Group ?? i.Kind.ToString()).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var prices = kind.Select(i => i.Price).OrderBy(p => p).ToList();
+            if (prices.Count < 10) continue;
+            double limit = prices[(int)Math.Floor(0.9 * (prices.Count - 1))] * 3.0;
+            foreach (var i in kind.Where(i => i.Price > limit).OrderBy(i => i.Id, StringComparer.Ordinal))
+            {
+                outliers.Add(i.Id);
+                if (notes.Count < 200) notes.Add($"item '{i.Name}' ({i.Id}) costs {i.Price}, far above its kind ({kind.Key}, most under {limit / 3:0}): never asked for");
+            }
+        }
+        return outliers;
+    }
+
     /// <summary>The item groups (weapon categories, armour classes and slots), by key ("group:...").</summary>
     public IReadOnlyDictionary<string, ItemGroup> Groups { get; private init; } = new Dictionary<string, ItemGroup>();
 
@@ -401,12 +428,14 @@ public sealed class ItemCatalog
             HasParcel = db.Find(ParcelRecord) is { Type: FcsRecordType.Item },
             Checks = notes,
             Groups = groups.ToDictionary(kv => kv.Key, kv => new ItemGroup(kv.Key, kv.Value.Name, kv.Value.Members), StringComparer.Ordinal),
+            Outliers = FindOutliers(items, notes),
         };
         if (!catalog.HasParcel) notes.Add("the Guild Parcel (RadiantQuests.mod) is not in the load order: no courier quests (tick RadiantQuests in the mod list)");
         int Count(ItemRarity r) => items.Values.Count(i => i.Rarity == r);
         log($"items: {items.Count} usable ({Count(ItemRarity.Common)} common, {Count(ItemRarity.Uncommon)} uncommon, {Count(ItemRarity.Rare)} rare, "
             + $"{Count(ItemRarity.Unobtainable)} unobtainable), {leftOut} left out, {soldAtTown.Count} towns with shops, "
-            + $"contraband in {illegalAtTown.Count} towns and {illegalForFaction.Count} factions; parcel {(catalog.HasParcel ? "ready" : "MISSING")}");
+            + $"contraband in {illegalAtTown.Count} towns and {illegalForFaction.Count} factions; parcel {(catalog.HasParcel ? "ready" : "MISSING")}; "
+            + $"{catalog.Outliers.Count} priced far above their kind (never asked for)");
         return catalog;
     }
 

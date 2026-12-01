@@ -261,6 +261,15 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.16.5 (2026-11-30, his rule: "do this for all item quests so that a few outliers don't make basically impossible quests"):
+- OUTLIERS: ItemCatalog.Outliers = items priced over 3x the 90th-percentile price of their kind (weapons/armour by group, others by
+  ItemKind; kinds of 10+ items), worked out from the load order at start. Supply, Gear, Find and Recover never ask for one. His list:
+  363 of 8623 items (log line "items: ... N priced far above their kind (never asked for)").
+- GEAR: the worth asked is at most the MEDIAN lootable worth of the kind's (non-outlier) items (GearQuest.TypicalWorth, cached), and
+  higher ranks ask for SEVERAL typical pieces (up to 5, MostPieces) instead of one near-impossible one. Sampled near the Hub: C "a blunt
+  weapon worth about 1,600"; B "2 blunt weapons ~2,100 each"; A "5 blunt weapons ~1,950 each"; S "5 heavy weapons ~6,950 each"; SS none
+  (even 5 typical pieces don't reach it). Before: A "a light shirt worth about 7,850". mod-check PASS.
+
 STATE 0.16.3-0.16.4 (2026-11-30, his bug check of the new work):
 FOUND AND FIXED:
 - Trials (entry and rank) go through Accept: with 2+ of yours at the clerk they were refused by the squad rule. Trials now skip it
