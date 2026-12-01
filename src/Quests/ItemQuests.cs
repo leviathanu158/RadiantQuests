@@ -260,7 +260,7 @@ public sealed class GearQuest : BringItemsQuest
     const int Abundant = 8;
 
     /// <summary>The most pieces one gear quest asks for.</summary>
-    const int MostPieces = 5;
+    const int MostPieces = 3;
 
     /// <summary>
     /// His rules (2026-11-24): gear quests from rank C, for gear that local enemies wear or local camps hold (so it really drops around here),
@@ -281,7 +281,7 @@ public sealed class GearQuest : BringItemsQuest
             double over = ItemQuestKinds.PayOver(ctx.Dice);
             double target = Difficulty.CatsAt(ItemQuestKinds.ScoreIn(rank, ctx.Dice), rank);
             // Enough pieces that each is worth what a typical one of the kind can be (his rule, 2026-11-30: higher ranks ask for several
-            // ordinary pieces rather than one near-impossible one): one, two when cheap, up to five.
+            // ordinary pieces rather than one near-impossible one): one, two when cheap, up to three (his cap).
             double typical = TypicalWorth(g);
             int count = target / over < 1000 ? 2 : 1;
             while (count < MostPieces && target / over / count > typical) count++;
