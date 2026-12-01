@@ -434,7 +434,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     #region Quests
 
-    void Accept(World world, AcceptOffer a)
+    void Accept(World world, AcceptOffer a, bool test = false)
     {
         if (ClerkInReach(world, a.Clerk, repOk: true) is not { } clerk) return;
         if (WrongContact(clerk, a.Faction) is { } wrong) { RadiantQuestsMod.Toast(wrong); return; }
@@ -457,7 +457,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             return;
         }
         // Not yet a member (his rule): the entry trial first.
-        if (RadiantQuestsMod.Settings.Trials && !_s.Member && offer.Trial != 1)
+        if (RadiantQuestsMod.Settings.Trials && !_s.Member && offer.Trial != 1 && !test)
         {
             RadiantQuestsMod.Toast("Join the guild first: take the entry trial (the Trial button at the clerk).");
             return;

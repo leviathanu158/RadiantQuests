@@ -270,6 +270,9 @@ public sealed class Quest
     /// </summary>
     public bool Hunted;
     public string HuntName = "";
+    /// <summary>A capture quest's wanted man (his lasting id, 0 until first seen) and his bounty in cats (0: the quest's word only).</summary>
+    public ulong WantedLasting;
+    public int Bounty;
     /// <summary>The place the best rumour names (marked on the map once bought, his rule 2026-11-24), if any.</summary>
     public bool HasHint;
     public float HintX, HintZ;
@@ -338,6 +341,7 @@ public sealed class Quest
             ItemQuestKinds.Find => need == 1 ? $"Find {Article(target)} {target}" : $"Find {need} {target}",
             ItemQuestKinds.Courier => $"Deliver a guild parcel to {target}",
             ItemQuestKinds.Recover => $"Recover the stolen {target}",
+            CaptureQuest.KindId => $"Capture {target} alive" + (groupSize > 1 ? $" ({groupSize - 1} of their people with them)" : ""),
             Catalog.Hunt => $"Hunt {need} {target}{of}",
             // One person alone (brought in, or a real one wandering): a loner (his rule, 2026-11-23: no set chance, just a roll of one).
             Catalog.Cull when need == 1 && groupSize == 1 => $"Defeat {(("AEIOU".Contains(char.ToUpperInvariant(Loner(target)[0]))) ? "an" : "a")} {Loner(target)} Loner",
@@ -462,6 +466,8 @@ public sealed class Quest
         h.Add(Extended);
         h.Add(Hunted);
         h.Add(Rng.StableHash(HuntName));
+        h.Add(WantedLasting);
+        h.Add(Bounty);
         h.Add(HasHint);
         h.Add(HintX);
         h.Add(HintZ);

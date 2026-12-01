@@ -20,7 +20,7 @@ public sealed partial class GuildSystem
     static bool HasRumours(Quest q) => q.Kind is ItemQuestKinds.Supply or ItemQuestKinds.Gear or ItemQuestKinds.Find || IsFight(q);
 
     /// <summary>Hunts and kills (found by rumour, his rule 2026-11-25); a camp to clear keeps its marker.</summary>
-    public static bool IsFight(Quest q) => q.Kind is Catalog.Hunt or Catalog.Cull or GroupQuest.KindId || q.Hunted;
+    public static bool IsFight(Quest q) => q.Kind is Catalog.Hunt or Catalog.Cull or GroupQuest.KindId or CaptureQuest.KindId || q.Hunted;
 
     /// <summary>The day of the game (1 = the first).</summary>
     static int Day(World world) => (int)Math.Floor(world.GameHours / 24) + 1;
@@ -289,7 +289,10 @@ public sealed partial class GuildSystem
     }
 
     /// <summary>What a fight quest is after, as people say it: "The Fell Hyena", "The Dust Bandits", "The Dust Bandit Loner", "A group of 7 Dust Bandits".</summary>
-    static string Who(Quest q) => q.Hunted ? $"{q.HuntName}{(q.HuntName.EndsWith('s') ? "" : "s")} (they carry {q.TargetName})" : CountQuest.IsLoner(q) ? "The " + Quest.LonerName(q.TargetName)
+    /// <summary>Who(q) inside a sentence: "the Dust Bandits"; a wanted man keeps his name as it is.</summary>
+    static string WhoInLine(Quest q) => q.Kind == CaptureQuest.KindId ? Who(q) : Who(q).ToLowerInvariant()[..1] + Who(q)[1..];
+
+    static string Who(Quest q) => q.Kind == CaptureQuest.KindId ? q.TargetName : q.Hunted ? $"{q.HuntName}{(q.HuntName.EndsWith('s') ? "" : "s")} (they carry {q.TargetName})" : CountQuest.IsLoner(q) ? "The " + Quest.LonerName(q.TargetName)
         : q.Kind == GroupQuest.KindId ? $"A group of {q.GroupSize} {q.TargetName}" : "The " + q.TargetName;
 
     /// <summary>
@@ -299,7 +302,7 @@ public sealed partial class GuildSystem
     /// </summary>
     string FightRumour(World world, Quest q, int level, Vector2 here)
     {
-        bool one = CountQuest.IsLoner(q);
+        bool one = CountQuest.IsLoner(q) || q.Kind == CaptureQuest.KindId;
         if (!_markers.TryGetValue(q.Id, out var seen) || seen.Count == 0)
             return $"Nobody has seen {Who(q).ToLowerInvariant().Replace("the ", "the ")} around here lately.";
         var at = seen.OrderBy(m => Vector2.Distance(m, here)).First();
@@ -324,7 +327,7 @@ public sealed partial class GuildSystem
     {
         if (!_markers.TryGetValue(q.Id, out var seen) || seen.Count == 0) return "";
         var at = seen.OrderBy(m => Vector2.Distance(m, here)).First();
-        string verb = CountQuest.IsLoner(q) ? "was last seen" : "were last seen";
+        string verb = CountQuest.IsLoner(q) || q.Kind == CaptureQuest.KindId ? "was last seen" : "were last seen";
         if (Vector2.Distance(at, here) < 1500 && quality >= 2) return $"{Who(q)} {verb} roaming right around here.";
         string way = Way(at, here), far = Distance(at, here);
         if (quality == 0)
@@ -335,7 +338,7 @@ public sealed partial class GuildSystem
         return quality switch
         {
             0 => $"{Who(q)} {verb} roaming {way} of here, {far}, I think.",
-            1 => $"I heard {Who(q).ToLowerInvariant()[..1] + Who(q)[1..]} {(CountQuest.IsLoner(q) ? "is" : "are")} somewhere out {way}.",
+            1 => $"I heard {WhoInLine(q)} {(CountQuest.IsLoner(q) || q.Kind == CaptureQuest.KindId ? "is" : "are")} somewhere out {way}.",
             2 => $"{Who(q)} {verb} roaming {way} of here, {far}.",
             3 => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}.",
             _ => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}{Landmark(at, q.Site)}.",
@@ -400,7 +403,7 @@ public sealed partial class GuildSystem
         bool news = q.SightHours < 0 || world.GameHours - q.SightHours > 2;
         q.SightHours = world.GameHours;
         (q.SeenX, q.SeenZ) = (near.X, near.Y);
-        if (news) Heard(q, $"Your squad spotted {Who(q).ToLowerInvariant()[..1] + Who(q)[1..]}{InRegion(near)}{Landmark(near, q.Site)}.", Day(world));
+        if (news) Heard(q, $"Your squad spotted {WhoInLine(q)}{InRegion(near)}{Landmark(near, q.Site)}.", Day(world));
         _named.Clear();   // (your own squad's sighting names a place you are next to: nothing to reveal)
     }
 

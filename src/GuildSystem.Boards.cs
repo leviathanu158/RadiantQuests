@@ -69,7 +69,7 @@ public sealed partial class GuildSystem
         board.Offers.Add(o);
         _dirty = true;
         RadiantQuestsMod.Log($"test offer [{o.Slot}]: {Ranks.Name(o.Rank)} {o.Describe()} {o.Cats}c (score {o.Score:0}, target {o.TargetId}, min worth {o.MinWorth}, hours {o.Hours})");
-        if (take) Accept(world, new AcceptOffer(clerk, info.Site, o.Slot) { Tick = world.Tick });
+        if (take) Accept(world, new AcceptOffer(clerk, info.Site, o.Slot) { Tick = world.Tick }, test: true);   // (test channel: no membership needed)
     }
 
     /// <summary>Replaces the offers not taken yet, for a little rep.</summary>

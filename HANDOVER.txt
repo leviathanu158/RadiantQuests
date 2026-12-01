@@ -261,6 +261,30 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.15.3-0.15.4 (2026-11-30, step 2): CAPTURE QUESTS (Quests/CaptureQuest.cs, kind "capture", setting "Capture quests" on).
+"Capture <Name> (<Faction>) alive" (+ "(N of their people with them)"). Targets: the same factions as Defeat quests (General: GeneralCull;
+Faction tab: FactionEnemy), only people that live in the town's regions; group of 1 at E/D, 1-5 from C (needs Meitou's spawn cap);
+score = Fight(unit, size) x 1.25 (KO and carry back is harder); random name (Appearances), weight 0.7. Accept spawns the group near the
+town (SpawnNear, tagged). Track: first time loaded, the group's LEADER is the wanted man: renamed, his lasting id kept
+(Quest.WantedLasting, saved/hashed), and a REAL BOUNTY of 30% of the pay (min 50) from the giver faction (CrimeSystem.AssignBounty via
+WorldAccess); a faction that books no bounties (e.g. Holy Nation Outlaws) refuses it and the quest keeps its word only (Bounty 0). A bounty
+that runs out while he is free is raised again. Have 1/1 while he is down AND carried by yours, in your cage, or one of yours is within
+300. Gone/dead: your side fought the group in the last 2 min -> FAILED ("They wanted them alive"), else called off. Imprisoned (not in your
+cage) with his bounty gone -> turned in at the police: FAILED. HAND-IN at the giver (clerk/rep): he must lie knocked out within 450;
+carried by yours -> they are told to lay him down (PutDownOrder) and "Lay <name> down here, then hand them in."; on the ground -> bounty
+cleared, his group despawned, paid. Rumours treat him as one person and keep his name's capitals (WhoInLine, 0.15.4).
+VERIFIED IN GAME (Newrqtest, the Hub): "Capture Jaglonger (Starving Bandits) alive" E 250c, spawned west of the Hub, named; bounty 0 (the
+Hub's Holy Nation Outlaws book none); KO -> 1/1 DONE; carried to the clerk; first hand-in "Lay Jaglonger down here...", second "The clerk
+has Jaglonger taken away.", quest paid and gone. mod-check PASS. NOT TESTED: a real bounty (a law-keeping town), the police turn-in
+failure, death by your side, guards at C+, the faction-tab version at a rep.
+Test channel: "take <kind> <rank>" now accepts without guild membership (test only: Accept(..., test: true)).
+
+CAPTURE QUESTS: HIS DECISIONS (2026-11-30, step 2): bring the wanted man, knocked out and carried, to the QUEST GIVER (clerk for General,
+representative for Faction) and hand him in; he is taken away. ALIVE ONLY: killed by your side = failed (penalty); by others = called
+off. A REAL Kenshi bounty from the giver's side, part of the quest's pay, CLEARED at hand-in (no double pay); turned in at the police
+instead = only the bounty, the quest fails. Target: a NAMED man of an outlaw/enemy faction the town wants caught; alone at low ranks, a
+few of his own people with him at higher ranks (rank from his strength plus guards, like loner quests). On both tabs.
+
 STATE 0.15.2 (2026-11-30, his finding: the clerk's "see the rep" message was cut off): messages at the top (toasts) now wrap onto
 more lines at about 95 letters (GuildUi.Wrap, ToastChars), for every message; the rep message is shorter ("Gref handles <Faction>
 contracts here. Marked on your map."). UI: HE CHECKS.

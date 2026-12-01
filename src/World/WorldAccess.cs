@@ -1012,4 +1012,57 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     });
 
     #endregion
+
+    #region Capture (his design, 2026-11-30)
+
+    /// <summary>The wanted man of a capture quest as he is now.</summary>
+    public readonly record struct CaptiveFacts(CharacterId Id, bool Alive, bool Down, bool CarriedByYours, CharacterId Carrier, bool Imprisoned,
+        bool InYourCage, Vector2 At);
+
+    /// <summary>The person with lasting id <paramref name="lasting"/>, wherever they are; null when not in the world.</summary>
+    public CaptiveFacts? Captive(World world, ulong lasting) => Guard<CaptiveFacts?>(Area.People, null, () =>
+    {
+        if (lasting == 0) return null;
+        var c = world.LastingIds.Find(new LastingId(lasting));
+        var table = world.Characters;
+        if (c.IsNone || !table.TryResolveNext(c, out int s) || table.Cold(s) is not { } cold) return null;
+        bool alive = table.Next[s].Alive;
+        bool down = cold.Medical is { Incapacitated: true } || !alive;
+        bool yours = cold.CarriedBy != CharacterId.None && IsYours(world, cold.CarriedBy);
+        bool yourCage = cold.IsImprisoned && cold.InWhat is { } cage && world.Fixtures.Find(cage) is { } f && f.Owner == data.PlayerFaction;
+        var at = table.Next[s].Position;
+        return new CaptiveFacts(c, alive, down, yours, yours ? cold.CarriedBy : CharacterId.None, cold.IsImprisoned, yourCage, new Vector2(at.X, at.Z));
+    });
+
+    /// <summary>The leader of group <paramref name="platoonId"/> (none when it isn't loaded).</summary>
+    public CharacterId LeaderOf(World world, int platoonId) => Guard(Area.People, CharacterId.None, () =>
+        world.Platoons.Find(platoonId) is { SquadId: >= 0 } p && world.Squads.Find(p.SquadId) is { } squad ? squad.Leader : CharacterId.None);
+
+    /// <summary>A faction's index from its string id (-1 unknown).</summary>
+    public int FactionIndex(string id) => Guard(Area.Relations, -1, () => data.FactionIndex(id));
+
+    Meitou.Simulation.Crime.CrimeSystem? _crime;
+    Meitou.Simulation.Crime.CrimeSystem? Crime(World world) => _crime ??= world.Systems.OfType<Meitou.Simulation.Crime.CrimeSystem>().FirstOrDefault();
+
+    /// <summary>Puts a bounty from <paramref name="faction"/> on <paramref name="c"/>; the entry's amount, or 0 or less when refused.</summary>
+    public int AssignBounty(World world, CharacterId c, int faction, int amount) => Guard(Area.People, 0, () =>
+        faction < 0 || amount <= 0 || Crime(world) is not { } crime ? 0 : crime.AssignBounty(world, c, faction, amount));
+
+    /// <summary>Removes <paramref name="faction"/>'s bounty from <paramref name="c"/>.</summary>
+    public void ClearBounty(World world, CharacterId c, int faction) => Guard(Area.People, 0, () =>
+        faction < 0 || Crime(world) is not { } crime ? 0 : crime.ClearBounty(world, c, faction));
+
+    /// <summary>Whether <paramref name="c"/> still has an open bounty from <paramref name="faction"/>.</summary>
+    public bool WantedBy(World world, CharacterId c, int faction) => Guard(Area.People, false, () =>
+        faction >= 0 && Crime(world) is { } crime && world.Characters.TryResolveNext(c, out int s) && world.Characters.Cold(s) is { } cold
+        && crime.IsWantedBy(cold, faction));
+
+    /// <summary>Tells one of yours to lay down whoever they carry.</summary>
+    public void PutDown(World world, CharacterId carrier) => Guard(Area.Orders, 0, () =>
+    {
+        world.Defer(new Meitou.Simulation.Carrying.PutDownOrder([carrier]) { Tick = world.Tick + 1 });
+        return 0;
+    });
+
+    #endregion
 }

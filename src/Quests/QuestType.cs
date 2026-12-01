@@ -73,7 +73,7 @@ public static class QuestTypes
 {
     /// <summary>Every quest type, in board order.</summary>
     public static readonly IQuestType[] All = [new HuntQuest(), new DefeatQuest(), new GroupQuest(), new LairQuest(),
-        new SupplyQuest(), new GearQuest(), new FindQuest(), new CourierQuest(), new RecoverQuest()];
+        new SupplyQuest(), new GearQuest(), new FindQuest(), new CourierQuest(), new RecoverQuest(), new CaptureQuest()];
 
     public static IQuestType? Of(string kind) => All.FirstOrDefault(t => t.Kind == kind);
 }
