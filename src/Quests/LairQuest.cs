@@ -21,6 +21,12 @@ public sealed class LairQuest : IQuestType
 
     public string Kind => KindId;
 
+    /// <summary>A quest counted the camp way (a camp, or a big mission's town).</summary>
+    public static bool IsCamp(Quest q) => q.Kind is KindId or RaidQuest.KindId;
+
+    /// <summary>The camp check for either kind.</summary>
+    public static bool CheckAny(World world, GuildSystem guild, Quest q) => q.Kind == RaidQuest.KindId ? RaidQuest.Check(world, guild, q) : Check(world, guild, q);
+
     /// <summary>Squad contracts: a camp is the size it is (taken with a squad, nothing changes).</summary>
     public bool Squads => true;
 

@@ -159,6 +159,15 @@ internal static class TestChannel
                 if (p.Length < 3) return "offer <kind> <rank>";
                 Send(new TestOfferCmd(clerks[s_openIndex].Id, p[1], Arg(2), p[0] is "take" or "squad", string.Join(" ", p.Skip(3)), p[0] == "squad") { Tick = tick });
                 return "sent (see log: test offer)";
+            case "standing":
+                // standing <points> <served>: your points and contracts done with the open contact's faction
+                if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
+                Send(new TestStandingCmd(clerks[s_openIndex].Id, Math.Max(0, Arg(1)), Math.Max(0, Arg(2))) { Tick = tick });
+                return "sent (see log: test standing)";
+            case "raids":
+                if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
+                Send(new TestRaidsCmd(clerks[s_openIndex].Id) { Tick = tick });
+                return "sent (see log: raid target)";
             case "recruit":
                 Send(new TestRecruitCmd(Math.Max(1, Arg(1))) { Tick = tick });
                 return "sent (see log: test recruit)";

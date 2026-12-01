@@ -29,7 +29,7 @@ public readonly record struct PersonFacts(CharacterId Id, ulong Lasting, int Fac
 public sealed record SiteInfo(int Index, string TownId, string Name, Vector2 At, float Radius = 0);
 
 /// <summary>One person living at a camp: lasting id, still standing, distance from the camp, distance to the nearest of yours.</summary>
-public readonly record struct CampPerson(ulong Id, bool Standing, float FromCamp, float FromYou);
+public readonly record struct CampPerson(ulong Id, bool Standing, float FromCamp, float FromYou, int Faction = -1, string Record = "");
 
 
 public sealed class WorldAccess(PopulationData data, PopulationSystem? population)
@@ -459,7 +459,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
                 ulong id = person.Lasting != 0 ? person.Lasting : world.LastingIds.GetOrGive(m).Value;
                 var p = new Vector2(table.Next[slot].Position.X, table.Next[slot].Position.Z);
                 float nearest = yours.Count == 0 ? float.MaxValue : yours.Min(y => Vector2.Distance(y.P, p));
-                people.Add(new CampPerson(id, !person.Down && !person.Taken, Vector2.Distance(p, at), nearest));
+                people.Add(new CampPerson(id, !person.Down && !person.Taken, Vector2.Distance(p, at), nearest, person.Faction, person.Record));
             }
         }
         return (people, yours.Select(y => y.D).ToList());
@@ -949,7 +949,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         PopulationSystem.SendPlatoon(world, platoonId, ModId, point));
 
     /// <summary>The standing members of a group (not down, not carried), none when it is not loaded.</summary>
-    public List<CharacterId> Standing(World world, int platoonId) => Guard(Area.Orders, new List<CharacterId>(), () =>
+    public List<CharacterId> StandingIds(World world, int platoonId) => Guard(Area.Orders, new List<CharacterId>(), () =>
     {
         var list = new List<CharacterId>();
         if (world.Platoons.Find(platoonId) is not { SquadId: >= 0 } p || world.Squads.Find(p.SquadId) is not { } squad) return list;
@@ -1036,6 +1036,180 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         }
         return 0;
     });
+
+    #region Big missions (his design, 2026-11-30)
+
+    /// <summary>A site's kind, owner (faction string id, "" none) and roughly how many fighters live there (its residents' squads), as it is now.</summary>
+    public (Meitou.Data.Gameplay.TownType Type, string Owner, int Defenders)? SiteFacts(int index) =>
+        Guard<(Meitou.Data.Gameplay.TownType, string, int)?>(Area.Groups, null, () =>
+    {
+        if (index < 0 || index >= data.Sites.Count) return null;
+        var town = data.Sites[index].Town;
+        int n = 0;
+        foreach (var link in town.Residents)
+        {
+            if (data.Db.Find(link.Id) is not { Type: FcsRecordType.SquadTemplate } rec) continue;
+            SquadTemplate t;
+            try { t = SquadTemplate.From(rec); } catch { continue; }
+            if (t.IsTrader) continue;
+            // A squad's usual size: its leader plus the middle of each member line's count range (v0..v1), both halves; the town's link may
+            // ask for several such squads (its v0).
+            double size = (t.Leader is null ? 0 : 1) + t.Squad.Concat(t.Squad2).Sum(m => (Math.Max(0, m.V0) + Math.Max(m.V0, m.V1)) / 2.0);
+            n += (int)Math.Round(Math.Max(1, size) * Math.Max(1, link.V0));
+        }
+        return (town.Type, town.Faction ?? "", n);
+    });
+
+    /// <summary>The standing people of group <paramref name="platoonId"/> (ids), for orders.</summary>
+    public List<CharacterId> Standing(World world, int platoonId) => Guard(Area.People, new List<CharacterId>(), () =>
+        [.. Members(world, platoonId).Where(m => !m.Down && !m.Taken).Select(m => m.Id)]);
+
+    /// <summary>
+    /// Big missions: each of <paramref name="fighters"/> is told to attack the nearest of <paramref name="targets"/> (lasting ids), with the
+    /// player's own attack order (TaskType.MeleeAttack through World.GiveOrder). How many were ordered.
+    /// </summary>
+    public int OrderAttack(World world, IReadOnlyList<CharacterId> fighters, IReadOnlyList<ulong> targets) => Guard(Area.Orders, 0, () =>
+    {
+        var table = world.Characters;
+        var foes = targets.Select(l => world.LastingIds.Find(new LastingId(l))).Where(c => !c.IsNone && table.TryResolveNext(c, out _)).ToList();
+        if (foes.Count == 0) return 0;
+        // Spread out (his rule, 2026-11-30: never all on one man, they would bunch up): each takes the nearest defender with the fewest of
+        // them on him already (at most 2 while others are free); one already within reach of a defender is left to his fight.
+        var on = foes.ToDictionary(c => c, _ => 0);
+        Vector3 Where(CharacterId c) => table.TryResolveNext(c, out int s) ? table.Next[s].Position : new Vector3(float.MaxValue);
+        int n = 0;
+        foreach (var f in fighters.OrderBy(c => c.Slot))
+        {
+            if (!table.TryResolveNext(f, out int fs)) continue;
+            var at = table.Next[fs].Position;
+            if (foes.Any(c => Vector3.Distance(Where(c), at) <= Engaged)) continue;
+            int least = on.Values.Min();
+            var foe = foes.Where(c => on[c] <= Math.Max(least, 1) && on[c] < 2 || on.Values.All(v => v >= 2))
+                .OrderBy(c => on[c]).ThenBy(c => Vector3.DistanceSquared(Where(c), at)).ThenBy(c => c.Slot).First();
+            on[foe]++;
+            world.GiveOrder(f, Meitou.Data.Gameplay.Ai.TaskType.MeleeAttack, foe);
+            n++;
+        }
+        return n;
+    });
+
+    /// <summary>How near a defender an ally counts as already in a fight (left to it).</summary>
+    const float Engaged = 250;
+
+    /// <summary>How many buildings Meitou knows at site <paramref name="index"/> (0: not laid out yet).</summary>
+    public int SiteBuildings(int index) => Guard(Area.Groups, 0, () => index >= 0 && index < data.Sites.Count ? data.Sites[index].Buildings.Count : 0);
+
+    readonly Dictionary<string, bool> _armed = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a CHARACTER record carries a weapon (its "weapons" list): a fighter, not a civilian (cached; the data doesn't change).</summary>
+    public bool Armed(string record)
+    {
+        lock (_armed)
+        {
+            if (_armed.TryGetValue(record, out bool a)) return a;
+            a = false;
+            try { a = data.Db.Find(record) is { } r && r.GetReferences("weapons").Any(w => w.Values.Value0 > 0); } catch { }
+            return _armed[record] = a;
+        }
+    }
+
+    /// <summary>The armed people a squad template usually holds: its leader, the middle of each member line's range, and its random picks.</summary>
+    double ArmedIn(SquadTemplate t)
+    {
+        // (The data's count range: v0 alone when v1 is 0 or 100 - "100" is no upper end, not a hundred people; else the middle.)
+        static double Count(RecordLink l) => l.V1 == 0 || l.V1 == 100 ? Math.Max(1, l.V0) : (Math.Max(1, l.V0) + Math.Max(1, l.V1)) / 2.0;
+        double n = t.Leader is { } l && Armed(l.Id) ? 1 : 0;
+        foreach (var m in t.Squad.Concat(t.Squad2))
+            if (Armed(m.Id)) n += Count(m);
+        if (t.ChooseFrom.Count > 0 && t.NumRandomChars + t.NumRandomCharsMax > 0)
+            n += (t.NumRandomChars + Math.Max(t.NumRandomChars, t.NumRandomCharsMax)) / 2.0
+                * t.ChooseFrom.Count(c => Armed(c.Id)) / t.ChooseFrom.Count;
+        return n;
+    }
+
+    /// <summary>
+    /// How many armed people live at site <paramref name="index"/> on the side of <paramref name="defends"/> (his rule, 2026-11-30: count the place's
+    /// defenders accurately): the town's resident entries housed in its REAL buildings by the game's own rule (ResidentHomes.Assign, as a load
+    /// does), each home's squad and housemates, counting those of factions <paramref name="defends"/> says fight for the place. Civilians
+    /// (no weapon) are left out: they may join a fight but needn't be beaten.
+    /// </summary>
+    public int Defenders(int index, Func<int, bool> defends) => Guard(Area.Groups, 0, () =>
+    {
+        if (index < 0 || index >= data.Sites.Count) return 0;
+        var site = data.Sites[index];
+        var town = site.Town;
+        var faction = town.Faction is { } fid && data.Db.Find(fid) is { Type: FcsRecordType.Faction } fr ? FactionData.From(fr) : null;
+        string? player = data.PlayerFaction >= 0 ? data.FactionId(data.PlayerFaction) : null;
+        double n = 0;
+        foreach (var (_, t) in Meitou.Data.World.ResidentHomes.Assign(data.Db, town, faction, site.Buildings, player))
+        {
+            int f = data.FactionIndex(t.Faction ?? town.Faction ?? "");
+            if (!defends(f)) continue;
+            n += ArmedIn(t);
+            foreach (var mate in t.Housemates)
+                if (data.Db.Find(mate.Id) is { Type: FcsRecordType.SquadTemplate } mr)
+                {
+                    try { n += ArmedIn(SquadTemplate.From(mr)) * (mate.V1 > mate.V0 ? (mate.V0 + mate.V1) / 2.0 : Math.Max(0, mate.V0)); } catch { }
+                }
+        }
+        return (int)Math.Round(n);
+    });
+
+    /// <summary>The average fighting strength of a place's armed defenders (as <see cref="Defenders"/> counts them); 0 when it can't say.</summary>
+    public double DefendersUnit(int index, Func<int, bool> defends) => Guard(Area.Groups, 0.0, () =>
+    {
+        if (index < 0 || index >= data.Sites.Count) return 0.0;
+        var site = data.Sites[index];
+        var town = site.Town;
+        var faction = town.Faction is { } fid && data.Db.Find(fid) is { Type: FcsRecordType.Faction } fr ? FactionData.From(fr) : null;
+        string? player = data.PlayerFaction >= 0 ? data.FactionId(data.PlayerFaction) : null;
+        double sum = 0, n = 0;
+        foreach (var (_, t) in Meitou.Data.World.ResidentHomes.Assign(data.Db, town, faction, site.Buildings, player))
+        {
+            if (!defends(data.FactionIndex(t.Faction ?? town.Faction ?? ""))) continue;
+            double armed = ArmedIn(t), unit = Catalog.TemplateUnit(data.Db, t.Id);
+            if (armed <= 0 || unit <= 0) continue;
+            sum += unit * armed;
+            n += armed;
+        }
+        return n > 0 ? sum / n : 0.0;
+    });
+
+    /// <summary>
+    /// The version of site <paramref name="index"/> the game's data has for <paramref name="faction"/> (an "override town" of its own record or
+    /// of the version in place whose owner is that faction), or null: a raid only. Data-driven, so a mod's versions count.
+    /// </summary>
+    public string? OccupyVersion(int index, string faction) => Guard<string?>(Area.Groups, null, () =>
+    {
+        if (index < 0 || index >= data.Sites.Count || faction.Length == 0) return null;
+        var site = data.Sites[index];
+        foreach (var link in site.Record.OverrideTown.Concat(site.Town.OverrideTown).OrderBy(l => l.Id, StringComparer.Ordinal))
+        {
+            if (link.Id == site.Town.Id || data.Db.Find(link.Id) is not { Type: FcsRecordType.Town } rec) continue;
+            try { if (Meitou.Data.Gameplay.TownData.From(rec).Faction == faction) return link.Id; } catch { }
+        }
+        return null;
+    });
+
+    /// <summary>Whether <paramref name="template"/> is a fighting squad of people a big mission may send: the data's "roaming military" first.</summary>
+    public (bool Usable, bool Military) TemplateKind(string template) => Guard(Area.Spawning, (false, false), () =>
+    {
+        if (data.Db.Find(template) is not { Type: FcsRecordType.SquadTemplate } rec) return (false, false);
+        SquadTemplate t;
+        try { t = SquadTemplate.From(rec); } catch { return (false, false); }
+        string? first = t.Leader?.Id ?? t.Squad.FirstOrDefault().Id;
+        bool person = first is not null && data.Db.Find(first) is { Type: FcsRecordType.Character };
+        return (person && !t.IsTrader && !t.IsUnique, t.RoamingMilitary);
+    });
+
+    /// <summary>Puts TOWN <paramref name="town"/> in place at site <paramref name="index"/> (refused while the place is loaded: try again later).</summary>
+    public bool ApplyTown(World world, int index, string town) => Guard(Area.Spawning, false, () =>
+        population is not null && data.Db.Find(town) is { Type: FcsRecordType.Town } && population.ApplyTownVersion(world, index, town));
+
+    /// <summary>Keeps the game from choosing another version for site <paramref name="index"/> (not saved: hold again after every load).</summary>
+    public void HoldTown(int index, bool held) => Guard(Area.Spawning, 0, () => { population?.HoldTown(index, held); return 0; });
+
+    #endregion
 
     #region Capture (his design, 2026-11-30)
 

@@ -724,6 +724,48 @@ public sealed class Catalog
     //               fights are lost to damage more than to a long fight; a natural weapon's multiplier counts only a little (power 0.25).
     // A fight then weighs strength squared times how many you face (Fight), so quality counts for more than numbers.
 
+    static readonly Dictionary<string, double> s_unitCache = new(StringComparer.Ordinal);
+
+    /// <summary>A CHARACTER record's fighting strength (skills, gear quality, toughness), cached; 0 when not a person.</summary>
+    public static double PersonUnit(GameDatabase db, string record)
+    {
+        lock (s_unitCache)
+        {
+            if (s_unitCache.TryGetValue("p:" + record, out double v)) return v;
+            v = db.Find(record) is { Type: FcsRecordType.Character } r ? PersonScore(db, r) : 0;
+            return s_unitCache["p:" + record] = v;
+        }
+    }
+
+    /// <summary>A squad template's usual fighting strength per person (its people's average, weighted by their counts), cached; 0 none.</summary>
+    public static double TemplateUnit(GameDatabase db, string template)
+    {
+        lock (s_unitCache)
+        {
+            if (s_unitCache.TryGetValue("t:" + template, out double v)) return v;
+            v = 0;
+            if (db.Find(template) is { Type: FcsRecordType.SquadTemplate } rec)
+            {
+                try
+                {
+                    var t = SquadTemplate.From(rec);
+                    double sum = 0, n = 0;
+                    foreach (var m in Members(t))
+                    {
+                        double w = m.V1 == 0 || m.V1 == 100 ? Math.Max(1, m.V0) : (Math.Max(1, m.V0) + Math.Max(1, m.V1)) / 2.0;
+                        double u = db.Find(m.Id) is { Type: FcsRecordType.Character } c ? PersonScore(db, c) : 0;
+                        if (u <= 0) continue;
+                        sum += u * w;
+                        n += w;
+                    }
+                    v = n > 0 ? sum / n : 0;
+                }
+                catch { v = 0; }
+            }
+            return s_unitCache["t:" + template] = v;
+        }
+    }
+
     /// <summary>A person's fighting strength.</summary>
     static double PersonScore(GameDatabase db, GameRecord r)
     {

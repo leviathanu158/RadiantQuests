@@ -41,7 +41,7 @@ public sealed partial class GuildSystem : ICombatHitObserver
         if (Access.Person(world, hit.Victim) is { } struck) NoteFighter(world, struck, hit.Attacker);
         if (Access.Person(world, hit.Victim) is { } victim)
             foreach (var q in _s.Quests)
-                if (!q.Hit && ((q.Kind == GroupQuest.KindId && q.Tag == victim.GroupTag) || (q.Kind == LairQuest.KindId && q.Lair == victim.HomeSite)))
+                if (!q.Hit && ((q.Kind == GroupQuest.KindId && q.Tag == victim.GroupTag) || (LairQuest.IsCamp(q) && q.Lair == victim.HomeSite)))
                 {
                     q.Hit = true;
                     _dirty = true;
@@ -60,7 +60,7 @@ public sealed partial class GuildSystem : ICombatHitObserver
         foreach (var q in _s.Quests)
         {
             if (q.Party.Count == 0 || q.Done) continue;
-            bool target = (victim.GroupTag is { Length: > 0 } tag && tag == q.Tag) || (q.Kind == LairQuest.KindId && q.Lair == victim.HomeSite)
+            bool target = (victim.GroupTag is { Length: > 0 } tag && tag == q.Tag) || (LairQuest.IsCamp(q) && q.Lair == victim.HomeSite)
                 || (q.Kind is Catalog.Hunt or Catalog.Cull && QuestTypes.Of(q.Kind) is { } type && type.Counts(q, victim, race, Cat.Head(faction))
                     && Access.Within(world, victim.Id, new System.Numerics.Vector2(q.AnchorX, q.AnchorZ), _set.TargetRange));
             if (!target) continue;
@@ -158,12 +158,12 @@ public sealed partial class GuildSystem : ICombatHitObserver
             if (QuestTypes.Of(q.Kind) is not { } type || !type.Counts(q, p, race, head)) continue;
             q.Defeated.Add(person);
             q.Have++;
-            if (q.Kind == LairQuest.KindId && !q.Rostered) q.Have = 0;   // counted once the roster is taken
-            if (q.Kind is GroupQuest.KindId or LairQuest.KindId) q.Hit = true;
+            if (LairQuest.IsCamp(q) && !q.Rostered) q.Have = 0;   // counted once the roster is taken
+            if (q.Kind is GroupQuest.KindId || LairQuest.IsCamp(q)) q.Hit = true;
             // A camp is cleared by who is left, not by a count (the data's count is only about right): checked after every defeat.
-            if (q.Kind == LairQuest.KindId)
+            if (LairQuest.IsCamp(q))
             {
-                bool cleared = LairQuest.Check(world, this, q);
+                bool cleared = LairQuest.CheckAny(world, this, q);
                 if (cleared) q.Have = q.Need;
                 else if (q.Have >= q.Need) q.Have = q.Need - 1;   // the roster decides, not the data's count
             }
@@ -180,7 +180,7 @@ public sealed partial class GuildSystem : ICombatHitObserver
     void TestFinishQuest(World world, int id)
     {
         if (_s.Quests.FirstOrDefault(x => x.Id == id) is not { } q) return;
-        if (q.Kind is GroupQuest.KindId or LairQuest.KindId || CountQuest.IsLoner(q))
+        if (q.Kind is GroupQuest.KindId || LairQuest.IsCamp(q) || CountQuest.IsLoner(q))
         {
             q.Hit = true;
             q.Have = q.Need;

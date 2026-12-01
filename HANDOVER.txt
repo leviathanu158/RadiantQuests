@@ -261,6 +261,59 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.0 WORK IN PROGRESS (2026-11-30, step 5, BIG MISSIONS; committed as WIP, not finished, NOT handed to him as done):
+BUILT (Quests/RaidQuest.cs, kind "raid", faction tab only; GuildSystem "Big missions" region; WorldAccess "Big missions" region):
+- Earned: GuildSystem.MissionOpen: faction rank B (3) and Served >= 10, one more every 8 (FirstMissionAt/MissionEvery), minus
+  GuildState.MissionsTaken; MissionLock (10 days after a failure). Random: 3% on a faction's S/SS boards. Offer weight 20, present.
+- Targets (RaidQuest.Targets): sites within 30000 of the giver's town of type Outpost/Town/Village/Military/SlaveCamp, owned by a faction
+  hostile to the giver (not you, not the giver). DEFENDERS COUNTED ACCURATELY (his rule): WorldAccess.Defenders = the town's resident
+  entries housed in its REAL buildings by the game's own rule (Meitou.Data.World.ResidentHomes.Assign, pure, as a load does) and their
+  housemates, ARMED people only (CHARACTER "weapons"), of the factions defending it (owner, or at war with the giver and not its ally).
+  The data's count range rule: v0 alone when v1 is 0 or 100 (100 = no upper end; an earlier read as 100 people inflated counts).
+  CHECKED: Sinners Gulch predicted 24-25, 26 standing in game; Stack predicted 190 armed, 182 people seen loaded earlier (his mod list
+  makes it a city) -> left out (MostDefenders 60). FAIR FIGHT (his rule): DefendersUnit (their templates' strength, Catalog.TemplateUnit,
+  the catalog's own PersonScore) must be <= 1.6x (FairGap) the giver's best ally squad (GuildSystem.BestAlly); else left out. Takeover:
+  WorldAccess.OccupyVersion = an "override town" of the site's record or current version whose Faction is the giver -> "Raid and
+  occupy X" (offer.Group), preferred; else "Raid X". Near the Hub: Stack and Bad Teeth have Outlaw versions (__world reactions W.mod).
+- Pay: Difficulty.Pay x2 cats, x1.5 rep (CatsPremium/RepPremium, his report "11,130 is far too low"); raised at launch when more
+  defenders stand than guessed ("X is held by N, more than the faction knew: the pay rises to ...").
+- Accept: rally point outside the place toward the giver (area+600, SpotProblem checked). Postpone: abandoning before launch is free
+  and the earned mission stays earned (AbandonQuest). War: StartsWar set when the target's faction isn't hostile to you yet
+  (the board's " - makes X hostile to you"; a confirm click is NOT built yet).
+- Launch: one of yours within 700 of the rally point. Allies (TryAllies) come once defenders are seen (or 20 game minutes): 2/3 of the
+  defenders' number (his rule) AND matched in strength (weaker soldiers come in greater numbers: Fight(allyUnit, n) >= Fight(defUnit,
+  2/3 count)), at most 30 (MostAllies), up to 12 squads, at the rally point (AlliesSpot: SpotProblem, not in a settlement, not on another
+  brought-in group), registered in SpawnChecks like every brought-in group, struck-out and REFUSED templates skipped (GuildState.
+  RefusedAllies: the game makes none of their people in this world - Living Wasteland's Outlaw squads, world-state gated, his question:
+  not a conflict). Allies are the giver's roaming military squads (TemplateKind), else roaming kinds, else its town's residents.
+  Orders (his rule): TaskType.MeleeAttack via World.GiveOrder, SPREAD (each takes the nearest defender with the fewest on him, at most 2),
+  allies already within 250 of a defender are left to their fight; repeated every 30 s.
+- Win: RaidQuest.Check (LairQuest roster way) over armed defenders; DOWN ONCE = BEATEN FOR GOOD (his rule: no whack-a-mole), whoever
+  downed them. Hand-in at the rep -> GuildSystem.OrderOccupation; ApplyOccupations every 10 s when none of yours within 9000
+  (PopulationSystem.ApplyTownVersion), HoldTown after every load (HoldOccupations in Ready).
+- Fail (harsh): 2 game days after launch, all of yours there down, or away for 1 game hour -> RaidFailed: 30% faction points,
+  relations -15, -rep, 10-day lock; plus the normal fail cost.
+- Test channel: "standing <points> <served>", "raids" (targets with counts), "take/squad raid <rank> <filter>" (faction-tab kinds are
+  made and taken as faction work).
+TESTED: offer/accept/rally/launch/pay rise/defender counts as above; allies spawned (30) at Sinners Gulch after the refusal fallback.
+FOUND AT THE END: (1) the Outlaws' only spawnable soldiers (42019-rebirth.mod, strength 5) were far weaker than Holy Nation defenders
+(27.7): the FairGap rule now leaves such targets out (built, not yet run in game). (2) HE SAW one Outlaw ally (Sleft) attack a player
+character; the rest stayed neutral; likely a stray hit in the melee (Kenshi turns that one person), not confirmed.
+OPEN: run the fair-gap build; a won raid, hand-in and occupation in game; the failure paths; the war confirm click; whether allies
+should be kept from turning on you (e.g. Meitou options, or a check that calls the mission off cleanly). mod-check not yet run on 0.18.
+
+BIG MISSIONS: HIS DECISIONS (2026-11-30, step 5):
+- EARNED: the first at 10 contracts done with the faction AND faction rank B, then one more every 8 contracts; separately, very rarely
+  a random one at faction rank S or SS. Allied soldiers spawn for every big mission.
+- TAKEOVER: raid anyway where no takeover is possible, BUT PRIORITIZE places that can be taken over (the game's data has a version of the
+  place for the raider), and SAY WHICH: "Raid X" vs "Raid and Occupy X".
+- FAILURE (harsh): all your characters there down, leaving the area before it is won, or 2 game days after launch. Costs 30% of your
+  points with that faction, relations -15, a big guild rep penalty, no big missions from that faction for 10 days.
+- ALLIES about HALF the defenders' strength (they lose without you).
+- Agreed plan: real enemy outposts/small towns read live (no names); postpone free until you reach the rally point; war warning
+  (confirm) if the target faction isn't at war with you yet; win = every defender down (as camp clearing counts).
+- His reminder: robust, compatible, reliable, adaptable.
+
 STATE 0.17.0 (2026-11-30, step 4): FACTION JOBS.
 - ARMY SUPPLIES: on the faction tab, Supply asks only MEDICAL items and FOOD (food with the food setting); Gear asks only weapon/armour
   KINDS the faction's own soldiers wear (a group with a member WornBy one of its templates), same rules as General gear (typical worth,

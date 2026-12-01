@@ -47,15 +47,17 @@ public sealed partial class GuildSystem
     void TestOffer(World world, CharacterId clerk, string kind, int rank, bool take = false, string filter = "", bool squad = false)
     {
         if (!_clerks.TryGetValue(clerk, out var info) || QuestTypes.Of(kind) is not { } type) { RadiantQuestsMod.Log($"test offer: no clerk or kind {kind}"); return; }
-        var board = BoardFor(world, info);
+        var board = BoardFor(world, BoardClerk(info));
         var at = new Vector2(info.Position.X, info.Position.Z);
         var dice = new Dice(world.Seed ^ Rng.Mix((ulong)world.Tick + 0x7465));
+        // Faction-only kinds (big missions) are made and taken as faction work.
+        var tab = type.Offered(_set, Tab.General) ? Tab.General : Tab.Faction;
         var survey = Survey.Of(world, Access, Cat, at, _set.TargetRange);
         // With a filter: new rolls until an offer's target name has it (at most 60).
         Candidate? pick = null;
         for (int roll = 0; roll < 60 && pick is null; roll++)
         {
-            var rctx = new BoardContext(world, this, survey, Tab.General, _data.FactionIndex(info.Faction), info.Faction,
+            var rctx = new BoardContext(world, this, survey, tab, _data.FactionIndex(info.Faction), info.Faction,
                 new Dice(world.Seed ^ Rng.Mix((ulong)world.Tick * 131 + (ulong)roll + 0x7465)), info.Site);
             foreach (var c in type.Candidates(rctx, Math.Clamp(rank, 0, Ranks.Top)))
                 if (filter.Length == 0 || c.Offer.TargetName.Contains(filter, StringComparison.OrdinalIgnoreCase)
@@ -65,11 +67,13 @@ public sealed partial class GuildSystem
         if (pick is not { } made) { RadiantQuestsMod.Log($"test offer: no {kind} at {Ranks.Name(rank)}{(filter.Length > 0 ? $" matching {filter}" : "")}"); return; }
         var o = Clone(made.Offer);
         (o.Cats, o.Rep) = Difficulty.Pay(o.Score, o.Rank, dice.Double(), dice.Double());
-        o.Slot = board.Offers.Count;
-        board.Offers.Add(o);
+        if (o.Kind == RaidQuest.KindId) { o.Cats = (long)Math.Round(o.Cats * RaidQuest.CatsPremium / 10) * 10; o.Rep = (int)Math.Round(o.Rep * RaidQuest.RepPremium); }
+        var list = tab == Tab.Faction ? board.FactionOffers : board.Offers;
+        o.Slot = list.Count;
+        list.Add(o);
         _dirty = true;
         RadiantQuestsMod.Log($"test offer [{o.Slot}]: {Ranks.Name(o.Rank)} {o.Describe()} {o.Cats}c (score {o.Score:0}, target {o.TargetId}, min worth {o.MinWorth}, hours {o.Hours})");
-        if (take) Accept(world, new AcceptOffer(clerk, info.Site, o.Slot, Squad: squad,
+        if (take) Accept(world, new AcceptOffer(clerk, info.Site, o.Slot, tab == Tab.Faction, Squad: squad,
             Chosen: squad ? Access.YoursStanding(world, at, PartyReach) : null) { Tick = world.Tick }, test: true);   // (test channel: no membership needed)
     }
 
@@ -292,10 +296,12 @@ public sealed partial class GuildSystem
             // with a small spread so two alike quests don't pay the same.
             // The spread never leaves the rank's range, so a higher rank always pays more (his rule).
             (o.Cats, o.Rep) = Difficulty.Pay(o.Score, o.Rank, dice.Double(), dice.Double());
+            // Big missions are turning points (his report, 2026-11-30: the pay was far too low): double cats, rep x1.5.
+            if (o.Kind == RaidQuest.KindId) { o.Cats = (long)Math.Round(o.Cats * RaidQuest.CatsPremium / 10) * 10; o.Rep = (int)Math.Round(o.Rep * RaidQuest.RepPremium); }
             o.Relation = tab == Tab.Faction ? Ranks.Relation(o.Rank, Difficulty.Within(o.Score)) : 0;
             // A quest against a faction that isn't hostile to you yet starts a war with it: labelled, and pays more. Bandits and outlaws
             // attack on sight whatever their recorded relation says, so they never count.
-            if (o.Kind != Catalog.Hunt && !Cat.Bandits.Contains(o.TargetId) && !Cat.IsOutlaw(o.TargetId)
+            if (o.Kind != Catalog.Hunt && o.Kind != RaidQuest.KindId && !Cat.Bandits.Contains(o.TargetId) && !Cat.IsOutlaw(o.TargetId)
                 && _data.FactionIndex(o.TargetId) is var f && f >= 0 && !Access.Hostile(f, _data.PlayerFaction))
             {
                 o.StartsWar = true;
@@ -453,7 +459,7 @@ public sealed partial class GuildSystem
     /// kind and target at its rank (Defeat Starving Bandits at E once; at E and at D is fine). New quest types get this for free.
     /// </summary>
     static string KeyOf(Offer o) => (o.Group || o.Kind == GroupQuest.KindId) && o.PlatoonKey != 0 ? "group:" + o.PlatoonKey
-        : o.Kind == LairQuest.KindId ? "camp:" + o.PlatoonKey
+        : o.Kind is LairQuest.KindId or RaidQuest.KindId ? "camp:" + o.PlatoonKey
         : o.Rank + ":" + o.Kind + ":" + o.TargetId;
 
     static Offer Clone(Offer o) => new()
@@ -461,6 +467,7 @@ public sealed partial class GuildSystem
         Kind = o.Kind, TargetId = o.TargetId, TargetName = o.TargetName, Rank = o.Rank, Need = o.Need, Group = o.Group, GroupSize = o.GroupSize,
         PlatoonKey = o.PlatoonKey, Score = o.Score, Stray = o.Stray, HasAt = o.HasAt, AtX = o.AtX, AtZ = o.AtZ, Dangerous = o.Dangerous,
         Age = o.Age, Strays = o.Strays, DestSite = o.DestSite, Recipient = o.Recipient, RecipientTemplate = o.RecipientTemplate, Carrier = o.Carrier, MinWorth = o.MinWorth, Hours = o.Hours, Trial = o.Trial, Note = o.Note,
+        Occupy = o.Occupy, Enemy = o.Enemy, RandomMission = o.RandomMission,
     };
 
     /// <summary>

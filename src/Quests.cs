@@ -97,6 +97,10 @@ public sealed class Offer
     public string Carrier = "";
     /// <summary>A guild trial (his rules, 2026-11-25): 1 the entry trial, 2 a rank trial; 0 ordinary work.</summary>
     public int Trial;
+    /// <summary>A big mission's occupied version of its target ("" raid only), the defending faction, and whether it came at random.</summary>
+    public string Occupy = "";
+    public string Enemy = "";
+    public bool RandomMission;
     /// <summary>A line the board shows after the quest (an animal part's: where its animals live, his rule 2026-11-30).</summary>
     public string Note = "";
     /// <summary>Gear quests: the least worth (cats, the game's own price) an item must have (0: any).</summary>
@@ -273,6 +277,17 @@ public sealed class Quest
     /// <summary>A capture quest's wanted man (his lasting id, 0 until first seen) and his bounty in cats (0: the quest's word only).</summary>
     public ulong WantedLasting;
     public int Bounty;
+    /// <summary>
+    /// A big mission (RaidQuest): the rally point, the occupied version ("" raid only), the defending faction, whether it came at random,
+    /// launched (the allies came) and when, and since when none of yours is at the place (-1: someone is).
+    /// </summary>
+    public double RallyX, RallyZ;
+    public string Occupy = "";
+    public string Enemy = "";
+    public bool RandomMission;
+    public bool Launched;
+    public double LaunchHours = -1;
+    public double AwaySince = -1;
     /// <summary>The place the best rumour names (marked on the map once bought, his rule 2026-11-24), if any.</summary>
     public bool HasHint;
     public float HintX, HintZ;
@@ -342,6 +357,7 @@ public sealed class Quest
         string of = strays ? " (strays)" : "";
         string text = kind switch
         {
+            RaidQuest.KindId => group ? $"Raid and occupy {target}" : $"Raid {target}",
             _ when group || kind == GroupQuest.KindId => $"Wipe out a group of {groupSize} {target}",
             LairQuest.KindId => $"Clear {target}: defeat everyone at the camp (about {groupSize})",
             // No age words (his call, 2026-11-23: herds are mixed); the ages count in the difficulty and pay only.
@@ -486,6 +502,14 @@ public sealed class Quest
         h.Add(Rng.StableHash(HuntName));
         h.Add(WantedLasting);
         h.Add(Bounty);
+        h.Add(RallyX);
+        h.Add(RallyZ);
+        h.Add(Rng.StableHash(Occupy));
+        h.Add(Rng.StableHash(Enemy));
+        h.Add(RandomMission);
+        h.Add(Launched);
+        h.Add(LaunchHours);
+        h.Add(AwaySince);
         h.Add(HasHint);
         h.Add(HintX);
         h.Add(HintZ);
@@ -519,6 +543,13 @@ public sealed class GuildState
     /// missions (step 5) are earned from it.
     /// </summary>
     public Dictionary<string, int> Served = new(StringComparer.Ordinal);
+    /// <summary>Big missions taken from each faction (earned ones), and until when (game hours) a faction gives none after a failed one.</summary>
+    public Dictionary<string, int> MissionsTaken = new(StringComparer.Ordinal);
+    public Dictionary<string, double> MissionLock = new(StringComparer.Ordinal);
+    /// <summary>Places a won big mission occupies for its faction: carried out while you are away, held after every load.</summary>
+    public List<Occupation> Occupations = [];
+    /// <summary>Squad templates the game refused to make (their people all gated off by world states): never counted on for allies.</summary>
+    public List<string> RefusedAllies = [];
     /// <summary>Groups the mod brought in, by platoon key: the game hour of their last defeat (they leave some hours after it).</summary>
     public Dictionary<ulong, double> SpawnDefeats = [];
     /// <summary>
@@ -565,6 +596,14 @@ public sealed class GuildState
             h.Add(Rng.StableHash(kv.Key));
             h.Add(kv.Value);
         }
+        h.Add(MissionsTaken.Count);
+        foreach (var kv in MissionsTaken.OrderBy(kv => kv.Key, StringComparer.Ordinal)) { h.Add(Rng.StableHash(kv.Key)); h.Add(kv.Value); }
+        h.Add(MissionLock.Count);
+        foreach (var kv in MissionLock.OrderBy(kv => kv.Key, StringComparer.Ordinal)) { h.Add(Rng.StableHash(kv.Key)); h.Add(kv.Value); }
+        h.Add(RefusedAllies.Count);
+        foreach (var x in RefusedAllies) h.Add(Rng.StableHash(x));
+        h.Add(Occupations.Count);
+        foreach (var o in Occupations) { h.Add(o.Site); h.Add(Rng.StableHash(o.Town)); h.Add(Rng.StableHash(o.Faction)); h.Add(o.Applied); }
         h.Add(Served.Count);
         foreach (var kv in Served.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
@@ -625,6 +664,9 @@ public sealed class GuildState
                 h.Add(o.MinWorth);
                 h.Add(o.Trial);
                 h.Add(Rng.StableHash(o.Note));
+                h.Add(Rng.StableHash(o.Occupy));
+                h.Add(Rng.StableHash(o.Enemy));
+                h.Add(o.RandomMission);
                 h.Add(o.Hours);
             }
         }
@@ -769,6 +811,8 @@ public sealed record TestFinish(int QuestId) : GuildCommand;
 /// <summary>Test channel: the variety survey (boards of the clerk's town made for <paramref name="Days"/> days, kept nowhere).</summary>
 public sealed record TestVariety(CharacterId Clerk, int Days) : GuildCommand;
 public sealed record TestRecruitCmd(int Count) : GuildCommand;
+public sealed record TestRaidsCmd(CharacterId Clerk) : GuildCommand;
+public sealed record TestStandingCmd(CharacterId Clerk, long Points, int Served) : GuildCommand;
 public sealed record TestOfferCmd(CharacterId Clerk, string Kind, int Rank, bool Take = false, string Filter = "", bool Squad = false) : GuildCommand;
 
 /// <summary>Test channel only: a courier quest's next ambush roll comes now and always hits.</summary>
@@ -779,3 +823,12 @@ public sealed record TestCourier(int QuestId) : GuildCommand;
 
 /// <summary>Test channel only: gives the nearest of yours at the quest's clerk <paramref name="Count"/> of the quest's item (a group: its first member).</summary>
 public sealed record TestGiveItem(int QuestId, int Count) : GuildCommand;
+
+/// <summary>A place a big mission won for a faction: its site, the TOWN version to put there, the faction, and whether it is in place.</summary>
+public sealed class Occupation
+{
+    public int Site;
+    public string Town = "";
+    public string Faction = "";
+    public bool Applied;
+}
