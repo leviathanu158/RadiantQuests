@@ -788,7 +788,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     /// fights' own scale), at most MostAllies in all; the giver's own come first (up to half the cap while others can help), then allies, then
     /// hired. Says whether that is enough (else the mission is "Outmatched").
     /// </summary>
-    public static (List<(AllyKind Kind, int Count)> Plan, bool Enough) PlanAllies(List<AllyKind> kinds, double defUnit, int count)
+    public static (List<(AllyKind Kind, int Count)> Plan, bool Enough) PlanAllies(List<AllyKind> kinds, double defUnit, int count, int cap = MostAllies)
     {
         var plan = new List<(AllyKind, int)>();
         double goal = Math.Max(1, count), have = 0;
@@ -813,7 +813,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             var best = kinds.Where(k => k.Tier == tier).OrderBy(k => Math.Abs(Math.Log(Math.Max(0.01, k.Unit) / Math.Max(0.01, defUnit))))
                 .ThenByDescending(k => k.Unit).FirstOrDefault();
             if (best is null) continue;
-            int limit = tier == 0 && others ? MostAllies / 2 : MostAllies;
+            int limit = tier == 0 && others ? cap / 2 : cap;
             double each = Math.Pow(best.Unit / Math.Max(0.01, defUnit), 2);
             int n = 0;
             while ((have < goal || bodies < SmallestForce) && bodies < limit) { have += each; bodies++; n++; }
@@ -834,7 +834,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         var dice = new Dice(world.Seed ^ Rng.Mix((ulong)q.Id * 0x9E3779B97F4A7C15UL + 0x616C6C79UL));
         int made = 0, fails = 0;
         var refused = new HashSet<string>(StringComparer.Ordinal);
-        var (plan, enough) = PlanAllies(kinds, unit, count);
+        int cap = AllyCap(RankWith(q.GiverFaction));
+        var (plan, enough) = PlanAllies(kinds, unit, count, cap);
         // (Reinforcements: only what is missing, the plan scaled down to it.)
         if (most < plan.Sum(p => p.Count))
         {
@@ -846,7 +847,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         {
             int got = 0;
             var current = kind;
-            for (int squad = 0; squad < 40 && got < n && fails < 8; squad++)
+            for (int squad = 0; squad < 400 && got < n && fails < 8; squad++)
             {
                 int want = Math.Min(n - got, Math.Max(1, Cat.TemplateMaxSize.GetValueOrDefault(current.Template, n - got)));
                 if (AlliesSpot(world, at, dice, fromYou) is not { } spot) { fails++; RadiantQuestsMod.Detail($"quest #{q.Id}: no ground for allies near {at.X:0},{at.Y:0}"); continue; }
@@ -870,10 +871,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         // Short (a kind refused, no ground, a smaller squad than planned): filled from any layer's other kinds (his Levi Ronin test: the one
         // planned kind failed and nobody came).
-        int target = Math.Min(MostAllies, plan.Sum(p => p.Count));
+        int target = Math.Min(cap, plan.Sum(p => p.Count));
         foreach (var kind in kinds.Where(k => !refused.Contains(k.Template)).OrderBy(k => k.Tier).ThenByDescending(k => k.Unit))
         {
-            for (int squad = 0; squad < 20 && made < target && fails < 16; squad++)
+            for (int squad = 0; squad < 400 && made < target && fails < 16; squad++)
             {
                 int want = Math.Min(target - made, Math.Max(1, Cat.TemplateMaxSize.GetValueOrDefault(kind.Template, target - made)));
                 if (AlliesSpot(world, at, dice, fromYou) is not { } spot) { fails++; continue; }
@@ -963,6 +964,16 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     /// <summary>The most allied soldiers one big mission brings (his choice, 2026-11-30: 80; beyond it the place isn't offered).</summary>
     public const int MostAllies = 80;
+
+    /// <summary>
+    /// The most allies a big mission brings at your rank with the faction (his rule, 2026-11-30): B 50, A 70, S 100, and NO LIMIT at SS
+    /// (two thirds of the defenders' strength, however big the battle gets: "exactly what someone wants at SS"). A hard stop of 2000 guards
+    /// against a broken record, never a game rule.
+    /// </summary>
+    public static int AllyCap(int rank) => rank switch { <= 3 => 50, 4 => 70, 5 => 100, _ => 2000 };
+
+    /// <summary>The most armed defenders a big mission's target may have at your rank with the faction: B 40, A 80, S 140, none at SS.</summary>
+    public static int DefenderCap(int rank) => rank switch { <= 3 => 40, 4 => 80, 5 => 140, _ => int.MaxValue };
 
 
     /// <summary>A failed big mission (harsh, his rule): 30% of your points with the faction, relations -15, a guild rep penalty, 10 days with none.</summary>

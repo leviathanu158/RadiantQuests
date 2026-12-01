@@ -1082,21 +1082,45 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         if (foes.Count == 0) return 0;
         // Spread out (his rule, 2026-11-30: never all on one man, they would bunch up): each takes the nearest defender with the fewest of
         // them on him already (at most 2 while others are free); one already within reach of a defender is left to his fight.
-        var on = foes.ToDictionary(c => c, _ => 0);
-        Vector3 Where(CharacterId c) => table.TryResolveNext(c, out int s) ? table.Next[s].Position : new Vector3(float.MaxValue);
+        // (One pass per ally over positions read once: the same picks as the sorted search, without sorting every defender for every ally -
+        // his report: a frame spike at each wave of orders in the Stack battle.)
+        var pos = foes.Select(c => table.TryResolveNext(c, out int s) ? table.Next[s].Position : new Vector3(float.MaxValue)).ToArray();
+        var on = new int[foes.Count];
+        var verdicts = new Dictionary<string, int>(StringComparer.Ordinal);
+        float engaged2 = Engaged * Engaged;
         int n = 0;
         foreach (var f in fighters.OrderBy(c => c.Slot))
         {
             if (!table.TryResolveNext(f, out int fs)) continue;
             var at = table.Next[fs].Position;
-            if (!force && foes.Any(c => Vector3.Distance(Where(c), at) <= Engaged)) continue;
-            int least = on.Values.Min();
-            var foe = foes.Where(c => on[c] <= Math.Max(least, 1) && on[c] < 2 || on.Values.All(v => v >= 2))
-                .OrderBy(c => on[c]).ThenBy(c => Vector3.DistanceSquared(Where(c), at)).ThenBy(c => c.Slot).First();
-            on[foe]++;
-            world.GiveOrder(f, Meitou.Data.Gameplay.Ai.TaskType.MeleeAttack, foe);
+            // One already carrying out an order is left to it (his Stack test: re-ordering every look restarted their long walk, and they
+            // stood far out); only the idle (an empty order queue: done, or their target down) get a new one.
+            if (!force && table.Cold(fs) is { } fc && fc.OrderQueue.Count > 0) continue;
+            if (!force)
+            {
+                bool busy = false;
+                for (int i = 0; i < pos.Length && !busy; i++) busy = Vector3.DistanceSquared(pos[i], at) <= engaged2;
+                if (busy) continue;
+            }
+            int least = int.MaxValue;
+            bool allTwo = true;
+            for (int i = 0; i < on.Length; i++) { least = Math.Min(least, on[i]); allTwo &= on[i] >= 2; }
+            int pick = -1;
+            float best = float.MaxValue;
+            for (int i = 0; i < foes.Count; i++)
+            {
+                if (!(on[i] <= Math.Max(least, 1) && on[i] < 2 || allTwo)) continue;
+                float d = Vector3.DistanceSquared(pos[i], at);
+                if (pick < 0 || on[i] < on[pick] || on[i] == on[pick] && (d < best || d == best && foes[i].Slot < foes[pick].Slot)) { pick = i; best = d; }
+            }
+            if (pick < 0) continue;
+            on[pick]++;
+            var check = world.GiveOrder(f, Meitou.Data.Gameplay.Ai.TaskType.MeleeAttack, foes[pick]);
+            string v = check.Verdict + (check.Why is { Length: > 0 } why ? ": " + why : "");
+            verdicts[v] = verdicts.GetValueOrDefault(v) + 1;
             n++;
         }
+        if (verdicts.Count > 0) RadiantQuestsMod.Detail("ally attack orders: " + string.Join(", ", verdicts.Select(kv => $"{kv.Value} {kv.Key}")));
         return n;
     });
 
@@ -1109,6 +1133,13 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         var table = world.Characters;
         bool Yours(CharacterId c) => !c.IsNone && table.TryResolveNext(c, out int s) && table.Cold(s) is { } cold
             && (cold.IsPlayer || cold.Faction == data.PlayerFaction);
+        var combat = world.Systems.OfType<Meitou.Simulation.Combat.CombatSystem>().FirstOrDefault();
+        var talk = world.Systems.OfType<Meitou.Simulation.Dialogue.DialogueSystem>().FirstOrDefault();
+        var mine = new List<(int Slot, CharacterId Id)>();
+        for (int s = 0; s < table.HighWater; s++)
+            if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true }) mine.Add((s, table.IdOf(s)));
+        bool Fights(CharacterId c) => combat is not null && combat.StateOf(c) is { Fighting: true } st
+            && st.TargetSlot < table.Next.Length && table.Cold(st.TargetSlot) is { } tc && (tc.IsPlayer || tc.Faction == data.PlayerFaction);
         int n = 0;
         foreach (var p in world.Platoons.All)
         {
@@ -1129,11 +1160,25 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
                 }
                 // An order aimed at one of yours (the "ordered assault" a greeting from the game data puts in the queue): replaced by a stop
                 // where they stand; the raid sends them back at the defenders right after.
-                if (mc.OrderQueue.Any(o => Yours(o.Target)))
+                // An order aimed at one of yours, or a fight with one of yours under way (however it began: a greeting's assault, a stray
+                // blow, "protect allies"): stopped where they stand; the raid sends them back at the defenders right after.
+                if (mc.OrderQueue.Any(o => Yours(o.Target)) || Fights(m))
                 {
                     var at = table.Next[ms].Position;
                     world.GiveOrder(m, Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, point: at);
                     calmed = true;
+                }
+            }
+            // ... and the grudge is dropped both ways (the game's own forgiving, as a cage release does: the TEMP_ENEMY, criminal and
+            // aggressor marks cleared in the memory of the squad, its faction's squads and allies in sight), so neither side's "attacking
+            // enemies" or "protect allies" keeps it going (his report: the Outlaws aggroed again after the order was cancelled).
+            if (calmed && talk is not null)
+            {
+                int observer = squad.Members.Select(m => table.TryResolveNext(m, out int os) ? os : -1).FirstOrDefault(x => x >= 0, -1);
+                foreach (var (slot, id) in mine)
+                {
+                    if (observer >= 0) talk.Forgive(world, observer, id);
+                    foreach (var m in squad.Members) talk.Forgive(world, slot, m);
                 }
             }
             if (calmed) { n++; RadiantQuestsMod.Log($"allies of {tag}: a squad turned on your people (a contract or assault from the game data); called off"); }
@@ -1154,14 +1199,18 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     public void OrderMove(World world, IReadOnlyList<CharacterId> who, Vector2 to) => Guard(Area.Orders, 0, () =>
     {
         var table = world.Characters;
+        var moves = new Dictionary<string, int>(StringComparer.Ordinal);
         int i = 0;
         foreach (var c in who)
         {
             if (!table.TryResolveNext(c, out int s) || table.Cold(s) is not { IsPlayer: false }) continue;
             double a = i++ * 2.399;   // spread out (golden angle), not one heap
             var p = to + new Vector2((float)Math.Cos(a), (float)Math.Sin(a)) * (60 + 15 * i);
-            world.GiveOrder(c, Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, point: new Vector3(p.X, table.Next[s].Position.Y, p.Y));
+            var check = world.GiveOrder(c, Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, point: new Vector3(p.X, table.Next[s].Position.Y, p.Y));
+            string v = check.Verdict + (check.Why is { Length: > 0 } why ? ": " + why : "");
+            moves[v] = moves.GetValueOrDefault(v) + 1;
         }
+        if (moves.Count > 0) RadiantQuestsMod.Detail("ally move orders: " + string.Join(", ", moves.Select(kv => $"{kv.Value} {kv.Key}")));
         return 0;
     });
 

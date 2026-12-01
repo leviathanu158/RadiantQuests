@@ -33,8 +33,7 @@ public sealed class RaidQuest : IQuestType
     /// <summary>How far from the giver's town a target may be.</summary>
     public const float Reach = 30000;
 
-    /// <summary>The most armed defenders a target may have (bigger places are for later: leader kills and sieges).</summary>
-    const int MostDefenders = 60;
+
 
     /// <summary>The chance a faction's S or SS board has a random big mission (his rule: very rare).</summary>
     const double RandomChance = 0.03;
@@ -108,17 +107,19 @@ public sealed class RaidQuest : IQuestType
         if (giver < 0 || guild.Access.Site(site) is not { } home) return list;
 
         var kindsBy = new Dictionary<int, List<GuildSystem.AllyKind>>();
+        // (Your rank with the giver sets how big a place and how many allies; his rule, 2026-11-30.)
+        int rankWith = guild.FactionRank(guild.FactionId(giver));
         foreach (var s in guild.Access.SitesNear(home.At, Reach).OrderBy(s => s.Index))
         {
             if (s.Index == site || guild.Access.SiteFacts(s.Index) is not { } facts) continue;
             // Outposts, towns, villages, military posts and slave camps; a place's size comes from its ARMED defenders (his rule), counted from
-            // its real buildings, so a city too big for now (more than MostDefenders) is left for later.
+            // its real buildings; how big a place may be grows with your rank with the faction (GuildSystem.DefenderCap: none at SS).
             if (facts.Type is not (Meitou.Data.Gameplay.TownType.Outpost or Meitou.Data.Gameplay.TownType.Town or Meitou.Data.Gameplay.TownType.Village
                 or Meitou.Data.Gameplay.TownType.Military or Meitou.Data.Gameplay.TownType.SlaveCamp)) continue;
             int owner = guild.Access.FactionIndex(facts.Owner);
             if (owner < 0 || owner == guild.PlayerFaction || owner == giver || !guild.Access.Hostile(giver, owner)) continue;
             int defenders = Math.Max(guild.Access.Defenders(s.Index, f => DefendsFor(guild.Access, owner, giver, f)), guild.SeenDefenders(s.Index));
-            if (defenders <= 0 || defenders > MostDefenders)
+            if (defenders <= 0 || defenders > GuildSystem.DefenderCap(rankWith))
             {
                 RadiantQuestsMod.Detail($"raid target {s.Name.Trim()} left out: {defenders} armed defenders ({guild.Access.SiteBuildings(s.Index)} buildings known)");
                 continue;
@@ -128,7 +129,7 @@ public sealed class RaidQuest : IQuestType
             // Never locked out (his rule, 2026-11-30): the giver's own, its allies' and hired soldiers (factions already at war with the owner)
             // fill two thirds of the defenders' strength, up to MostAllies; when even that can't, the mission is "Outmatched".
             if (!kindsBy.TryGetValue(owner, out var kinds)) kindsBy[owner] = kinds = guild.AllyKinds(guild.FactionId(giver), site, owner);
-            var (plan, enough) = GuildSystem.PlanAllies(kinds, unit, (int)Math.Round(defenders * 2.0 / 3));
+            var (plan, enough) = GuildSystem.PlanAllies(kinds, unit, (int)Math.Round(defenders * 2.0 / 3), GuildSystem.AllyCap(rankWith));
             double score = Catalog.Fight(unit, defenders);
             string? occupy = guild.Access.OccupyVersion(s.Index, guild.FactionId(giver));
             list.Add(new Target(s, facts.Owner, defenders, score, occupy) { Outmatched = !enough || plan.Count == 0 });
@@ -212,7 +213,8 @@ public sealed class RaidQuest : IQuestType
         var (all, yours) = guild.Access.CampPeople(world, q.Lair, site.At);
         var people = all.Where(p => MustFall(q, p)).ToList();
         if (all.Count == 0) return false;   // not loaded
-        if (!q.Rostered && yours.Any(d => d <= leash) && people.Any(p => p.Standing && p.FromCamp <= area))
+        // (Taken as soon as one of yours is in watching range: for a city the rally point lies beyond the leash - his Stack test stayed 0/201.)
+        if (!q.Rostered && yours.Any(d => d <= leash * 2) && people.Any(p => p.Standing && p.FromCamp <= leash))
         {
             q.Rostered = true;
             guild.SawDefenders(q.Lair, people.Count(p => p.Standing && p.FromCamp <= area));
@@ -225,8 +227,10 @@ public sealed class RaidQuest : IQuestType
                 RadiantQuestsMod.Log($"raid defenders at {site.Name.Trim()}: 0 of {kv.Key} (predicted {kv.Value:0.#})");
         }
         if (!q.Rostered) return false;
+        // The place's people of the defending side, inside it or come out to fight within the leash (his Stack test: the garrison sallied
+        // and fought the allies outside the walls, uncounted), late arrivals too (reinforcements, his rule).
         foreach (var p in people)
-            if (p.Standing && p.FromCamp <= area && !q.Roster.Contains(p.Id) && !q.Defeated.Contains(p.Id)) q.Roster.Add(p.Id);
+            if (p.Standing && p.FromCamp <= leash && !q.Roster.Contains(p.Id) && !q.Defeated.Contains(p.Id)) q.Roster.Add(p.Id);
         // Down once is beaten for good (his rule, 2026-11-30): whoever knocked them down (you or the allies), one who gets up again and
         // limps back is not needed (no whack-a-mole with the crippled in a big battle). Only seen while one of yours is there: a place
         // unloading as you leave takes its people out of the world, which is no defeat (his test: "26/26, the place has fallen" with
@@ -339,9 +343,9 @@ public sealed class RaidQuest : IQuestType
     /// </summary>
     static void TryAllies(World world, GuildSystem guild, Quest q, SiteInfo site, Vector2 rally)
     {
-        var (area, _, _) = Sizes(site);
+        var (area, leash, _) = Sizes(site);
         var (people, _) = guild.Access.CampPeople(world, q.Lair, site.At);
-        var defenders = people.Where(p => p.Standing && p.FromCamp <= area && MustFall(q, p)).ToList();
+        var defenders = people.Where(p => p.Standing && p.FromCamp <= leash && MustFall(q, p)).ToList();
         // The allies keep at it: at every look, those standing and not already fighting are told to attack the nearest defender still up
         // (spread out; his Levi Ronin test: they stood idle for a long time with orders only every half minute).
         if (defenders.Count > 0)
@@ -356,10 +360,11 @@ public sealed class RaidQuest : IQuestType
         double runit = dbr is not null ? defenders.Average(p => Math.Max(0.1, Catalog.PersonUnit(dbr, p.Record))) : Cat.UnitOf.GetValueOrDefault(Cat.Head(q.Enemy), 1);
         // (The same plan as the gathering, now for those really standing: more soldiers only when it asks for more than came.)
         int needed = GuildSystem.PlanAllies(guild.AllyKinds(q.GiverFaction, q.Site, guild.Access.FactionIndex(q.Enemy)), runit, wanted).Plan.Sum(c => c.Count);
-        if (needed > q.AlliesCame && q.AlliesCame < GuildSystem.MostAllies)
+        int cap = GuildSystem.AllyCap(guild.FactionRank(q.GiverFaction));
+        if (needed > q.AlliesCame && q.AlliesCame < cap)
         {
             var away = rally + Vector2.Normalize(rally - site.At) * (OutOfSight + 400);
-            int more = guild.SpawnAllies(world, q, away, wanted, runit, OutOfSight, Math.Min(GuildSystem.MostAllies, needed) - q.AlliesCame);
+            int more = guild.SpawnAllies(world, q, away, wanted, runit, OutOfSight, Math.Min(cap, needed) - q.AlliesCame);
             if (more > 0) RadiantQuestsMod.Toast($"{site.Name.Trim()} is held by more than expected: {more} more soldiers are on their way.");
             Resend(world, guild, q);
         }

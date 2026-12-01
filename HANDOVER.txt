@@ -261,6 +261,24 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.4 (2026-11-30, his choices; mod-check PASS):
+- LIMITS BY RANK (his rule): your rank with the giver sets the biggest target and the most allies: GuildSystem.DefenderCap B 40, A 80,
+  S 140, NO LIMIT at SS; AllyCap B 50, A 70, S 100, NO LIMIT at SS ("gigantic battles that drop fps are exactly what someone wants at SS";
+  2000 is only a guard against a broken record). Squad loops allow 400 squads.
+- BIG RAID TEST: Outlaws at SS, "Raid and occupy Stack" (201 predicted, 163 standing at the start, 280,000 cats): 532 allies gathered.
+  Frame CPU (agent "profiler cpu" + "cpu-times"): ~4-6 ms before, 10-16 ms early, 40-70 ms with the whole battle loaded.
+- FIXES FROM IT: (1) allies stood ~4500 out: re-ordering every look restarted their long walk; now only allies with an EMPTY order queue
+  get a new order. (2) the garrison sallies out and fights outside the walls: allies target, and the roster takes, the place's people
+  within the LEASH (not only inside). (3) THE COUNTER STAYED 0/201 (he called it gigantic): for a city the rally point lies beyond the
+  leash, so the roster was never taken; now taken when one of yours is within twice the leash (the watching range). Verified: 0/163 ->
+  5 -> 10 counting. (4) ALLIES TURNED ON HIM AGAIN (a greeting's "ordered assault (dialogue)", then "Attacking enemies"/"Protect allies"):
+  the watchdog now also stops any ally whose COMBAT target is one of yours (CombatSystem.StateOf) and calls DialogueSystem.Forgive both
+  ways (the game's own: TEMP_ENEMY/criminal/aggressor marks cleared for the squad, its faction and allies in sight). Two runs after: 0
+  ally attacks on his squad. (5) Frame spikes at each order wave (his report): the target pick is one pass per ally over positions read
+  once (same picks, no sort per ally). STILL A SPIKE SOURCE: hundreds of orders (paths) given in one tick; spreading them over ticks
+  changes timing slightly: ASKED HIM.
+- Diagnostics: "ally attack orders: N Run ..." / "ally move orders" log Meitou's verdicts (Run / Blocked: why / Gone).
+
 STATE 0.18.2-0.18.3 (2026-11-30, big missions hardened after his failure-path and modded-faction tests; mod-check PASS on Newrqtest
 and on a save made mid-raid):
 FAILURE PATHS (his rules, all TESTED in game): put off before the rally point = free, the earned mission stays open (TESTED); leaving the
