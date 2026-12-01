@@ -261,6 +261,10 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.15.2 (2026-11-30, his finding: the clerk's "see the rep" message was cut off): messages at the top (toasts) now wrap onto
+more lines at about 95 letters (GuildUi.Wrap, ToastChars), for every message; the rep message is shorter ("Gref handles <Faction>
+contracts here. Marked on your map."). UI: HE CHECKS.
+
 STATE 0.15.1 (2026-11-30, his finding: both labels cut off): the clerk's button is "<Faction> work" again (wider for long names; the
 click names the rep in the message and marks them gold on the map); the rep's right-click row is "Faction contracts". UI: HE CHECKS.
 

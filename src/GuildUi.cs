@@ -488,19 +488,39 @@ public sealed class GuildUi : IUiExtension
     {
         var box = new UiNode("rq-toasts")
         {
-            Placement = new UiPlacement(1000, s_toasts.Count * 28, Left: new UiLength(-500, 0.5f), Top: 90),
+            Placement = new UiPlacement(1000, s_toasts.Sum(t => Wrap(t.Text, ToastChars).Count) * 28, Left: new UiLength(-500, 0.5f), Top: 90),
             Flow = UiFlow.Column,
             Pickable = false,
         };
         int i = 0;
         foreach (var (text, _) in s_toasts)
-            box.Children.Add(new UiNode($"rq-toast{i++}", UiNodeKind.Label)
-            {
-                Placement = new UiPlacement(UiLength.Fill, 28),
-                Style = _toast,
-                Text = text,
-            });
+            foreach (var part in Wrap(text, ToastChars))
+                box.Children.Add(new UiNode($"rq-toast{i++}", UiNodeKind.Label)
+                {
+                    Placement = new UiPlacement(UiLength.Fill, 28),
+                    Style = _toast,
+                    Text = part,
+                });
         return box;
+    }
+
+    /// <summary>About how many letters fit on one message line (his finding, 2026-11-30: long messages were cut off).</summary>
+    const int ToastChars = 95;
+
+    /// <summary><paramref name="text"/> broken into lines of at most <paramref name="most"/> letters, at spaces where it can.</summary>
+    static List<string> Wrap(string text, int most)
+    {
+        var lines = new List<string>();
+        string rest = text.Trim();
+        while (rest.Length > most)
+        {
+            int cut = rest.LastIndexOf(' ', most);
+            if (cut <= 0) cut = most;
+            lines.Add(rest[..cut].TrimEnd());
+            rest = rest[cut..].TrimStart();
+        }
+        lines.Add(rest);
+        return lines;
     }
 
     /// <summary>The background of a window (none when the player switched backgrounds off).</summary>
@@ -621,7 +641,7 @@ public sealed class GuildUi : IUiExtension
         if (!atRep) tabs.Children.Add(Button("rq-tab-g", "General", _tab, "general", true, 150 * s, lv, !factionTab, line));
         if (!atRep && siteRep is not null && RadiantQuestsMod.Settings.FactionQuests)
             tabs.Children.Add(Button("rq-tab-f", $"{clerk?.FactionName} work", _findRep,
-                $"{clerk?.FactionName} hires through {siteRep.Name}, their representative here. Marked on your map. Right-click them for contracts.",
+                $"{siteRep.Name} handles {clerk?.FactionName} contracts here. Marked on your map.",
                 true, Math.Max(260, 24 + (clerk?.FactionName.Length ?? 0) * 11 + 55) * s, lv, false, line));
         else if (RadiantQuestsMod.Settings.FactionQuests)
             tabs.Children.Add(factionOpen
