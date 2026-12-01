@@ -29,7 +29,7 @@ public readonly record struct PersonFacts(CharacterId Id, ulong Lasting, int Fac
 public sealed record SiteInfo(int Index, string TownId, string Name, Vector2 At, float Radius = 0);
 
 /// <summary>One person living at a camp: lasting id, still standing, distance from the camp, distance to the nearest of yours.</summary>
-public readonly record struct CampPerson(ulong Id, bool Standing, float FromCamp, float FromYou, int Faction = -1, string Record = "");
+public readonly record struct CampPerson(ulong Id, bool Standing, float FromCamp, float FromYou, int Faction = -1, string Record = "", string Template = "");
 
 
 public sealed class WorldAccess(PopulationData data, PopulationSystem? population)
@@ -461,7 +461,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
                 ulong id = person.Lasting != 0 ? person.Lasting : world.LastingIds.GetOrGive(m).Value;
                 var p = new Vector2(table.Next[slot].Position.X, table.Next[slot].Position.Z);
                 float nearest = yours.Count == 0 ? float.MaxValue : yours.Min(y => Vector2.Distance(y.P, p));
-                people.Add(new CampPerson(id, !person.Down && !person.Taken, Vector2.Distance(p, at), nearest, person.Faction, person.Record));
+                people.Add(new CampPerson(id, !person.Down && !person.Taken, Vector2.Distance(p, at), nearest, person.Faction, person.Record, squad.TemplateId ?? ""));
             }
         }
         return (people, yours.Select(y => y.D).ToList());
@@ -1150,6 +1150,21 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         return 0;
     });
 
+    /// <summary>Tells <paramref name="who"/> to walk to <paramref name="to"/> (the player's move command, spread round the point).</summary>
+    public void OrderMove(World world, IReadOnlyList<CharacterId> who, Vector2 to) => Guard(Area.Orders, 0, () =>
+    {
+        var table = world.Characters;
+        int i = 0;
+        foreach (var c in who)
+        {
+            if (!table.TryResolveNext(c, out int s) || table.Cold(s) is not { IsPlayer: false }) continue;
+            double a = i++ * 2.399;   // spread out (golden angle), not one heap
+            var p = to + new Vector2((float)Math.Cos(a), (float)Math.Sin(a)) * (60 + 15 * i);
+            world.GiveOrder(c, Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, point: new Vector3(p.X, table.Next[s].Position.Y, p.Y));
+        }
+        return 0;
+    });
+
     /// <summary>How near a defender an ally counts as already in a fight (left to it).</summary>
     const float Engaged = 250;
 
@@ -1190,6 +1205,93 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     /// does), each home's squad and housemates, counting those of factions <paramref name="defends"/> says fight for the place. Civilians
     /// (no weapon) are left out: they may join a fight but needn't be beaten.
     /// </summary>
+    /// <summary>
+    /// A loaded town's ROAMING POOL, as Meitou keeps it (PopulationSystem.FillPools, his report 2026-11-30: Deadcat's 127 bandits): squads of
+    /// its TOWN "roaming squads" list (each at most its v0 at once), of the town's faction, topped up to RoamingShare x the faction's roaming
+    /// population x the population multiplier members. Armed people per template, when the town's faction defends the place.
+    /// </summary>
+    Dictionary<string, double> RoamingDefenders(int index, Func<int, bool> defends)
+    {
+        var by = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (population is null || index < 0 || index >= data.Sites.Count) return by;
+        var town = data.Sites[index].Town;
+        int f = index < data.SiteFactions.Count ? data.SiteFactions[index] : -1;
+        if (town.RoamingSquads.Count == 0 || f < 0 || f >= data.Factions.Count || !defends(f)) return by;
+        var set = population.Settings;
+        double cap = Math.Floor(set.RoamingShare * data.Factions[f].RoamingPopulation * set.PopulationMultiplier);
+        var entries = new List<(string Id, double Members, double ArmedShare)>();
+        foreach (var e in town.RoamingSquads)
+        {
+            if (e.V0 <= 0 || data.Db.Find(e.Id) is not { Type: FcsRecordType.SquadTemplate } rec) continue;
+            SquadTemplate t;
+            try { t = SquadTemplate.From(rec); } catch { continue; }
+            int size = Math.Max(1, Meitou.Simulation.Factions.SquadFactory.ExpectedSize(t, set.SquadSizeMultiplier));
+            // (Roaming squads are fighting squads: all counted; their weapons often come from loadouts, not the record's list - his Deadcat
+            // test found 127 where the record lists said fewer were armed.)
+            entries.Add((e.Id, e.V0 * (double)size, 1.0));
+        }
+        double possible = entries.Sum(e => e.Members);
+        if (possible > 0 && cap > 0)
+        {
+            double scale = Math.Min(1, cap / possible);
+            foreach (var e in entries) by[e.Id] = by.GetValueOrDefault(e.Id) + e.Members * scale * e.ArmedShare;
+        }
+        // A place with a nest population keeps a share of it around too (Meitou's nest pool: NestShare x "nest resident population").
+        if (town.NestResidentPopulation > 0 && entries.Count > 0)
+        {
+            double nest = set.NestShare * town.NestResidentPopulation, total = entries.Sum(e => e.Members);
+            foreach (var e in entries) by[e.Id] = by.GetValueOrDefault(e.Id) + nest * (total > 0 ? e.Members / total : 1.0 / entries.Count) * e.ArmedShare;
+        }
+        return by;
+    }
+
+    /// <summary>
+    /// A town's BAR SQUADS, as Meitou makes them (PopulationSystem.BarEntries; per entry floor(v0 x v1 / 200) when v0 &gt; 2, then one more per
+    /// roll of 0..100 at most v1, stopping at the first miss, at most v0): the expected people per template, when the town's faction defends it
+    /// (his Cannibal Village test: 34 bar people the prediction missed).
+    /// </summary>
+    Dictionary<string, double> BarDefenders(int index, Func<int, bool> defends)
+    {
+        var by = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (population is null || index < 0 || index >= data.Sites.Count) return by;
+        var town = data.Sites[index].Town;
+        int f = index < data.SiteFactions.Count ? data.SiteFactions[index] : -1;
+        if (f < 0 || !defends(f)) return by;
+        var faction = town.Faction is { } fid && data.Db.Find(fid) is { Type: FcsRecordType.Faction } fr ? FactionData.From(fr) : null;
+        foreach (var e in PopulationSystem.BarEntries(town, faction))
+        {
+            if (data.Db.Find(e.Id) is not { Type: FcsRecordType.SquadTemplate } rec) continue;
+            SquadTemplate t;
+            try { t = SquadTemplate.From(rec); } catch { continue; }
+            double baseCount = e.V0 > 2 ? Math.Floor(e.V0 * e.V1 / 200.0) : 0;
+            double p = Math.Clamp((e.V1 + 1) / 101.0, 0, 1), extra = 0, chance = 1;
+            for (int k = 0; k < e.V0 - baseCount; k++) { chance *= p; extra += chance; }
+            double squads = Math.Min(e.V0, baseCount + extra);
+            int size = Math.Max(1, Meitou.Simulation.Factions.SquadFactory.ExpectedSize(t, population.Settings.SquadSizeMultiplier));
+            by[e.Id] = by.GetValueOrDefault(e.Id) + squads * size;
+        }
+        return by;
+    }
+
+    /// <summary>The prediction of <see cref="Defenders"/> per squad template (armed people), for checks.</summary>
+    public Dictionary<string, double> DefendersBy(int index, Func<int, bool> defends) => Guard(Area.Groups, new Dictionary<string, double>(), () =>
+    {
+        var by = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (index < 0 || index >= data.Sites.Count) return by;
+        var site = data.Sites[index];
+        var town = site.Town;
+        var faction = town.Faction is { } fid && data.Db.Find(fid) is { Type: FcsRecordType.Faction } fr ? FactionData.From(fr) : null;
+        string? player = data.PlayerFaction >= 0 ? data.FactionId(data.PlayerFaction) : null;
+        foreach (var (_, t) in Meitou.Data.World.ResidentHomes.Assign(data.Db, town, faction, site.Buildings, player))
+        {
+            if (!defends(data.FactionIndex(t.Faction ?? town.Faction ?? ""))) continue;
+            by[t.Id] = by.GetValueOrDefault(t.Id) + ArmedIn(t);
+        }
+        foreach (var (id, n) in RoamingDefenders(index, defends)) by[id] = by.GetValueOrDefault(id) + n;
+        foreach (var (id, n) in BarDefenders(index, defends)) by[id] = by.GetValueOrDefault(id) + n;
+        return by;
+    });
+
     public int Defenders(int index, Func<int, bool> defends) => Guard(Area.Groups, 0, () =>
     {
         if (index < 0 || index >= data.Sites.Count) return 0;
@@ -1209,6 +1311,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
                     try { n += ArmedIn(SquadTemplate.From(mr)) * (mate.V1 > mate.V0 ? (mate.V0 + mate.V1) / 2.0 : Math.Max(0, mate.V0)); } catch { }
                 }
         }
+        n += RoamingDefenders(index, defends).Values.Sum() + BarDefenders(index, defends).Values.Sum();
         return (int)Math.Round(n);
     });
 

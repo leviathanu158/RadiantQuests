@@ -107,7 +107,7 @@ internal static class TestChannel
             case "factions":
                 if (view is null) return "no view yet";
                 return string.Join(" | ", view.Factions.Select(kv => string.Create(CultureInfo.InvariantCulture,
-                    $"{RadiantQuestsMod.Catalog.FactionNames.GetValueOrDefault(kv.Key, kv.Key)}: rank {Ranks.Name(kv.Value.Rank)} {kv.Value.Points} pts relation {kv.Value.Relation:0.##} served {kv.Value.Served}")));
+                    $"{RadiantQuestsMod.Catalog.FactionNames.GetValueOrDefault(kv.Key, kv.Key)}: rank {Ranks.Name(kv.Value.Rank)} {kv.Value.Points} pts relation {kv.Value.Relation:0.##} served {kv.Value.Served} mission open {kv.Value.MissionOpen} locked {kv.Value.MissionLockedHours:0}h")));
             case "reroll":
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
                 Send(new RerollBoard(clerks[s_openIndex].Id) { Tick = tick });
@@ -130,7 +130,12 @@ internal static class TestChannel
                 var data = RadiantQuestsMod.Context?.Population;
                 if (data is null) return "no population";
                 var guild = RadiantQuestsMod.Catalog.GuildFactions;
-                return string.Join(" | ", data.Sites.Where(s => s.Town.Faction is { } f && guild.Contains(f) && s.Town.BarSquads.Count > 0).Take(40)
+                // sites <faction name part>: that faction's towns and villages (any, bar or not)
+                string want = string.Join(" ", p.Skip(1));
+                return string.Join(" | ", data.Sites.Where(s => s.Town.Faction is { } f && guild.Contains(f)
+                        && (want.Length == 0 ? s.Town.BarSquads.Count > 0
+                            : RadiantQuestsMod.Catalog.FactionNames.GetValueOrDefault(f, "").Contains(want, StringComparison.OrdinalIgnoreCase)
+                              && s.Town.Type is Meitou.Data.Gameplay.TownType.Town or Meitou.Data.Gameplay.TownType.Village)).Take(40)
                     .Select(s => $"{s.Index}: {s.Town.Name} ({RadiantQuestsMod.Catalog.FactionNames.GetValueOrDefault(s.Town.Faction!, "")}) at {s.Position.X:0},{s.Position.Z:0}"));
             case "targets":
                 if (view is null) return "no view yet";
@@ -164,6 +169,22 @@ internal static class TestChannel
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
                 Send(new TestStandingCmd(clerks[s_openIndex].Id, Math.Max(0, Arg(1)), Math.Max(0, Arg(2))) { Tick = tick });
                 return "sent (see log: test standing)";
+            case "allies":
+                Send(new TestAlliesCmd(Arg(1)) { Tick = tick });
+                return "sent (see log: test allies)";
+            case "townlists":
+                // townlists <name part>: a town's resident, roaming, bar squads, nest population and type, from the data (as it is now)
+                var pd = RadiantQuestsMod.Context?.Population;
+                if (pd is null) return "no population";
+                string tn = string.Join(" ", p.Skip(1));
+                return string.Join(" || ", pd.Sites.Where(s => s.Town.Name.Contains(tn, StringComparison.OrdinalIgnoreCase)).Take(3).Select(s =>
+                    $"{s.Index} {s.Town.Name} [{s.Town.Type}, record {s.Record.Id}, now {s.Replacement?.Id ?? "own"}, nest pop {s.Town.NestResidentPopulation}] residents: "
+                    + string.Join(",", s.Town.Residents.Select(l => $"{l.Id}x{l.V0}")) + " | roaming: " + string.Join(",", s.Town.RoamingSquads.Select(l => $"{l.Id}x{l.V0}"))
+                    + " | bar: " + string.Join(",", s.Town.BarSquads.Select(l => l.Id)) + " | default: " + string.Join(",", s.Town.DefaultResident.Select(l => l.Id))));
+            case "raidage":
+                // raidage <quest> <hours>: a launched big mission's start moved that many game hours back (the two-day limit)
+                Send(new TestRaidAgeCmd(Arg(1), p.Length > 2 && double.TryParse(p[2], CultureInfo.InvariantCulture, out double h) ? h : 0) { Tick = tick });
+                return "sent (see log: test raid age)";
             case "occupy":
                 // occupy <place name part>: orders the open contact's faction's occupation of that place, as a won big mission does
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";

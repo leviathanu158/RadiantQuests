@@ -11,7 +11,7 @@
 // - Won when every defender (the people living there of the owner's side) is down: counted as a camp is (LairQuest's roster). Handed in at
 //   the representative; an occupation is then carried out while nobody of yours is near (Meitou's ApplyTownVersion, held after loads).
 // - Failed (harsh, his rule): all of yours there down, leaving the area for an hour before it is won, or 2 game days after the launch: 30% of
-//   your points with the faction, relations -15, a guild rep penalty, and no big missions from that faction for 10 days.
+//   your points with the faction, relations -15, a guild rep penalty, and no big missions from that faction for 10 days. No time limit.
 using System.Numerics;
 using Meitou.Simulation;
 
@@ -43,8 +43,8 @@ public sealed class RaidQuest : IQuestType
     /// they gather well away from your people and attack once you are close).</summary>
     const float RallyReach = 700, OutOfSight = 3000;
 
-    /// <summary>How long after the launch it must be won (game hours), and how long you may be away from the place.</summary>
-    const double LaunchHours = 48, AwayHours = 1;
+    /// <summary>How long you may be away from the place once it has begun (game hours).</summary>
+    const double AwayHours = 1;
 
     public bool Offered(SettingsCopy set, Tab tab) => tab == Tab.Faction && set.FactionQuests && set.SpawnTargets;
 
@@ -117,7 +117,7 @@ public sealed class RaidQuest : IQuestType
                 or Meitou.Data.Gameplay.TownType.Military or Meitou.Data.Gameplay.TownType.SlaveCamp)) continue;
             int owner = guild.Access.FactionIndex(facts.Owner);
             if (owner < 0 || owner == guild.PlayerFaction || owner == giver || !guild.Access.Hostile(giver, owner)) continue;
-            int defenders = guild.Access.Defenders(s.Index, f => DefendsFor(guild.Access, owner, giver, f));
+            int defenders = Math.Max(guild.Access.Defenders(s.Index, f => DefendsFor(guild.Access, owner, giver, f)), guild.SeenDefenders(s.Index));
             if (defenders <= 0 || defenders > MostDefenders)
             {
                 RadiantQuestsMod.Detail($"raid target {s.Name.Trim()} left out: {defenders} armed defenders ({guild.Access.SiteBuildings(s.Index)} buildings known)");
@@ -150,13 +150,20 @@ public sealed class RaidQuest : IQuestType
         if (from.LengthSquared() < 1) from = new Vector2(1, 0);
         var dir = Vector2.Normalize(from);
         Vector2? rally = null;
-        for (int i = 0; i < 12 && rally is null; i++)
-        {
-            double a = Math.Atan2(dir.Y, dir.X) + (i + 1) / 2 * 0.35 * (i % 2 == 1 ? 1 : -1);
-            var p = s.At + new Vector2((float)Math.Cos(a), (float)Math.Sin(a)) * (area + 600);
-            if (guild.Access.SpotProblem(world, p, s.At) is null) rally = p;
-        }
-        var r = rally ?? s.At + dir * (area + 600);
+        // (Beyond the settlement check's reach, so the allies may come in there by the same rules as every brought-in group; his Levi Ronin
+        // test: a rally point inside it left no ground for them.)
+        float out_ = Math.Max(area + 600, guild.SettlementReach(s) + 250);
+        // A wide search (his rule: any town, however big or odd, gets a rally point nearby): rings from just outside the settlement check out
+        // to 4000 further, all the way round (the giver's side first), each spot on good ground and clear of every settlement.
+        for (float ring = 0; ring <= 4000 && rally is null; ring += 500)
+            for (int i = 0; i < 24 && rally is null; i++)
+            {
+                double a = Math.Atan2(dir.Y, dir.X) + (i + 1) / 2 * (Math.PI / 12) * (i % 2 == 1 ? 1 : -1);
+                var p = s.At + new Vector2((float)Math.Cos(a), (float)Math.Sin(a)) * (out_ + ring);
+                if (guild.GoodGround(world, p, s.At)) rally = p;
+            }
+        if (rally is null) RadiantQuestsMod.Log($"quest #{q.Id}: no open ground found round {s.Name.Trim()} for a rally point; using the nearest spot");
+        var r = rally ?? s.At + dir * out_;
         q.Lair = site;
         q.RallyX = r.X;
         q.RallyZ = r.Y;
@@ -205,12 +212,27 @@ public sealed class RaidQuest : IQuestType
         var (all, yours) = guild.Access.CampPeople(world, q.Lair, site.At);
         var people = all.Where(p => MustFall(q, p)).ToList();
         if (all.Count == 0) return false;   // not loaded
-        if (!q.Rostered && yours.Any(d => d <= leash) && people.Any(p => p.Standing && p.FromCamp <= area)) q.Rostered = true;
+        if (!q.Rostered && yours.Any(d => d <= leash) && people.Any(p => p.Standing && p.FromCamp <= area))
+        {
+            q.Rostered = true;
+            guild.SawDefenders(q.Lair, people.Count(p => p.Standing && p.FromCamp <= area));
+            // (Check: the defenders found by squad type against the prediction, his report 2026-11-30: Deadcat 42 predicted, 175 found.)
+            int owner = guild.Access.FactionIndex(q.Enemy), giver = guild.Access.FactionIndex(q.GiverFaction);
+            var predicted = guild.Access.DefendersBy(q.Lair, f => DefendsFor(guild.Access, owner, giver, f));
+            foreach (var g in people.Where(p => p.FromCamp <= area).GroupBy(p => p.Template).OrderByDescending(g => g.Count()))
+                RadiantQuestsMod.Log($"raid defenders at {site.Name.Trim()}: {g.Count()} of {g.Key} (predicted {predicted.GetValueOrDefault(g.Key):0.#})");
+            foreach (var kv in predicted.Where(kv => !people.Any(p => p.Template == kv.Key)))
+                RadiantQuestsMod.Log($"raid defenders at {site.Name.Trim()}: 0 of {kv.Key} (predicted {kv.Value:0.#})");
+        }
         if (!q.Rostered) return false;
         foreach (var p in people)
             if (p.Standing && p.FromCamp <= area && !q.Roster.Contains(p.Id) && !q.Defeated.Contains(p.Id)) q.Roster.Add(p.Id);
         // Down once is beaten for good (his rule, 2026-11-30): whoever knocked them down (you or the allies), one who gets up again and
-        // limps back is not needed (no whack-a-mole with the crippled in a big battle).
+        // limps back is not needed (no whack-a-mole with the crippled in a big battle). Only seen while one of yours is there: a place
+        // unloading as you leave takes its people out of the world, which is no defeat (his test: "26/26, the place has fallen" with
+        // nobody of yours there).
+        bool watching = yours.Any(d => d <= leash * 2);
+        if (!watching) return false;
         foreach (var p in people)
             if (!p.Standing && q.Roster.Contains(p.Id) && !q.Defeated.Contains(p.Id)) { q.Defeated.Add(p.Id); q.Hit = true; }
         q.Need = Math.Max(1, q.Roster.Count);
@@ -226,11 +248,17 @@ public sealed class RaidQuest : IQuestType
     public TrackResult Track(World world, GuildSystem guild, Quest q, List<Vector2> markers)
     {
         if (q.Done) return TrackResult.Going;
+        if (q.NoAllies)
+        {
+            if (!q.RandomMission) guild.MissionTaken(q.GiverFaction, -1);
+            RadiantQuestsMod.Toast($"{guild.FactionName(q.GiverFaction)} couldn't gather any soldiers for \"{q.Describe()}\". Called off, no penalty; it stays on offer.");
+            return TrackResult.CallOff;
+        }
         var site = guild.Access.Site(q.Lair);
         if (site is null || site.TownId != q.TargetId)
         {
             // The place changed (taken, destroyed, a mod's world state): won if you were fighting it, else called off.
-            if (q.Launched && q.Hit) return Won(q);
+            if (q.Launched && q.Hit) return Taken(world, guild, q);
             if (q.Launched) guild.MissionTaken(q.GiverFaction, q.RandomMission ? 0 : -1);
             RadiantQuestsMod.Toast($"\"{q.Describe()}\": the place has changed hands. Called off, no penalty.");
             return TrackResult.CallOff;
@@ -247,12 +275,17 @@ public sealed class RaidQuest : IQuestType
         }
         markers.Add(site.At);
         TryAllies(world, guild, q, site, rally);
-        if (Check(world, guild, q)) return Won(q);
+        if (Check(world, guild, q)) return Taken(world, guild, q);
         // Failure (harsh, his rule).
         var (_, leash, _) = Sizes(site);
-        if (world.GameHours > q.LaunchHours + LaunchHours) return Failed(world, guild, q, "two days passed");
+        // (No time limit, his rule 2026-11-30: a big fight may take long.)
         bool near = guild.Access.YoursNearPoint(world, site.At, leash * 2);
-        if (near && guild.Access.YoursStanding(world, site.At, leash * 2).Count == 0) return Failed(world, guild, q, "all of yours there went down");
+        // Your people going down doesn't lose it (his rule): it is lost only when the attack is beaten back, every one of yours there down
+        // AND every ally down too.
+        if (near && guild.Access.YoursStanding(world, site.At, leash * 2).Count == 0
+            && guild.Access.Groups(world).Where(g => g.Tag == q.Tag)
+                .Sum(g => guild.Access.StandingIds(world, g.Id).Count(c => guild.Access.Within(world, c, site.At, leash * 2))) == 0)
+            return Failed(world, guild, q, "the attack was beaten back");
         if (!near)
         {
             if (q.AwaySince < 0) q.AwaySince = world.GameHours;
@@ -272,6 +305,9 @@ public sealed class RaidQuest : IQuestType
         if (!q.Spawned) Stage(world, guild, q, site, new Vector2((float)q.StageX, (float)q.StageZ), 500);
         guild.Access.HoldTagged(world, q.Tag, false);
         RadiantQuestsMod.Toast($"You are at the rally point for {site.Name.Trim()}: the attack begins. Strike with them: they can't take it without you.");
+        // In at once: a move into the place (its defenders may not be loaded yet), then attack orders as soon as they are seen.
+        foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
+            guild.Access.OrderMove(world, guild.Access.StandingIds(world, g.Id), site.At);
         Resend(world, guild, q);
     }
 
@@ -292,6 +328,7 @@ public sealed class RaidQuest : IQuestType
         if (unit <= 0) unit = Cat.UnitOf.GetValueOrDefault(Cat.Head(q.Enemy), 1);
         int count = Math.Max(1, (int)Math.Round((seen.Count > 0 ? seen.Count : q.GroupSize) * 2.0 / 3));
         int n = guild.SpawnAllies(world, q, rally, count, unit, fromYou);
+        if (n == 0) q.NoAllies = true;   // (never sent in alone: called off at the next look, no penalty)
         if (!q.Launched) guild.Access.HoldTagged(world, q.Tag, true);   // they wait there (off screen) until you come
         RadiantQuestsMod.Detail($"quest #{q.Id}: {n} allies gathered at {rally.X:0},{rally.Y:0}");
     }
@@ -305,13 +342,27 @@ public sealed class RaidQuest : IQuestType
         var (area, _, _) = Sizes(site);
         var (people, _) = guild.Access.CampPeople(world, q.Lair, site.At);
         var defenders = people.Where(p => p.Standing && p.FromCamp <= area && MustFall(q, p)).ToList();
-        // The allies keep at it: every half minute those standing are told to attack the nearest defender still up (spread out).
-        if (world.Tick % 900 < 150 && defenders.Count > 0)
+        // The allies keep at it: at every look, those standing and not already fighting are told to attack the nearest defender still up
+        // (spread out; his Levi Ronin test: they stood idle for a long time with orders only every half minute).
+        if (defenders.Count > 0)
             foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
                 guild.Access.OrderAttack(world, guild.Access.StandingIds(world, g.Id), [.. defenders.Select(p => p.Id)], g.Faction);
         if (q.Counted || defenders.Count == 0) return;
         q.Counted = true;
         int standing = defenders.Count;
+        // More defenders than the allies were gathered for (the prediction fell short): reinforcements come from out of sight and march in.
+        int wanted = (int)Math.Round(standing * 2.0 / 3);
+        var dbr = RadiantQuestsMod.Context?.Data;
+        double runit = dbr is not null ? defenders.Average(p => Math.Max(0.1, Catalog.PersonUnit(dbr, p.Record))) : Cat.UnitOf.GetValueOrDefault(Cat.Head(q.Enemy), 1);
+        // (The same plan as the gathering, now for those really standing: more soldiers only when it asks for more than came.)
+        int needed = GuildSystem.PlanAllies(guild.AllyKinds(q.GiverFaction, q.Site, guild.Access.FactionIndex(q.Enemy)), runit, wanted).Plan.Sum(c => c.Count);
+        if (needed > q.AlliesCame && q.AlliesCame < GuildSystem.MostAllies)
+        {
+            var away = rally + Vector2.Normalize(rally - site.At) * (OutOfSight + 400);
+            int more = guild.SpawnAllies(world, q, away, wanted, runit, OutOfSight, Math.Min(GuildSystem.MostAllies, needed) - q.AlliesCame);
+            if (more > 0) RadiantQuestsMod.Toast($"{site.Name.Trim()} is held by more than expected: {more} more soldiers are on their way.");
+            Resend(world, guild, q);
+        }
         var db = RadiantQuestsMod.Context?.Data;
         double unit = db is not null ? defenders.Average(p => Math.Max(0.1, Catalog.PersonUnit(db, p.Record))) : Cat.UnitOf.GetValueOrDefault(Cat.Head(q.Enemy), 1);
         double real = Catalog.Fight(unit, standing);
@@ -337,6 +388,10 @@ public sealed class RaidQuest : IQuestType
         foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
             guild.Access.OrderAttack(world, guild.Access.StandingIds(world, g.Id), defenders, g.Faction, force: true);
     }
+
+    /// <summary>Every defender is down: complete when the last enemy falls (his rule, 2026-11-30: with these allies, a won battle means your
+    /// side did its part).</summary>
+    static TrackResult Taken(World world, GuildSystem guild, Quest q) => Won(q);
 
     static TrackResult Won(Quest q)
     {

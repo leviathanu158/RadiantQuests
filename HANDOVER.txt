@@ -261,6 +261,39 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.2-0.18.3 (2026-11-30, big missions hardened after his failure-path and modded-faction tests; mod-check PASS on Newrqtest
+and on a save made mid-raid):
+FAILURE PATHS (his rules, all TESTED in game): put off before the rally point = free, the earned mission stays open (TESTED); leaving the
+area for 1 game hour after the launch = failed, harsh (TESTED: -2100 points, relations -15 -3, -1258 rep, 240 h lock); "BEATEN BACK" =
+every one of yours at the place down AND every ally AT THE PLACE down (allies elsewhere don't count) = failed, harsh (TESTED with all 51
+allies and the squad knocked out). Your squad going down alone does NOT fail it (his rule); the raid is complete when the last enemy
+falls, whoever downs him (his rule; a "your part" share check was built and removed at his word). NO TIME LIMIT (his rule). Knocked-out
+fighters get up again, so allies outmatched without you can sit in a long stalemate until you fight on or leave (the 119 "losses" he asked
+about were repeated knockdowns of the same 51). Test channel: "raidage", "allies <q>" (ally squads, ids), "factions" shows mission open/lock.
+BUG FIXED: leaving made the place unload and every defender looked "down": "26/26, the place has fallen" with nobody there. Downs are only
+counted, and the raid only judged, while one of yours is within twice the leash.
+SAVE HEALTH (TESTED): quicksave with the allies gathered and held -> load: all 11 ally squads back in place, the quest kept; launched from
+the loaded game normally; quicksave mid-battle -> meitou-tools mod-check on it PASS (runs the active raid headless).
+DEFENDER COUNTS (his rule: right first time, before the place loads): RoamingDefenders = Meitou's town roaming pool (FillPools: entries of
+the town's "roaming squads", topped up to RoamingShare x the faction's roaming population x the population multiplier; all counted as
+fighters - loadouts arm them) + the nest pool (NestShare x "nest resident population"); BarDefenders = Meitou's bar squads (BarEntries,
+floor(v0 x v1 / 200) when v0 > 2, then rolls of 0..100 <= v1, at most v0); plus the housed residents (ResidentHomes.Assign). CHECKED against
+counts in game: Sinners Gulch 25 vs 26, Cannibal Village 79 vs 80-82 (bar squads were the gap), Deadcat 174 vs ~170 (a mod's roaming x800).
+Seen counts are remembered (GuildState.SeenDefenders) and win over the prediction later; if more stand than planned, REINFORCEMENTS come
+from out of sight (3400 behind the rally point) and are sent in; the pay rises to match. "raid defenders at X: n of template (predicted p)"
+logged at the first count. Test channel "townlists <name>" prints a town's data lists.
+ALLIES: planned like for like (the kind nearest the defenders' strength in each layer), two thirds of the defenders' STRENGTH (his rule;
+"two thirds of their number" was rejected as too easy with strong allies), at least 3 (SmallestForce); only kinds of which 3 fit the
+budget; none fits anywhere -> the last option, a couple (2) of the weakest kind (his rule). A kind that fails to spawn is replaced from
+any layer; NO allies at all -> called off, no penalty, still on offer (never sent in alone; TESTED). Rally point: beyond the settlement
+check (GuildSystem.SettlementReach) with a wide search (rings out to +4000, all round, GoodGround), his rule. At the launch the allies
+get a move order into the place at once and every idle one an attack order at every look (his Levi Ronin test: they stood idle).
+TESTED: Outlaws at Sinners Gulch: 40 own + 20 hired Mongrel-side (30.6 vs 33.2), first ally attack within seconds, 32 in 20 s, none on
+you. Modded factions: Levi Ronin (Hilt, rep Jean), Grayflayers (Big Gray), Cult of Fluorite, Stone Rats (Big Al), Shem Residents (Lanch)
+all got clerks and representatives; Levi Ronin targets: Cannibal Villages, Deadcat (Bandit Variety).
+OPEN, HIS DECISION ASKED: the 60-defender limit (MostDefenders): with accurate counts most towns exceed it (Stack 201, Bad Teeth 205,
+Cannibal Villages 79, Deadcat 174); the Levi Ronin now have no targets near Hilt.
+
 STATE 0.18.1 (2026-11-30, his "test occupy"; mod-check PASS):
 - OCCUPATION TESTED IN GAME (test channel "occupy <place>" at a contact = what a won "Raid and occupy" hand-in orders): Stack ordered for
   the Holy Nation Outlaws from the Hub -> applied while away ("town Stack: now Stack (override) outlaws (off screen)", message "Holy Nation

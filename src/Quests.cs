@@ -293,6 +293,10 @@ public sealed class Quest
     public double LaunchHours = -1;
     /// <summary>A big mission's defenders were counted where they stand (the pay follows them once).</summary>
     public bool Counted;
+    /// <summary>A big mission no soldier could be found for: called off, no penalty (never sent in alone).</summary>
+    public bool NoAllies;
+    /// <summary>How many allies the big mission brought so far (the reinforcement check).</summary>
+    public int AlliesCame;
     public double AwaySince = -1;
     /// <summary>The place the best rumour names (marked on the map once bought, his rule 2026-11-24), if any.</summary>
     public bool HasHint;
@@ -517,6 +521,8 @@ public sealed class Quest
         h.Add(RandomMission);
         h.Add(Launched);
         h.Add(Counted);
+        h.Add(NoAllies);
+        h.Add(AlliesCame);
         h.Add(LaunchHours);
         h.Add(AwaySince);
         h.Add(HasHint);
@@ -559,6 +565,8 @@ public sealed class GuildState
     public List<Occupation> Occupations = [];
     /// <summary>Squad templates the game refused to make (their people all gated off by world states): never counted on for allies.</summary>
     public List<string> RefusedAllies = [];
+    /// <summary>The armed defenders a big mission counted standing at a place (site -> count): used over the prediction afterwards.</summary>
+    public Dictionary<int, int> SeenDefenders = [];
     /// <summary>Groups the mod brought in, by platoon key: the game hour of their last defeat (they leave some hours after it).</summary>
     public Dictionary<ulong, double> SpawnDefeats = [];
     /// <summary>
@@ -609,6 +617,8 @@ public sealed class GuildState
         foreach (var kv in MissionsTaken.OrderBy(kv => kv.Key, StringComparer.Ordinal)) { h.Add(Rng.StableHash(kv.Key)); h.Add(kv.Value); }
         h.Add(MissionLock.Count);
         foreach (var kv in MissionLock.OrderBy(kv => kv.Key, StringComparer.Ordinal)) { h.Add(Rng.StableHash(kv.Key)); h.Add(kv.Value); }
+        h.Add(SeenDefenders.Count);
+        foreach (var kv in SeenDefenders.OrderBy(kv => kv.Key)) { h.Add(kv.Key); h.Add(kv.Value); }
         h.Add(RefusedAllies.Count);
         foreach (var x in RefusedAllies) h.Add(Rng.StableHash(x));
         h.Add(Occupations.Count);
@@ -823,6 +833,8 @@ public sealed record TestVariety(CharacterId Clerk, int Days) : GuildCommand;
 public sealed record TestRecruitCmd(int Count) : GuildCommand;
 public sealed record TestRaidsCmd(CharacterId Clerk) : GuildCommand;
 public sealed record TestOccupyCmd(CharacterId Clerk, string Place) : GuildCommand;
+public sealed record TestRaidAgeCmd(int QuestId, double Hours) : GuildCommand;
+public sealed record TestAlliesCmd(int QuestId) : GuildCommand;
 public sealed record TestStandingCmd(CharacterId Clerk, long Points, int Served) : GuildCommand;
 public sealed record TestOfferCmd(CharacterId Clerk, string Kind, int Rank, bool Take = false, string Filter = "", bool Squad = false) : GuildCommand;
 
