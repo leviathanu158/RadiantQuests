@@ -287,6 +287,17 @@ failures can make them hostile).
   (not ruined) resident templates should stand its buildings up, furnished. Rename via TOWN "town name override" (Meitou applies it).
   Needs a prototype in game.
 
+GUILD HALLS: ROUND 3 (2026-12-01): he leans to ALL BRAND-NEW HALLS (ruins bring their own problems, e.g. the map marker; new halls get a
+ruleset so they keep clear of map mods: if a spot is blocked or too close to a building or place, use another). Claude agrees.
+- How (checked): Kenshi mods add places through a LEVEL-DATA folder beside their .mod: <mod folder>/leveldata/ with zone.<x>.<y>.zone files
+  (and leveldata.level), merged over the base and earlier mods by FCS rules; Meitou reads it the same way (WorldLevelData.Load, docs
+  formats/zones.md "Mods"). The Workshop mod GuildQuests does exactly this (zone.20.33.zone places its Adventurers Guild, sign and banners).
+  The code-mod data phase can't place towns (it edits GameDatabase only); PlaceSites makes PLAYER-faction buildings only.
+- Plan: ship several candidate hall placements per region in our leveldata (positions chosen offline against the map: flat, dry,
+  reachable, away from towns and roads' clutter); at runtime check each against the live world (another place or building too close, a
+  map mod's town in the way, bad ground) and keep ONE per region; the others are switched off (a TOWN version with no buildings via
+  ApplyTownVersion, which trims the zone's buildings naming that town, plus a map marker filter). Needs a prototype first: one hall, one spot.
+
 STATE 0.18.15 (2026-12-01, PAY CHECK, his choice "raise it about 1.5-2x"; build, mod-check PASS):
 - Kenshi's data with his mods (scratchpad paydump tool: loads his load order, reads CHARACTER bounty/wages and item values, rates bounty
   targets with Catalog.PersonUnit): 433 bounties, median 4900, p75 20000, famous 60000-100000; NPC wages median 2000/day. Bounty vs our pay
