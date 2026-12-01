@@ -29,7 +29,21 @@ public static class Ranks
     /// The cats a quest of <paramref name="rank"/> pays, from its very easiest to its very hardest. The ranges never overlap (his rule,
     /// 2026-11-23): the easiest D always pays more than the hardest E.
     /// </summary>
+    /// Raised about 1.5-2x (his choice, 2026-12-01) after the pay check against Kenshi's own data: bounties on people of the same strength
+    /// paid 2-4x more (median E 2000, D 4000, C 6500, B 30000); guild work stays below them (it repeats; bounties are once per person).
     public static (int Min, int Max) Cats(int rank) => rank switch
+    {
+        0 => (500, 1200),
+        1 => (1250, 3500),
+        2 => (3600, 8000),
+        3 => (8200, 20000),
+        4 => (20500, 40000),
+        5 => (41000, 80000),
+        _ => (82000, 160000),
+    };
+
+    /// <summary>The pay ranges before the 2026-12-01 raise: the rep store's item worth per rank stays on them (the raise was for quest pay only).</summary>
+    public static (int Min, int Max) StoreCats(int rank) => rank switch
     {
         0 => (250, 600),
         1 => (650, 1800),

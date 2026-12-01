@@ -261,6 +261,15 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.15 (2026-12-01, PAY CHECK, his choice "raise it about 1.5-2x"; build, mod-check PASS):
+- Kenshi's data with his mods (scratchpad paydump tool: loads his load order, reads CHARACTER bounty/wages and item values, rates bounty
+  targets with Catalog.PersonUnit): 433 bounties, median 4900, p75 20000, famous 60000-100000; NPC wages median 2000/day. Bounty vs our pay
+  for the same person alone (median): E 2000 vs 370, D 4000 vs 1300, C 6500 vs 3300, B 30000 vs 7600. (Bounties follow notoriety, not
+  strength: Dust King rates D alone, 35000; his gang is the real fight.)
+- Ranks.Cats raised: E 500-1200, D 1250-3500, C 3600-8000, B 8200-20000, A 20500-40000, S 41000-80000, SS 82000-160000 (no overlaps).
+  Ranks.StoreCats keeps the old ranges for the rep store's item worth bands (WorthBand): the raise was for quest pay only. Rank-up purses
+  (RewardPurse) follow the new table. Item quests are still paid by their goods' worth (ScoreForCats): the same goods now sit a rank lower.
+
 STATE 0.18.14 (2026-12-01, code review of the faction rework, 8 fixes; built, mod-check PASS on 0.25.1 nightly, NOT played in game):
 - Raids: "there" is the place (leash x 2) OR its rally point (RallyReach x 1.5): for small places the rally point lay beyond the place's range,
   so waiting there failed the raid after an hour ("left") or as "beaten back". A failed raid takes ONLY RaidFailed's penalty (FailQuest and

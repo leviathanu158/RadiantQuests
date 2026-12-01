@@ -79,8 +79,8 @@ public sealed partial class GuildSystem
         return set;
     }
 
-    /// <summary>An item's worth band at a rank: the rank's quest pay over 1.5 (as gear quests pay for gear of a worth).</summary>
-    static (double Lo, double Hi) WorthBand(int rank) => (Ranks.Cats(rank).Min / 1.5, Ranks.Cats(rank).Max / 1.5);
+    /// <summary>An item's worth band at a rank: the rank's (pre-raise) quest pay over 1.5 (as gear quests pay for gear of a worth).</summary>
+    static (double Lo, double Hi) WorthBand(int rank) => (Ranks.StoreCats(rank).Min / 1.5, Ranks.StoreCats(rank).Max / 1.5);
 
     /// <summary>
     /// One store item of type <paramref name="type"/> at <paramref name="rank"/> from <paramref name="pool"/>: gear at the grade that puts its
