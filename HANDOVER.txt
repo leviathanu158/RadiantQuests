@@ -270,7 +270,8 @@ ROADMAP (his decisions, 2026-12-01; details still to design with him):
    guild), contracts as items, captives caged.
 3. GUILD HALLS: NOT inside towns: their own places out in free land, marked on the map like towns. Open: how faction work and reps fit
    when not every town has a hall. The guild may get its OWN NEUTRAL FACTION: relation up -> rewards, friendly adventurers about; failing a
-   lot -> hostile, with a way back. Staff: secretary/rep (work), quartermaster (rep store), cage keeper, hirelings paid in rep, maybe
+   lot -> hostile, with a way back. (His note: guild rep can't simply BE the faction relation: rep runs far above Kenshi's
+   relation range of -100..100; the relation would have to follow something else, e.g. recent successes and failures.) Staff: secretary/rep (work), quartermaster (rep store), cage keeper, hirelings paid in rep, maybe
    passive bar-goers. First-time introduction through the notices, guild NPCs' dialogue and passing chatter.
 4. A WORLD THAT REACTS: our own, or a patch for The Wasteland Remembers (LivingWasteland) when installed (he is wary of depending on mods).
 5. THE DARK GUILD (name pending): theft, kidnapping, assassination, smuggling, slaving, framing; hidden contacts. To be thought through later.
