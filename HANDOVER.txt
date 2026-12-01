@@ -261,6 +261,18 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+GUILD HALLS AND DIALOGUE: HIS DECISIONS (2026-12-01, design round 1):
+- Halls: TRY EXISTING MAP PLACES FIRST (turned into guild halls as a town version: ApplyTownVersion to our own TOWN record), with a good
+  ruleset for what may become a hall; he doesn't love reusing places, so brand-new places (added to the level data, with failsafes for map
+  mods) stay on the table if the takeovers don't look right.
+- One hall PER REGION (picked from the map's regions, so modded maps get halls where their land is).
+- HALLS ONLY: the faction-bar clerks go (bars back to plain Kenshi bars); faction reps stay in their towns for faction work.
+- FULL KENSHI DIALOGUE: real dialogue trees added in the data phase (IModDataPhase; DIALOGUE records), conditions/effects run by the mod
+  (AddDialogueCondition/AddDialogueEffect). Note: text added in the data phase is not translated by translation mods.
+- Meitou facts checked (0.25.1 nightly docs): data phase can Add/Edit records (TOWN, FACTION, DIALOGUE, SQUAD_TEMPLATE, CHARACTER, ITEM);
+  ApplyTownVersion/HoldTown for town versions (refused while loaded); dialogue replies (max 4, UI) already used; map markers; PlaceSites is
+  for the PLAYER's faction only (not usable for halls).
+
 STATE 0.18.15 (2026-12-01, PAY CHECK, his choice "raise it about 1.5-2x"; build, mod-check PASS):
 - Kenshi's data with his mods (scratchpad paydump tool: loads his load order, reads CHARACTER bounty/wages and item values, rates bounty
   targets with Catalog.PersonUnit): 433 bounties, median 4900, p75 20000, famous 60000-100000; NPC wages median 2000/day. Bounty vs our pay
