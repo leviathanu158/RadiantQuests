@@ -261,6 +261,16 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.8 (2026-11-30, his choices on helpers; his finding: "57 hired Bandit Variety soldiers" doesn't fit the Levi Ronin):
+- FRIENDS BEFORE STRANGERS: helper layers are now 1 the giver's allies, 2 factions on good terms with it (relations >= 25, FriendRelation),
+  3 neutral ones (still: already at war with the place's owner, not hostile to the giver or to you).
+- FALLBACK when no kind fits the strength budget: a couple (2) of the faction's OWN best soldiers; only a faction with none of its own
+  sends its weakest helpers.
+- PROPOSED, AWAITING HIM: "no bandits or outlaws for respectable factions": respectable = not marked Bandit in the game data (FundamentalType
+  Bandit, Catalog.Bandits, plus the "outlaw" overrides) and not one of the catalog's outlaw factions (Catalog.IsOutlaw: General kill
+  targets, hostile to most); bandit/outlaw givers may still hire bandits and outlaws.
+mod-check PASS. Not yet seen in game.
+
 STATE 0.18.6-0.18.7 (2026-11-30): 0.18.6 tried "own soldiers fill at most half the strength" (so mercenaries bring numbers up when the own
 are very strong); HE REJECTED IT: own soldiers that meet the need go alone. 0.18.7 reverts it. Current rules: (1) own too WEAK: like-for-
 like would need more bodies than the cap -> re-planned with stronger mercenaries (Stack: 100 Outlaws + 67 Fog Hunters); (2) own too

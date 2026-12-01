@@ -783,7 +783,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             {
                 if (f == giver || f == enemy || f == _data.PlayerFaction) continue;
                 if (!Access.Hostile(f, enemy) || Access.Hostile(f, giver) || Access.Hostile(f, _data.PlayerFaction)) continue;
-                int tier = Access.Ally(giver, f) ? 1 : 2;
+                // Friends before strangers (his rule, 2026-11-30): the giver's allies, then factions on good terms with it (relations 25+),
+                // then neutral ones.
+                int tier = Access.Ally(giver, f) ? 1 : Access.Relation(giver, f) >= FriendRelation ? 2 : 3;
                 foreach (var id in AllyTemplates(FactionId(f), -1)) list.Add(new AllyKind(id, f, Catalog.TemplateUnit(_data.Db, id), tier));
             }
         return [.. list.Where(k => k.Unit > 0).OrderBy(k => k.Tier).ThenByDescending(k => k.Unit).ThenBy(k => k.Template, StringComparer.Ordinal)];
@@ -806,8 +808,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         var fitting = kinds.Where(k => Weight(k) * SmallestForce <= goal * 1.0001).ToList();
         if (fitting.Count == 0 && kinds.Count > 0)
         {
-            var weakest = kinds.OrderBy(k => k.Unit).ThenBy(k => k.Tier).First();
-            return ([(weakest, 2)], true);
+            // Nothing fits (his rule): a couple of the faction's OWN best soldiers; only a faction with none sends its weakest helpers.
+            var own = kinds.Where(k => k.Tier == 0).OrderByDescending(k => k.Unit).FirstOrDefault();
+            var pick = own ?? kinds.OrderBy(k => k.Unit).ThenBy(k => k.Tier).First();
+            return ([(pick, 2)], true);
         }
         kinds = fitting;
         bool others = kinds.Any(k => k.Tier > 0);
@@ -820,7 +824,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             var made = new List<(AllyKind, int)>();
             double got = 0;
             int count2 = 0;
-            foreach (var tier in new[] { 0, 1, 2 })
+            foreach (var tier in new[] { 0, 1, 2, 3 })
             {
                 if (choose(kinds.Where(k => k.Tier == tier)) is not { } best) continue;
                 int limit = tier == 0 && others ? cap / 2 : cap;
@@ -975,6 +979,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         _s.SeenDefenders[site] = count;
         _dirty = true;
     }
+
+    /// <summary>Relations from which a helper faction counts as a friend of the giver (before neutral ones).</summary>
+    const float FriendRelation = 25;
 
     /// <summary>The fewest allies a big mission brings (a small squad, never one man alone).</summary>
     const int SmallestForce = 3;
