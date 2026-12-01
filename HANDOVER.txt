@@ -261,6 +261,13 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.12 (2026-11-30, his choice "weakest own type"; mod-check PASS; checked offline, not yet in game):
+- AT LEAST ONE OF THE GIVER'S OWN: GuildSystem.PlanAllies always starts with ONE soldier of the giver's weakest own kind (tier 0, lowest
+  unit), counted at full strength (unit/defUnit squared); the rest fills as before (like for like, then strongest), skipped when he alone
+  meets the two-thirds goal. Offline (scratchpad plantest, calls PlanAllies): Levi Ronin with only their elite (142) vs the cannibal
+  village (53 of 14.9 needed): 1 elite alone; vs 120: 1 elite + 17 Flotsam Ninjas; a faction with a 60-strength soldier: 1 + 3 more of
+  it; no own kinds: helpers only, as before. The "nothing fits" fallback (two of the own best) is unchanged.
+
 STATE 0.18.11 (2026-11-30, his choice "match the ally planner"; mod-check PASS):
 - Catalog.CountWeight 1.35 -> 1.0: quest difficulty is now strength squared x headcount, the same rating as the raid ally planner, so
   crowds of weak enemies are no longer rated harder than their numbers (the strength test below). Single enemies keep their rank; groups

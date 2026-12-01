@@ -866,6 +866,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             var pick = own ?? kinds.OrderBy(k => k.Unit).ThenBy(k => k.Tier).First();
             return ([(pick, 2)], true);
         }
+        // At least one of the giver's own (his rule, 2026-11-30): one soldier of its WEAKEST own kind always goes, counted at full strength,
+        // and the rest is filled as below (he may be stronger than the budget allows a squad of; he still comes alone).
+        var liaison = kinds.Where(k => k.Tier == 0).OrderBy(k => k.Unit).ThenBy(k => k.Template, StringComparer.Ordinal).FirstOrDefault();
+        double liaisonWeight = liaison is null ? 0 : Weight(liaison);
         kinds = fitting;
         bool others = kinds.Any(k => k.Tier > 0);
         // Like for like first (his rule, 2026-11-30): in each layer the kind whose soldiers are nearest the defenders' strength, so the numbers
@@ -877,15 +881,21 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             var made = new List<(AllyKind, int)>();
             double got = 0;
             int count2 = 0;
+            if (liaison is not null) { made.Add((liaison, 1)); got = liaisonWeight; count2 = 1; }
             foreach (var tier in new[] { 0, 1, 2, 3 })
             {
+                if (got >= goal) break;
                 if (choose(kinds.Where(k => k.Tier == tier)) is not { } best) continue;
                 int limit = tier == 0 && others ? cap / 2 : cap;
                 double share = goal;   // (his rule: own soldiers who meet the need go alone; "at most half" was tried and rejected)
                 double each = Math.Pow(best.Unit / Math.Max(0.01, defUnit), 2);
                 int n = 0;
                 while ((got < share || count2 < SmallestForce) && count2 < limit) { got += each; count2++; n++; }
-                if (n > 0) made.Add((best, n));
+                if (n > 0)
+                {
+                    int same = made.FindIndex(m => m.Item1 == best);
+                    if (same >= 0) made[same] = (best, made[same].Item2 + n); else made.Add((best, n));
+                }
                 if (got >= goal) break;
             }
             return (made, got);
