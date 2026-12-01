@@ -558,6 +558,10 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         return added;
     });
 
+    /// <summary>Your characters within <paramref name="reach"/> of <paramref name="at"/> who are on their feet (a quest's party), in slot order.</summary>
+    public List<CharacterId> YoursStanding(World world, Vector2 at, float reach) => Guard(Area.People, new List<CharacterId>(), () =>
+        [.. YoursWithin(world, at, reach).Where(y => Person(world, y.Id) is { Down: false, Taken: false }).Select(y => y.Id)]);
+
     List<(int Slot, CharacterId Id)> YoursWithin(World world, Vector2 at, float reach)
     {
         var table = world.Characters;

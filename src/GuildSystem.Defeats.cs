@@ -38,6 +38,7 @@ public sealed partial class GuildSystem : ICombatHitObserver
         }
         _hits[hit.Victim] = world.Tick;
         Access.Remember(world, hit.Victim);
+        if (Access.Person(world, hit.Victim) is { } struck) NoteFighter(world, struck, hit.Attacker);
         if (Access.Person(world, hit.Victim) is { } victim)
             foreach (var q in _s.Quests)
                 if (!q.Hit && ((q.Kind == GroupQuest.KindId && q.Tag == victim.GroupTag) || (q.Kind == LairQuest.KindId && q.Lair == victim.HomeSite)))
@@ -45,6 +46,29 @@ public sealed partial class GuildSystem : ICombatHitObserver
                     q.Hit = true;
                     _dirty = true;
                 }
+    }
+
+    /// <summary>
+    /// Squad contracts: one of yours struck <paramref name="victim"/>; on each party quest it is a target of (its own groups, its camp, or its kind
+    /// near the quest), the striker is noted. Only your characters are ever noted (his rule: strangers who help never cut the pay).
+    /// </summary>
+    void NoteFighter(World world, PersonFacts victim, CharacterId attacker)
+    {
+        ulong who = 0;
+        string faction = _data.FactionId(victim.Faction) ?? "";
+        string race = Array.BinarySearch(_guildFactions, victim.Faction) >= 0 ? "" : Cat.RaceOf.GetValueOrDefault(victim.Record, "");
+        foreach (var q in _s.Quests)
+        {
+            if (q.Party.Count == 0 || q.Done) continue;
+            bool target = (victim.GroupTag is { Length: > 0 } tag && tag == q.Tag) || (q.Kind == LairQuest.KindId && q.Lair == victim.HomeSite)
+                || (q.Kind is Catalog.Hunt or Catalog.Cull && QuestTypes.Of(q.Kind) is { } type && type.Counts(q, victim, race, Cat.Head(faction))
+                    && Access.Within(world, victim.Id, new System.Numerics.Vector2(q.AnchorX, q.AnchorZ), _set.TargetRange));
+            if (!target) continue;
+            if (who == 0) who = Access.LastingOf(world, attacker);
+            if (who == 0 || q.Fighters.Contains(who)) continue;
+            q.Fighters.Add(who);
+            _dirty = true;
+        }
     }
 
     /// <summary>Every second: those your side hit lately (standing) who are now down, dead, carried off by yours or locked up are defeated.</summary>

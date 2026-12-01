@@ -29,6 +29,21 @@ public abstract class CountQuest : IQuestType
 
     protected static Catalog Cat => RadiantQuestsMod.Catalog;
 
+    public bool Squads => true;
+
+    /// <summary>A brought-in group grows with the party (at most the biggest group the game makes); a real group keeps its size.</summary>
+    public double ScaleForSquad(Quest q, Offer offer, int party)
+    {
+        if (offer.PlatoonKey != 0 || TargetOf(q) is not { } t) return 1;
+        int was = Math.Max(1, q.GroupSize > 0 ? q.GroupSize : q.Need);
+        int size = Math.Min(was * party, Catalog.MostCount);
+        if (size <= was) return 1;
+        q.GroupSize = size;
+        q.Need = q.Strays ? size : Keep(size, RadiantQuestsMod.Settings.Copy());
+        q.Score = Catalog.Fight(Unit(t), size);
+        return (double)size / was;
+    }
+
     /// <summary>How near one of yours a group of the target must be to be marked and counted, outside the quest area (you followed them).</summary>
     const float NearYou = 2500;
 
@@ -132,7 +147,7 @@ public abstract class CountQuest : IQuestType
         // A real group: tagged for the quest, so it stays marked wherever it wanders.
         if (offer.PlatoonKey != 0 && guild.Access.TagGroup(world, offer.PlatoonKey, q.Tag)) return true;
         var survey = Survey.Of(world, guild.Access, Cat, at, set.TargetRange);
-        int planned = offer.GroupSize > 0 ? offer.GroupSize : q.Need;
+        int planned = q.GroupSize > 0 ? q.GroupSize : q.Need;
         // Bring a group in. One that came out bigger than the rank (a Meitou that can't cap a spawn) is passed over for another; the last try
         // is kept as it is, its count and pay fitted to it.
         for (int attempt = 0; attempt < 3 && set.SpawnTargets; attempt++)
@@ -141,7 +156,7 @@ public abstract class CountQuest : IQuestType
             if (g.Size == planned) return true;
             double score = Catalog.Fight(Unit(t), g.Size);
             // Past the rank, or (his report: "Hunt 2 Goat" became 1) smaller than planned: another try first.
-            if ((Difficulty.RankOf(score) > q.Rank || g.Size < planned) && attempt < 2)
+            if (((Difficulty.RankOf(score) > q.Rank && q.Party.Count < 2) || g.Size < planned) && attempt < 2)
             {
                 q.Skipped.Add(g.Key);   // not needed: cleared away once you are not near
                 RadiantQuestsMod.Detail($"quest #{q.Id}: brought-in group of {g.Size} is past rank {Ranks.Name(q.Rank)}, trying another");
@@ -409,6 +424,21 @@ public sealed class GroupQuest : IQuestType
     /// <summary>How many of a group of <paramref name="size"/> must fall (the set share, rounded up).</summary>
     static int Share(int size, SettingsCopy set) => Math.Max(1, size);
 
+    public bool Squads => true;
+
+    /// <summary>A brought-in group grows with the party (at most the biggest group the game makes); a real group keeps its size.</summary>
+    public double ScaleForSquad(Quest q, Offer offer, int party)
+    {
+        if (offer.PlatoonKey != 0 || TargetOf(q.TargetId) is not { } t) return 1;
+        int was = Math.Max(1, q.GroupSize);
+        int size = Math.Min(was * party, Catalog.MostCount);
+        if (size <= was) return 1;
+        q.GroupSize = size;
+        q.Need = Share(size, RadiantQuestsMod.Settings.Copy());
+        q.Score = Catalog.Fight(CountQuest.Unit(t), size);
+        return (double)size / was;
+    }
+
     public bool Accept(World world, GuildSystem guild, Quest q, Offer offer, Vector2 at)
     {
         if (offer.PlatoonKey != 0)
@@ -420,7 +450,7 @@ public sealed class GroupQuest : IQuestType
         // Brought in: one group at the planned size (the cap), its count and pay fitted to what really came.
         if (TargetOf(q.TargetId) is not { } t) return false;
         var survey = Survey.Of(world, guild.Access, Cat, at, guild.Settings.TargetRange);
-        if (guild.SpawnNear(world, q, t, survey, want: offer.GroupSize) is not { } g)
+        if (guild.SpawnNear(world, q, t, survey, want: q.GroupSize) is not { } g)
         {
             RadiantQuestsMod.Toast($"No {q.TargetName} group could be found. Pick another quest.");
             return false;

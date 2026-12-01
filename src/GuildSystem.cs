@@ -23,6 +23,8 @@ public sealed record ClerkInfo(CharacterId Id, int Site, string Faction, string 
     /// </summary>
     public bool Rep { get; init; }
     public string Name { get; init; } = "";
+    /// <summary>How many of your characters stand near them now (a squad contract's party).</summary>
+    public int Party { get; init; }
 }
 
 public sealed record QuestView(int Id, string Text, int Rank, int Have, int Need, double HoursLeft, long Cats, int Rep, bool Done, bool General,
@@ -42,7 +44,11 @@ public sealed record QuestView(int Id, string Text, int Rank, int Have, int Need
     public int Tracked { get; init; }
 }
 
-public sealed record OfferView(int Slot, string Text, int Rank, long Cats, int Rep, bool Taken, bool Locked, int Relation = 0, string Band = "");
+public sealed record OfferView(int Slot, string Text, int Rank, long Cats, int Rep, bool Taken, bool Locked, int Relation = 0, string Band = "")
+{
+    /// <summary>The offer can be taken "Alone" or "With squad" (squad contracts).</summary>
+    public bool Squads { get; init; }
+}
 
 public sealed record BoardView(int Site, long Day, IReadOnlyList<OfferView> Offers, IReadOnlyList<OfferView> FactionOffers, int RerollCost = 0);
 
@@ -331,9 +337,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         foreach (var (kind, info) in candidates)
             if (bestAt[info.Site] == kind) found[info.Id] = info;
-        var all = new Dictionary<CharacterId, ClerkInfo>(found);
-        foreach (var rep in ScanReps(world, found)) all[rep.Id] = rep;
-        if (all.Count != _clerks.Count || all.Keys.Any(k => !_clerks.ContainsKey(k))) _dirty = true;
+        var all = new Dictionary<CharacterId, ClerkInfo>();
+        foreach (var info in found.Values.Concat(ScanReps(world, found)))
+            all[info.Id] = info with { Party = Access.YoursStanding(world, new Vector2(info.Position.X, info.Position.Z), PartyReach).Count };
+        if (all.Count != _clerks.Count || all.Keys.Any(k => !_clerks.ContainsKey(k)) || all.Values.Any(c => _clerks[c.Id].Party != c.Party)) _dirty = true;
         _clerks = all;
         // Boards are put up as soon as a town's clerk is around in a new period, not when the window is first opened, and kept in the save:
         // reloading and opening the board at another moment can't change what is on it (no reload-rolling).
@@ -379,6 +386,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         foreach (var site in best.Keys.Order()) yield return best[site].Info;
     }
+
+    /// <summary>How near the clerk your characters must stand to make up a squad contract's party.</summary>
+    const float PartyReach = 700;
 
     /// <summary>The town's representative now, or null (then its clerk gives the faction's work).</summary>
     ClerkInfo? RepAt(int site) => _clerks.Values.Where(c => c.Rep && c.Site == site).OrderBy(c => c.Id.Slot).FirstOrDefault();
@@ -505,10 +515,37 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             MinWorth = offer.MinWorth,
             Trial = offer.Trial,
         };
+        // Squad contracts (his design, 2026-11-30): "Alone" only with exactly one of yours at the clerk; "With squad" takes everyone there
+        // and makes the job bigger (more enemies, bigger ambushes): cats per head, rep +25% per extra character.
+        var here = new Vector2(clerk.Position.X, clerk.Position.Z);
+        if (type.Squads)
+        {
+            var party = Access.YoursStanding(world, here, PartyReach);
+            if (!a.Squad && party.Count != 1)
+            {
+                RadiantQuestsMod.Toast(party.Count == 0 ? "Stand by the clerk to take it." : $"{party.Count} of yours are here: take it with your squad, or send the others away.");
+                return;
+            }
+            if (a.Squad && party.Count < 2)
+            {
+                RadiantQuestsMod.Toast("Only one of yours is here: take it alone.");
+                return;
+            }
+            q.Party = [.. party.Select(c => Access.LastingOf(world, c)).Where(x => x != 0)];
+            if (a.Squad)
+            {
+                double more = type.ScaleForSquad(q, offer, party.Count);
+                if (more > 1.001)
+                {
+                    q.Cats = (long)Math.Round(q.Cats * more / 10) * 10;
+                    q.Rep = (int)Math.Round(q.Rep * (1 + 0.25 * (party.Count - 1)));
+                }
+            }
+        }
         // Taken or not, the offer is used up: a cleared board stays cleared until it refreshes.
         offer.Taken = true;
         _dirty = true;
-        if (!type.Accept(world, this, q, offer, new Vector2(clerk.Position.X, clerk.Position.Z))) return;
+        if (!type.Accept(world, this, q, offer, here)) return;
         q.FullNeed = q.Need;
         if (HasRumours(q) && !IsFight(q))
         {
@@ -560,6 +597,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         long cats = q.CatsNow;
         int rep = q.RepNow;
         string cut = share < 1 ? $" ({q.LostToOthers.Count(l => !q.Defeated.Contains(l))} were beaten by others: {share:P0} of the pay)" : "";
+        if (q.PartyShare < 1) cut += $" ({q.Party.Union(q.Fighters).Count()} of yours fought for a party of {q.Party.Count}: {q.PartyShare:P0} of the pay)";
         Access.Pay(world, cats);
         if (q.General)
             RadiantQuestsMod.Toast($"Quest done: {q.Describe()}. +{cats} cats, +{rep} guild rep.{cut}");
@@ -1096,7 +1134,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             var (c, r) = _set.ReduceBelowRank ? Ranks.BelowRankPay(myRank - o.Rank) : (1.0, 1.0);
             string limit = (o.Note.Length > 0 ? $"  ({o.Note})" : "") + (o.Hours < 0 ? "  (no time limit)" : o.Hours > 0 ? $"  ({o.Hours / 24:0.#} days)" : "");
             return new OfferView(o.Slot, o.Describe() + limit, o.Rank, (long)Math.Round(o.Cats * c * _set.CatsMult),
-                (int)Math.Round(o.Rep * r * _set.RepMult), o.Taken, o.Rank > myRank, o.Relation, Difficulty.Band(o.Score, o.Rank));
+                (int)Math.Round(o.Rep * r * _set.RepMult), o.Taken, o.Rank > myRank, o.Relation, Difficulty.Band(o.Score, o.Rank))
+                { Squads = QuestTypes.Of(o.Kind)?.Squads == true };
         }
         foreach (var b in _s.Boards)
         {

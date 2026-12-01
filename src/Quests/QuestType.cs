@@ -44,6 +44,17 @@ public interface IQuestType
     /// <summary>Whether this type is switched on (settings) and offered on <paramref name="tab"/>.</summary>
     bool Offered(SettingsCopy set, Tab tab);
 
+    /// <summary>
+    /// Squad contracts (his design, 2026-11-30): whether this type offers "Alone" and "With squad" (fights and couriers; future types opt in).
+    /// </summary>
+    bool Squads => false;
+
+    /// <summary>
+    /// Makes a quest taken by a party of <paramref name="party"/> (2 or more) harder before <see cref="Accept"/>: more enemies, bigger
+    /// ambushes. Returns how much more it pays in cats (1: the job's size is fixed, a real group or a camp, and nothing changes).
+    /// </summary>
+    double ScaleForSquad(Quest q, Offer offer, int party) => 1;
+
     /// <summary>The offers this type could put on the board at <paramref name="rank"/> (the engine picks among them for variety).</summary>
     IEnumerable<Candidate> Candidates(BoardContext ctx, int rank);
 

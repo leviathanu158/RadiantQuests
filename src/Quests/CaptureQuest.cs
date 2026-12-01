@@ -28,6 +28,20 @@ public sealed class CaptureQuest : IQuestType
     /// <summary>How near the quest giver he must lie to be handed in.</summary>
     const float HandReach = 450;
 
+    public bool Squads => true;
+
+    /// <summary>Taken with a squad: more of his people with him (at most 8 in all).</summary>
+    public double ScaleForSquad(Quest q, Offer offer, int party)
+    {
+        if (Cat.FindTarget(Catalog.Cull, q.TargetId) is not { } t) return 1;
+        int was = Math.Max(1, q.GroupSize);
+        int size = Math.Min(was * party, 8);
+        if (size <= was) return 1;
+        q.GroupSize = size;
+        q.Score = Catalog.Fight(CountQuest.Unit(t), size) * Harder;
+        return (double)size / was;
+    }
+
     public bool Offered(SettingsCopy set, Tab tab) => set.CaptureQuests && set.SpawnTargets && (tab == Tab.General ? set.Culls : set.FactionQuests);
 
     public IEnumerable<Candidate> Candidates(BoardContext ctx, int rank)

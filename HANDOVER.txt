@@ -261,6 +261,27 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.16.0 (2026-11-30, step 3): SQUAD CONTRACTS. IQuestType.Squads (opt-in; default false) and ScaleForSquad(q, offer, party)
+(returns the cats factor; 1 = fixed size). Opted in: hunts and defeats (CountQuest), wipe-outs (GroupQuest), camps (LairQuest: fixed,
+nothing grows), captures (guards: size x party, at most 8), couriers (ambush cap x party; cats x (1 + 0.5 per extra), the road's share
+doesn't grow). Fights: a BROUGHT-IN group grows to size x party (at most Catalog.MostCount); a REAL group keeps its size (fixed).
+Board: squad offers show two buttons, "Alone" (enabled only when exactly ONE of yours stands within 700 of the clerk/rep, ClerkInfo.Party
+counted at each clerk scan) and a highlighted "Squad (N)" (N >= 2), with a gap between them; other offers keep "Accept". The engine
+re-checks the count at accept. Squad: cats x the factor, rep x (1 + 0.25 x (N-1)) when the job grew. Quest.Party = the party's lasting
+ids (also for Alone); Quest.Fighters = YOUR characters who struck its targets (its tagged groups, its camp, or its kind near the quest;
+GuildSystem.NoteFighter from HitResolved, which only sees your side's blows: strangers never count, his rule). Pay x PartyShare =
+party / (party + your others who fought); shown at hand-in ("N of yours fought for a party of M: X% of the pay"). Saved and hashed.
+Spawning a grown group no longer retries for being "past the rank" (CountQuest Accept). Old quests: no party, unchanged.
+VERIFIED: build, mod-check PASS (Newrqtest), in game "Alone" takes (one character at the clerk). NOT TESTED (the test save has one
+character): the Squad button, grown groups and ambushes, the pay share. UI: HE CHECKS (the two buttons).
+
+SQUAD CONTRACTS: HIS DECISIONS (2026-11-30, step 3): the "alone / with your squad" choice on FIGHTS and COURIER jobs (the squad size
+sets the ambushes), and built so future quest types can opt in. Scaling: enemies grow with the party (capped by a group's real size),
+cats grow the same way (about a solo player's pay per character), rep only +25% per extra character. Characters outside the party who
+fight anyway: the quest still completes but pays as if split among everyone who fought (a solo job helped by one more pays half).
+ONLY YOUR OWN CHARACTERS count for that (his correction): strangers who help never cut the pay.
+Earlier (agreed): two clearly distinct buttons; "alone" only when exactly one of yours is near.
+
 STATE 0.15.3-0.15.4 (2026-11-30, step 2): CAPTURE QUESTS (Quests/CaptureQuest.cs, kind "capture", setting "Capture quests" on).
 "Capture <Name> (<Faction>) alive" (+ "(N of their people with them)"). Targets: the same factions as Defeat quests (General: GeneralCull;
 Faction tab: FactionEnemy), only people that live in the town's regions; group of 1 at E/D, 1-5 from C (needs Meitou's spawn cap);

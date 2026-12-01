@@ -37,7 +37,7 @@ public sealed class GuildUi : IUiExtension
     /// <summary>The pick window's ticked lines (keys), for the quest it was opened for; a quest id whose window was closed here.</summary>
     static readonly HashSet<string> s_picks = new(StringComparer.Ordinal);
     static int s_pickQuest = -1, s_pickClosed = -1;
-    string _move = "", _resize = "", _scale = "", _hint = "", _findRep = "";
+    string _move = "", _resize = "", _scale = "", _hint = "", _findRep = "", _acceptSquad = "";
     /// <summary>The town whose representative the clerk pointed you to, and until when (host clock): a gold map marker on them.</summary>
     static int s_repMarkSite = -1;
     static long s_repMarkUntil;
@@ -158,6 +158,10 @@ public sealed class GuildUi : IUiExtension
         _accept = r.RegisterAction("accept", a =>
         {
             if (int.TryParse(a.Argument, out int slot)) Send(new AcceptOffer(s_clerk, s_site, slot, s_tab == "faction") { Tick = Tick });
+        });
+        _acceptSquad = r.RegisterAction("acceptsquad", a =>
+        {
+            if (int.TryParse(a.Argument, out int slot)) Send(new AcceptOffer(s_clerk, s_site, slot, s_tab == "faction", Squad: true) { Tick = Tick });
         });
         _reroll = r.RegisterAction("reroll", _ => Send(new RerollBoard(s_clerk) { Tick = Tick }));
         _handIn = r.RegisterAction("handin", a =>
@@ -695,8 +699,17 @@ public sealed class GuildUi : IUiExtension
             var row = Row($"rq-o{o.Slot}", line, _row);
             string pay = o.Rep > 0 ? $"{o.Cats} cats, {o.Rep} rep" + (factionTab ? $" + {o.Rep} points" + (o.Relation > 0 ? $", relations +{o.Relation}" : "") : "") : $"{o.Cats} cats, no rep (below your rank)";
             string band = o.Band.Length > 0 ? $"{o.Band}:  " : "";
-            row.Children.Add(Label($"rq-ot{o.Slot}", $"  {band}{o.Text}   ·   {pay}", _text[lv], line, new UiLength(-130 * s, 1)));
-            row.Children.Add(Button($"rq-oa{o.Slot}", o.Locked ? "Locked" : "Accept", _accept, o.Slot.ToString(), !o.Locked, 120 * s, lv, false, line));
+            row.Children.Add(Label($"rq-ot{o.Slot}", $"  {band}{o.Text}   ·   {pay}", _text[lv], line, new UiLength((o.Squads && !o.Locked ? -230 : -130) * s, 1)));
+            if (o.Squads && !o.Locked)
+            {
+                // Squad contracts (his design, 2026-11-30): two clearly different buttons; "Alone" only with exactly one of yours here.
+                int party = clerk?.Party ?? 0;
+                row.Children.Add(Button($"rq-oa{o.Slot}", "Alone", _accept, o.Slot.ToString(), party == 1, 90 * s, lv, false, line));
+                row.Children.Add(new UiNode($"rq-osp{o.Slot}") { Placement = new UiPlacement(14 * s, line), Pickable = false });
+                row.Children.Add(Button($"rq-os{o.Slot}", party >= 2 ? $"Squad ({party})" : "Squad", _acceptSquad, o.Slot.ToString(), party >= 2, 120 * s, lv, true, line));
+            }
+            else
+                row.Children.Add(Button($"rq-oa{o.Slot}", o.Locked ? "Locked" : "Accept", _accept, o.Slot.ToString(), !o.Locked, 120 * s, lv, false, line));
             list.Children.Add(row);
         }
         body.Children.Add(list);

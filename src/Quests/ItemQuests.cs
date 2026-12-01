@@ -364,6 +364,12 @@ public sealed class CourierQuest : IQuestType
 
     public bool Offered(SettingsCopy set, Tab tab) => set.ItemQuests && RadiantQuestsMod.Items.HasParcel;
 
+    /// <summary>Squad contracts (his rule, 2026-11-30): the party's size sets the ambushes' strength (scaled in SpawnAmbush's cap).</summary>
+    public bool Squads => true;
+
+    /// <summary>Ambushes grow with the party; the road's own share of the pay doesn't, so cats grow by half per extra character.</summary>
+    public double ScaleForSquad(Quest q, Offer offer, int party) => 1 + 0.5 * (party - 1);
+
     /// <summary>Distance (units) to difficulty score: a longer road is harder work (log steps between the points).</summary>
     static readonly (double Distance, double Score)[] s_scale =
     [
@@ -593,7 +599,7 @@ public sealed class CourierQuest : IQuestType
         var dice = new Dice(world.Seed ^ Rng.Mix((ulong)q.Id * 0x9E3779B97F4A7C15UL + (ulong)Math.Min(q.NextRoll, 1e9f)));
         q.NextRoll = forced ? Math.Max(q.NextRoll, q.Progress) + ItemQuestKinds.RollEvery : q.NextRoll + ItemQuestKinds.RollEvery;
         if (!forced && !dice.Chance(ItemQuestKinds.AmbushChance(q.Rank))) return;
-        ulong key = guild.SpawnAmbush(world, q, at, destAt, ItemQuestKinds.AmbushCap(q.Score, q.Rank));
+        ulong key = guild.SpawnAmbush(world, q, at, destAt, ItemQuestKinds.AmbushCap(q.Score, q.Rank) * Math.Max(1, q.Party.Count));
         RadiantQuestsMod.Detail($"quest #{q.Id}: ambush roll at progress {q.Progress:0}{(forced ? " (test)" : "")}: {(key == 0 ? "nothing could spawn" : "spawned")}");
         if (key == 0) return;
         q.Ambushes++;

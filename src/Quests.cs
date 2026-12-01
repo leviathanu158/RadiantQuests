@@ -294,11 +294,22 @@ public sealed class Quest
 
     public bool Done => Have >= Need;
 
+    /// <summary>
+    /// A squad contract's party (his design, 2026-11-30): the lasting ids of the characters who took it (one for "Alone"); empty for quests that
+    /// don't offer the choice. <see cref="Fighters"/>: your characters who struck its targets. Others of yours who fought anyway share the
+    /// pay (<see cref="PartyShare"/>); strangers never count.
+    /// </summary>
+    public List<ulong> Party = [];
+    public List<ulong> Fighters = [];
+
+    /// <summary>The party's share of the pay: party / (party + your others who fought for it); 1 without a party.</summary>
+    public double PartyShare => Party.Count == 0 ? 1 : (double)Party.Count / Math.Max(Party.Count, Party.Union(Fighters).Count());
+
     /// <summary>The cats it pays now (its pay share applied, rounded to tens): what the window shows and the hand-in pays.</summary>
-    public long CatsNow => (long)Math.Round(Cats * PayShare / 10) * 10;
+    public long CatsNow => (long)Math.Round(Cats * PayShare * PartyShare / 10) * 10;
 
     /// <summary>The guild rep (and faction points) it gives now, its pay share applied.</summary>
-    public int RepNow => (int)Math.Round(Rep * PayShare);
+    public int RepNow => (int)Math.Round(Rep * PayShare * PartyShare);
 
     /// <summary>
     /// The share of the reward a finished quest pays (his rule, 2026-11-23): targets lost to a bug, or stuck, are forgiven (full pay); those
@@ -412,6 +423,10 @@ public sealed class Quest
         foreach (var k in Skipped) h.Add(k);
         h.Add(Roster.Count);
         foreach (var r in Roster) h.Add(r);
+        h.Add(Party.Count);
+        foreach (var x in Party) h.Add(x);
+        h.Add(Fighters.Count);
+        foreach (var x in Fighters) h.Add(x);
         h.Add(Defeated.Count);
         foreach (var d in Defeated) h.Add(d);
         h.Add(Score);
@@ -612,7 +627,7 @@ public abstract record GuildCommand : SimCommand;
 public sealed record OpenBoard(CharacterId Clerk) : GuildCommand;
 
 /// <summary>Take offer <paramref name="Slot"/> of the board of <paramref name="Site"/>.</summary>
-public sealed record AcceptOffer(CharacterId Clerk, int Site, int Slot, bool Faction = false) : GuildCommand;
+public sealed record AcceptOffer(CharacterId Clerk, int Site, int Slot, bool Faction = false, bool Squad = false) : GuildCommand;
 
 /// <summary>Replace the untaken offers of the board at <paramref name="Clerk"/> (costs a little rep).</summary>
 public sealed record RerollBoard(CharacterId Clerk) : GuildCommand;

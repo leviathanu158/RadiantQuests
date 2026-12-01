@@ -21,6 +21,9 @@ public sealed class LairQuest : IQuestType
 
     public string Kind => KindId;
 
+    /// <summary>Squad contracts: a camp is the size it is (taken with a squad, nothing changes).</summary>
+    public bool Squads => true;
+
     static Catalog Cat => RadiantQuestsMod.Catalog;
 
     public bool Offered(SettingsCopy set, Tab tab) => set.LairQuests;
