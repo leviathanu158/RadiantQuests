@@ -73,6 +73,11 @@ Copy-Item (Join-Path $here "overrides.json") $stage -Force
 # The Kenshi data file: data\RadiantQuests.mod (the Guild Parcel item, made by test\make-data.ps1); an empty one if it is missing.
 $dataFile = Join-Path $here "data\$modName.mod"
 if (Test-Path $dataFile) { Copy-Item $dataFile (Join-Path $stage "$modName.mod") -Force }
+# The guild hall's level files (made with the data file by test\make-data.ps1): Kenshi reads <mod folder>\leveldata.
+$levelDir = Join-Path $here "data\leveldata"
+$stageLevel = Join-Path $stage "leveldata"
+if (Test-Path $stageLevel) { Remove-Item $stageLevel -Recurse -Force }
+if (Test-Path $levelDir) { Copy-Item $levelDir $stageLevel -Recurse -Force }
 else {
     function Write-FcsString([System.IO.BinaryWriter]$w, [string]$s) { $b = [System.Text.Encoding]::ASCII.GetBytes($s); $w.Write([int]$b.Length); $w.Write($b) }
     $fs = [System.IO.File]::Create((Join-Path $stage "$modName.mod"))
@@ -107,5 +112,9 @@ New-Item -ItemType Directory -Force $target | Out-Null
 # Everything but overrides.json, which a player may have edited: that one only when the install has none yet.
 Get-ChildItem $stage -File | Where-Object { $_.Name -ne "overrides.json" -or -not (Test-Path (Join-Path $target "overrides.json")) } |
     ForEach-Object { Copy-Item $_.FullName $target -Force }
+# The level files (the guild hall): the installed folder mirrors the staged one, so a hall taken out of the mod leaves no stale file.
+$targetLevel = Join-Path $target "leveldata"
+if (Test-Path $targetLevel) { Remove-Item $targetLevel -Recurse -Force }
+if (Test-Path $stageLevel) { Copy-Item $stageLevel $targetLevel -Recurse -Force }
 Say "Installed to $target" Green
 Say "Now open the Meitou launcher, tick RadiantQuests in the mod list, and press Play." Green

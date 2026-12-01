@@ -42,10 +42,15 @@ var file = new FcsFile
     FileType = FcsFileType.V16,
     Version = 1,
     Author = "RadiantQuests",
-    Description = "Radiant Quests for Meitou (code mod): repeatable guild quests, rep and ranks. Holds the Guild Parcel item for courier quests.",
-    NextId = 2,
+    Description = "Radiant Quests for Meitou (code mod): repeatable guild quests, rep and ranks. Holds the Guild Parcel item and the Adventurers' Guild hall.",
+    NextId = 6,
 };
 file.Records.Add(parcel);
+// The guild hall prototype (GuildHall.cs): the guild's faction, the hall's town and crews, and its level files beside the data file.
+var install = Meitou.Content.GameInstall.Open(args[0]);
+var db = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(install));
+file.Records.AddRange(GuildHall.Records(db));
+GuildHall.WriteLevel(install, db, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!, "leveldata"));
 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(args[1]))!);
 FcsWriter.WriteFile(file, args[1]);
 // Read it back: the file must load as the game would.

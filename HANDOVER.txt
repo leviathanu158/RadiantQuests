@@ -261,6 +261,23 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.16 (2026-12-01): GUILD HALL PROTOTYPE (his "yes, build it"; his rule: our own work, GuildQuests only as inspiration, nothing
+copied; base-game assets only). VERIFIED IN GAME (Newrqtest): "Adventurers' Guild Hall" ~4500 west of the Hub (-54426,5825, zone 20.33):
+discovered on the map, 6 squads / 25 characters, both houses lived in by the guild's own faction ("Adventurers' Guild"), drifters,
+recruits and mercenaries at its bar. mod-check PASS. Not looked at by eye yet (he checks the look).
+- How: test\MakeData (run test\make-data.ps1; GuildHall.cs) writes into data\RadiantQuests.mod, made from MERGED BASE-GAME records
+  (LoadOrder.BaseGame): FACTION 2 "Adventurers' Guild" (Tech Hunters' fields, no relations: neutral to all), SQUAD_TEMPLATE 3 "Guild Hall
+  Secretary" (Waystation bar crew, layout Bar) and 4 "Guild Quartermaster" (Waystation mechanical shop crew), TOWN 5 "Adventurers' Guild
+  Hall" (Waystation's fields: type 1 outpost, residents override, our two crews, bar squads only Drifter squad bar / Recruits list /
+  Mercenary guild, no default resident). And data\leveldata\: leveldata.level ("0-townlist" GAMESTATE_TOWN_INSTANCE_LIST entry
+  1-RadiantQuests-INGAME + its GAMESTATE_TOWN state: hand* handle, zones_count/zone_x_0/zone_y_0, instance) and zone.20.33.zone
+  ("0-buildinglist" with an L-House and an Old Storm House at the Waystation's relative offsets/rotations, each a PLAIN GAMESTATE_BUILDING
+  state: complete, flags 1, version 270, handleC = z*64+x+1, our own handleI 900001+, owner faction = ours, no saved interior so the
+  housing lays it out). build.ps1 stages and installs data\leveldata as <mod folder>\leveldata (Kenshi/Meitou read it for a loaded mod).
+- Buildings belong to a town by POSITION (nearest town whose radius holds them: outpost 1250); keep halls > 2500 from towns' centres.
+- Seen in passing: Workshop "Adventurers Guild - Lore Friendly Recruitment" (1401033215) in his list also has a leveldata folder (another
+  guild-themed place?) - check for overlap later. The guild's bartender is not picked up as a clerk yet (next: the dialogue design).
+
 GUILD HALLS AND DIALOGUE: HIS DECISIONS (2026-12-01, design round 1):
 - Halls: TRY EXISTING MAP PLACES FIRST (turned into guild halls as a town version: ApplyTownVersion to our own TOWN record), with a good
   ruleset for what may become a hall; he doesn't love reusing places, so brand-new places (added to the level data, with failsafes for map
