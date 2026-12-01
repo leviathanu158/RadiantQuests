@@ -627,7 +627,9 @@ public abstract record GuildCommand : SimCommand;
 public sealed record OpenBoard(CharacterId Clerk) : GuildCommand;
 
 /// <summary>Take offer <paramref name="Slot"/> of the board of <paramref name="Site"/>.</summary>
-public sealed record AcceptOffer(CharacterId Clerk, int Site, int Slot, bool Faction = false, bool Squad = false) : GuildCommand;
+/// <summary>Takes an offer; with <paramref name="Squad"/>, the characters <paramref name="Chosen"/> (selected by the clerk, 2 to 10) are the party.</summary>
+public sealed record AcceptOffer(CharacterId Clerk, int Site, int Slot, bool Faction = false, bool Squad = false,
+    IReadOnlyList<CharacterId>? Chosen = null) : GuildCommand;
 
 /// <summary>Replace the untaken offers of the board at <paramref name="Clerk"/> (costs a little rep).</summary>
 public sealed record RerollBoard(CharacterId Clerk) : GuildCommand;
@@ -752,7 +754,8 @@ public sealed record TestFinish(int QuestId) : GuildCommand;
 /// <summary>Test channel only: one offer of a kind and rank on the clerk's board.</summary>
 /// <summary>Test channel: the variety survey (boards of the clerk's town made for <paramref name="Days"/> days, kept nowhere).</summary>
 public sealed record TestVariety(CharacterId Clerk, int Days) : GuildCommand;
-public sealed record TestOfferCmd(CharacterId Clerk, string Kind, int Rank, bool Take = false, string Filter = "") : GuildCommand;
+public sealed record TestRecruitCmd(int Count) : GuildCommand;
+public sealed record TestOfferCmd(CharacterId Clerk, string Kind, int Rank, bool Take = false, string Filter = "", bool Squad = false) : GuildCommand;
 
 /// <summary>Test channel only: a courier quest's next ambush roll comes now and always hits.</summary>
 public sealed record TestAmbush(int QuestId) : GuildCommand;

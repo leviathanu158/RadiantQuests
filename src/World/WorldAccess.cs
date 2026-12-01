@@ -1017,6 +1017,23 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
 
     #endregion
 
+    /// <summary>Test channel only: <paramref name="count"/> new recruits of your squad leader's kind, beside them. How many came.</summary>
+    public int TestRecruit(World world, int count) => Guard(Area.Spawning, 0, () =>
+    {
+        if (population is null) return 0;
+        var table = world.Characters;
+        for (int s = 0; s < table.Next.Length; s++)
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: true } cold || cold.SquadId < 0) continue;
+            var at = table.Next[s].Position;
+            int made = 0;
+            for (int i = 0; i < count; i++)
+                if (!population.SpawnIntoPlayerSquad(world, cold.SquadId, cold.RecordId, new Vector2(at.X + 30 + 25 * i, at.Z + 20)).IsNone) made++;
+            return made;
+        }
+        return 0;
+    });
+
     #region Capture (his design, 2026-11-30)
 
     /// <summary>The wanted man of a capture quest as he is now.</summary>

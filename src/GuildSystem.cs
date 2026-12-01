@@ -170,7 +170,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                         break;
                     case TestFinish f: TestFinishQuest(world, f.QuestId); break;
                     case TestVariety tv: TestVarietySurvey(world, tv.Clerk, tv.Days); break;
-                    case TestOfferCmd to: TestOffer(world, to.Clerk, to.Kind, to.Rank, to.Take, to.Filter); break;
+                    case TestRecruitCmd tr: RadiantQuestsMod.Log($"test recruit: {Access.TestRecruit(world, Math.Clamp(tr.Count, 1, 12))} joined your squad"); break;
+                    case TestOfferCmd to: TestOffer(world, to.Clerk, to.Kind, to.Rank, to.Take, to.Filter, to.Squad); break;
                     case TestGiveItem tg:
                         if (_s.Quests.FirstOrDefault(x => x.Id == tg.QuestId) is { } gq
                             && Access.NearestYours(world, new Vector2(gq.AnchorX, gq.AnchorZ), ClerkReach * 4) is var who && who != CharacterId.None)
@@ -388,7 +389,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     }
 
     /// <summary>How near the clerk your characters must stand to make up a squad contract's party.</summary>
-    const float PartyReach = 700;
+    public const float PartyReach = 700;
+
+    /// <summary>The most characters a squad contract takes (his rule, 2026-11-30: up to 10, for really hard work).</summary>
+    public const int MostParty = 10;
 
     /// <summary>The town's representative now, or null (then its clerk gives the faction's work).</summary>
     ClerkInfo? RepAt(int site) => _clerks.Values.Where(c => c.Rep && c.Site == site).OrderBy(c => c.Id.Slot).FirstOrDefault();
@@ -515,12 +519,14 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             MinWorth = offer.MinWorth,
             Trial = offer.Trial,
         };
-        // Squad contracts (his design, 2026-11-30): "Alone" only with exactly one of yours at the clerk; "With squad" takes everyone there
-        // and makes the job bigger (more enemies, bigger ambushes): cats per head, rep +25% per extra character.
+        // Squad contracts (his design, 2026-11-30): "Alone" only with exactly one of yours at the clerk; "Squad" takes the characters you
+        // chose (selected, standing by the clerk, 2 to 10) and makes the job bigger (more enemies, bigger ambushes): cats per head, rep +25%
+        // per extra character. Your others who fight for it anyway cut the pay.
         var here = new Vector2(clerk.Position.X, clerk.Position.Z);
         if (type.Squads)
         {
-            var party = Access.YoursStanding(world, here, PartyReach);
+            var near = Access.YoursStanding(world, here, PartyReach);
+            var party = a.Squad ? [.. near.Where(c => a.Chosen?.Contains(c) == true).Take(MostParty)] : near;
             if (!a.Squad && party.Count != 1)
             {
                 RadiantQuestsMod.Toast(party.Count == 0 ? "Stand by the clerk to take it." : $"{party.Count} of yours are here: take it with your squad, or send the others away.");
@@ -528,7 +534,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             }
             if (a.Squad && party.Count < 2)
             {
-                RadiantQuestsMod.Toast("Only one of yours is here: take it alone.");
+                RadiantQuestsMod.Toast($"Select 2 to {MostParty} of your characters standing by the clerk to take it as a squad.");
                 return;
             }
             q.Party = [.. party.Select(c => Access.LastingOf(world, c)).Where(x => x != 0)];

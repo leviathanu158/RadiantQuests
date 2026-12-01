@@ -153,11 +153,15 @@ internal static class TestChannel
                 Send(new TestVariety(clerks[s_openIndex].Id, Math.Max(1, Arg(1))) { Tick = tick });
                 return "sent (see log: variety)";
             case "take":
+            case "squad":
                 // offer <kind> <rank 0-6>: one offer of that kind on the open clerk's board (see the log for its slot).
                 if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
                 if (p.Length < 3) return "offer <kind> <rank>";
-                Send(new TestOfferCmd(clerks[s_openIndex].Id, p[1], Arg(2), p[0] == "take", string.Join(" ", p.Skip(3))) { Tick = tick });
+                Send(new TestOfferCmd(clerks[s_openIndex].Id, p[1], Arg(2), p[0] is "take" or "squad", string.Join(" ", p.Skip(3)), p[0] == "squad") { Tick = tick });
                 return "sent (see log: test offer)";
+            case "recruit":
+                Send(new TestRecruitCmd(Math.Max(1, Arg(1))) { Tick = tick });
+                return "sent (see log: test recruit)";
             case "repraw":
                 Send(new TestRepRaw(Arg(1)) { Tick = tick });
                 return "sent";

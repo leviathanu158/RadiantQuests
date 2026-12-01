@@ -37,9 +37,30 @@ public sealed class GuildUi : IUiExtension
     /// <summary>The pick window's ticked lines (keys), for the quest it was opened for; a quest id whose window was closed here.</summary>
     static readonly HashSet<string> s_picks = new(StringComparer.Ordinal);
     static int s_pickQuest = -1, s_pickClosed = -1;
-    string _move = "", _resize = "", _scale = "", _hint = "", _findRep = "", _acceptSquad = "";
+    string _move = "", _resize = "", _scale = "", _hint = "", _findRep = "", _acceptSquad = "", _partyToggle = "", _partyTake = "", _partyCancel = "";
     /// <summary>The town whose representative the clerk pointed you to, and until when (host clock): a gold map marker on them.</summary>
     static int s_repMarkSite = -1;
+    /// <summary>Your selected characters and where they stand (each frame): a squad contract's party.</summary>
+    static volatile (Meitou.Simulation.CharacterId Id, string Name, Vector2 At)[] s_yours = [];
+
+    /// <summary>Each frame: your characters, their names and places (the squad picker shows those standing by the clerk).</summary>
+    internal static void Frame(Meitou.Modding.ModFrame f)
+    {
+        try
+        {
+            s_yours = [.. f.Snapshot.Characters.Where(c => c.IsPlayer).Select(c => (c.Id, c.Name, new Vector2(c.Position.X, c.Position.Z)))];
+        }
+        catch { s_yours = []; }
+    }
+
+    /// <summary>Your characters standing by <paramref name="clerk"/>, in a steady order.</summary>
+    static List<(Meitou.Simulation.CharacterId Id, string Name)> YoursBy(ClerkInfo? clerk) => clerk is null ? []
+        : [.. s_yours.Where(c => Vector2.Distance(c.At, new Vector2(clerk.Position.X, clerk.Position.Z)) <= GuildSystem.PartyReach)
+            .OrderBy(c => c.Id.Slot).Select(c => (c.Id, c.Name))];
+
+    /// <summary>The squad picker: the offer it is for (-1 closed) and who is chosen.</summary>
+    static int s_partySlot = -1;
+    static readonly HashSet<Meitou.Simulation.CharacterId> s_party = [];
     static long s_repMarkUntil;
     /// <summary>A hint shown beside the pointer while it is over a control that has one (Meitou has no tooltips for mod controls).</summary>
     static (string Text, Vector2 At)? s_hint;
@@ -159,10 +180,34 @@ public sealed class GuildUi : IUiExtension
         {
             if (int.TryParse(a.Argument, out int slot)) Send(new AcceptOffer(s_clerk, s_site, slot, s_tab == "faction") { Tick = Tick });
         });
+        // "Squad": opens the picker with everyone of yours by the clerk chosen (up to 10); click portraits to change it, then take it.
         _acceptSquad = r.RegisterAction("acceptsquad", a =>
         {
-            if (int.TryParse(a.Argument, out int slot)) Send(new AcceptOffer(s_clerk, s_site, slot, s_tab == "faction", Squad: true) { Tick = Tick });
+            if (!int.TryParse(a.Argument, out int slot)) return;
+            s_partySlot = slot;
+            s_party.Clear();
+            foreach (var y in YoursBy(GuildSystem.View?.Clerks.GetValueOrDefault(s_clerk)).Take(GuildSystem.MostParty)) s_party.Add(y.Id);
         });
+        _partyToggle = r.RegisterAction("partytoggle", a =>
+        {
+            if (!int.TryParse(a.Argument, out int at)) return;
+            var who = YoursBy(GuildSystem.View?.Clerks.GetValueOrDefault(s_clerk)).ElementAtOrDefault(at).Id;
+            if (who.IsNone) return;
+            if (!s_party.Remove(who))
+            {
+                if (s_party.Count >= GuildSystem.MostParty) { RadiantQuestsMod.Toast($"A squad contract takes at most {GuildSystem.MostParty}."); return; }
+                s_party.Add(who);
+            }
+        });
+        _partyTake = r.RegisterAction("partytake", _ =>
+        {
+            var by = YoursBy(GuildSystem.View?.Clerks.GetValueOrDefault(s_clerk)).Select(y => y.Id).ToHashSet();
+            var chosen = s_party.Where(by.Contains).ToList();
+            if (s_partySlot < 0 || chosen.Count < 2) return;
+            Send(new AcceptOffer(s_clerk, s_site, s_partySlot, s_tab == "faction", Squad: true, Chosen: chosen) { Tick = Tick });
+            s_partySlot = -1;
+        });
+        _partyCancel = r.RegisterAction("partycancel", _ => s_partySlot = -1);
         _reroll = r.RegisterAction("reroll", _ => Send(new RerollBoard(s_clerk) { Tick = Tick }));
         _handIn = r.RegisterAction("handin", a =>
         {
@@ -462,7 +507,8 @@ public sealed class GuildUi : IUiExtension
                 else
                 {
                     root.Children.Add(Window(f, view));
-                    if (PickShown(view)) root.Children.Add(PickWindow(f, view));
+                    if (s_partySlot >= 0) root.Children.Add(PartyWindow(f, view));
+                    else if (PickShown(view)) root.Children.Add(PickWindow(f, view));
                     else if (s_storeOpen) root.Children.Add(StoreWindow(f, view));
                     else if (view.TrialDue.Length > 0 || view.RewardsDue.Count > 0) root.Children.Add(GuildSideWindow(f, view));
                 }
@@ -703,10 +749,21 @@ public sealed class GuildUi : IUiExtension
             if (o.Squads && !o.Locked)
             {
                 // Squad contracts (his design, 2026-11-30): two clearly different buttons; "Alone" only with exactly one of yours here.
-                int party = clerk?.Party ?? 0;
+                // "Squad...": opens the squad picker (portraits of yours by the clerk; choose 2 to 10).
+                int party = clerk?.Party ?? 0, near = YoursBy(clerk).Count;
                 row.Children.Add(Button($"rq-oa{o.Slot}", "Alone", _accept, o.Slot.ToString(), party == 1, 90 * s, lv, false, line));
                 row.Children.Add(new UiNode($"rq-osp{o.Slot}") { Placement = new UiPlacement(14 * s, line), Pickable = false });
-                row.Children.Add(Button($"rq-os{o.Slot}", party >= 2 ? $"Squad ({party})" : "Squad", _acceptSquad, o.Slot.ToString(), party >= 2, 120 * s, lv, true, line));
+                row.Children.Add(near >= 2
+                    ? Button($"rq-os{o.Slot}", "Squad...", _acceptSquad, o.Slot.ToString(), true, 120 * s, lv, true, line)
+                    : new UiNode($"rq-os{o.Slot}", UiNodeKind.Button)
+                    {
+                        Placement = new UiPlacement(120 * s, line),
+                        Style = _buttonGrey[lv],
+                        Text = "Squad",
+                        Action = _hint,
+                        Argument = $"Bring 2 to {GuildSystem.MostParty} of your characters to the clerk to take it as a squad.",
+                        Pointer = UiPointerEvents.Hover,
+                    });
             }
             else
                 row.Children.Add(Button($"rq-oa{o.Slot}", o.Locked ? "Locked" : "Accept", _accept, o.Slot.ToString(), !o.Locked, 120 * s, lv, false, line));
@@ -998,6 +1055,65 @@ public sealed class GuildUi : IUiExtension
     /// The pick window (his rule, 2026-11-24): its own window beside the clerk's (his report: drawn inside the clerk window it fell below the
     /// window's edge and never showed). Choose which goods go; worn ones and ones that don't count say why.
     /// </summary>
+    /// <summary>
+    /// The squad picker (his design, 2026-11-30, like the hand-in): the portraits of your characters standing by the clerk; click to choose
+    /// who takes the contract (2 to 10, all chosen at first). Your others who fight for it anyway cut the pay.
+    /// </summary>
+    UiNode PartyWindow(UiFrameContext f, GuildView view)
+    {
+        view.Clerks.TryGetValue(s_clerk, out var clerk);
+        var by = YoursBy(clerk);
+        var board = view.Boards.GetValueOrDefault(s_site);
+        var offer = (s_tab == "faction" ? board?.FactionOffers : board?.Offers)?.FirstOrDefault(o => o.Slot == s_partySlot);
+        var win = WindowLayout.Place("party", f.Viewport, 560, 330);
+        int lv = win.Font;
+        float s = win.Scale, line = Math.Max(30, 30 * s), small = Math.Max(24, 24 * s);
+        var w = Frame("rq-party-win", "party", win, "Choose your squad", _partyCancel, out var body);
+        int chosen = by.Count(y => s_party.Contains(y.Id));
+        var head = Row("rq-party-h", line);
+        head.Children.Add(Label("rq-party-t", $"{offer?.Text ?? "Quest"}   ·   {chosen} chosen (2 to {GuildSystem.MostParty})", _title[lv], line, new UiLength(-190 * s, 1)));
+        head.Children.Add(Button("rq-party-take", chosen >= 2 ? $"Take with {chosen}" : "Take", _partyTake, "", chosen >= 2, 180 * s, lv, true, line));
+        body.Children.Add(head);
+        body.Children.Add(Label("rq-party-help", "Click a portrait to add or remove them. The job grows with the squad. Others of yours who fight for it anyway cut the pay.",
+            _dim[lv], small));
+        float tile = 96 * s, nameH = 22 * s, gap = 8 * s;
+        int cols = Math.Max(1, (int)((win.W - 24 * s) / (tile + gap)));
+        var grid = Scroll("rq-party-grid", Math.Max(tile + nameH + 10, win.H - 12 * 2 - Math.Max(32, 30 * s) - line - small - 24), tile + nameH + gap);
+        UiNode? rowNode = null;
+        for (int i = 0; i < by.Count; i++)
+        {
+            if (i % cols == 0) grid.Children.Add(rowNode = new UiNode($"rq-party-row{i / cols}") { Placement = new UiPlacement(UiLength.Fill, tile + nameH), Flow = UiFlow.Row, Gap = gap, Pickable = false });
+            bool on = s_party.Contains(by[i].Id);
+            var t = new UiNode($"rq-party-t{i}")
+            {
+                Placement = new UiPlacement(tile, tile + nameH),
+                Style = on ? _tileOn : _tile,
+                Action = _partyToggle,
+                Argument = i.ToString(),
+                Pointer = UiPointerEvents.Release,
+                Flow = UiFlow.Absolute,
+                Opacity = on ? 1 : 0.55f,
+            };
+            t.Children.Add(new UiNode($"rq-party-p{i}", UiNodeKind.Image)
+            {
+                PortraitOf = by[i].Id,
+                Placement = new UiPlacement(tile - 8 * s, tile - 8 * s, 4 * s, 4 * s),
+                Pickable = false,
+            });
+            t.Children.Add(new UiNode($"rq-party-n{i}", UiNodeKind.Label)
+            {
+                Text = (on ? "+ " : "") + by[i].Name,
+                Style = _text[Math.Max(0, lv - 1)],
+                Placement = new UiPlacement(tile - 6 * s, nameH, 3 * s, tile),
+                Pickable = false,
+            });
+            rowNode!.Children.Add(t);
+        }
+        if (by.Count == 0) grid.Children.Add(Label("rq-party-none", "None of yours stand by the clerk.", _dim[lv], line));
+        body.Children.Add(grid);
+        return w;
+    }
+
     UiNode PickWindow(UiFrameContext f, GuildView view)
     {
         var hv = view.HandIn!;

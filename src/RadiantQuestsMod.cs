@@ -42,6 +42,7 @@ public sealed class RadiantQuestsMod : IMod
 
         c.AddSystem("guild", ctx => new GuildSystem(ctx.Data, ctx.Find<Meitou.Simulation.Population.PopulationSystem>()), SystemAnchor.End);
         c.AddUi(new GuildUi());
+        c.AddFrame(GuildUi.Frame);
         // The quest journal: G by default (free in Meitou's and the mods' keys), rebindable on the Controls page.
         c.AddKeyAction("journal", "Guild quest journal", _ => GuildUi.ToggleJournal(), Meitou.Game.Host.Input.Key.G);
         // Testing high-rank work without the grind (his request, 2026-11-24): only while the Debug setting is on.

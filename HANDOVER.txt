@@ -261,6 +261,19 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.16.1-0.16.2 (2026-11-30, his rules): the party is CHOSEN, up to 10 (GuildSystem.MostParty; "Squad (4)" was only an example).
+"Squad..." (shown when 2+ of yours stand within 700 of the clerk) opens a SQUAD PICKER window (his design: like the hand-in): the
+PORTRAITS (UiNode.PortraitOf, live) and names of your characters by the clerk, all chosen at first (up to 10); click a portrait to add or
+remove; "Take with N" (2 to 10) sends AcceptOffer(Squad: true, Chosen: ids). The engine keeps only chosen ones that are yours, standing
+and by the clerk. Unchosen characters of yours who fight for it cut the pay (PartyShare). GuildUi.Frame (ModContext.AddFrame) reads your
+characters from the snapshot each frame. Test channel: "recruit <n>" adds n recruits of your leader's kind to YOUR squad
+(PopulationSystem.SpawnIntoPlayerSquad; the agent's "spawn-at --faction player" makes separate squads, not members, his finding);
+"squad <kind> <rank>" takes an offer as a squad of everyone of yours by the clerk.
+VERIFIED IN GAME (Newrqtest + 3 recruits, 4/4): "take capture 0" refused ("4 of yours are here: take it with your squad, or send the
+others away."); "squad capture 0" -> "Capture Folik alive (3 of their people with them)", spawned 4 strong; "squad cull 0": "Defeat 4
+Starving Bandits" 530c -> 16 capped at 15, came 12 strong, "Defeat 12", 1730 cats. mod-check PASS. The picker window's look: HE CHECKS.
+Known: when a grown group comes smaller than planned, the earlier tries are set aside (Skipped) and cleared away later, as before.
+
 STATE 0.16.0 (2026-11-30, step 3): SQUAD CONTRACTS. IQuestType.Squads (opt-in; default false) and ScaleForSquad(q, offer, party)
 (returns the cats factor; 1 = fixed size). Opted in: hunts and defeats (CountQuest), wipe-outs (GroupQuest), camps (LairQuest: fixed,
 nothing grows), captures (guards: size x party, at most 8), couriers (ambush cap x party; cats x (1 + 0.5 per extra), the road's share

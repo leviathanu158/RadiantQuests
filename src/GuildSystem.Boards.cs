@@ -44,7 +44,7 @@ public sealed partial class GuildSystem
     /// Test channel only: puts one offer of quest kind <paramref name="kind"/> at rank <paramref name="rank"/> on the clerk's General board (its
     /// first candidate there), paid as the board pays, so one item quest can be tested alone. Logs what it made.
     /// </summary>
-    void TestOffer(World world, CharacterId clerk, string kind, int rank, bool take = false, string filter = "")
+    void TestOffer(World world, CharacterId clerk, string kind, int rank, bool take = false, string filter = "", bool squad = false)
     {
         if (!_clerks.TryGetValue(clerk, out var info) || QuestTypes.Of(kind) is not { } type) { RadiantQuestsMod.Log($"test offer: no clerk or kind {kind}"); return; }
         var board = BoardFor(world, info);
@@ -69,7 +69,8 @@ public sealed partial class GuildSystem
         board.Offers.Add(o);
         _dirty = true;
         RadiantQuestsMod.Log($"test offer [{o.Slot}]: {Ranks.Name(o.Rank)} {o.Describe()} {o.Cats}c (score {o.Score:0}, target {o.TargetId}, min worth {o.MinWorth}, hours {o.Hours})");
-        if (take) Accept(world, new AcceptOffer(clerk, info.Site, o.Slot) { Tick = world.Tick }, test: true);   // (test channel: no membership needed)
+        if (take) Accept(world, new AcceptOffer(clerk, info.Site, o.Slot, Squad: squad,
+            Chosen: squad ? Access.YoursStanding(world, at, PartyReach) : null) { Tick = world.Tick }, test: true);   // (test channel: no membership needed)
     }
 
     /// <summary>Replaces the offers not taken yet, for a little rep.</summary>
