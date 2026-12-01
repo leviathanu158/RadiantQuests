@@ -297,6 +297,9 @@ ruleset so they keep clear of map mods: if a spot is blocked or too close to a b
   reachable, away from towns and roads' clutter); at runtime check each against the live world (another place or building too close, a
   map mod's town in the way, bad ground) and keep ONE per region; the others are switched off (a TOWN version with no buildings via
   ApplyTownVersion, which trims the zone's buildings naming that town, plus a map marker filter). Needs a prototype first: one hall, one spot.
+- His notes: VARIETY between halls is wanted (to work out later; idea: a few layouts and regional building styles). BASE-GAME ASSETS ONLY
+  (buildings, furniture, signs, banners from gamedata.base and its core files): modded assets would need with/without variants of
+  every hall, far too much work, and a hall must stand for every player.
 
 STATE 0.18.15 (2026-12-01, PAY CHECK, his choice "raise it about 1.5-2x"; build, mod-check PASS):
 - Kenshi's data with his mods (scratchpad paydump tool: loads his load order, reads CHARACTER bounty/wages and item values, rates bounty
