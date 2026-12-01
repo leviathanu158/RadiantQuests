@@ -284,7 +284,7 @@ public sealed class GearQuest : BringItemsQuest
             int able = 0, wearers = 0;
             foreach (var id in g.Members.OrderBy(m => m, StringComparer.Ordinal))
             {
-                if (!Items.Items.TryGetValue(id, out var f) || f.ValueLo + (f.ValueHi - f.ValueLo) / 3 < each || !Drops(f)) continue;
+                if (!Items.Items.TryGetValue(id, out var f) || Lootable(f) < each || !Drops(f)) continue;
                 able++;
                 wearers += f.WornBy.Count(local.Contains);
             }
@@ -299,6 +299,15 @@ public sealed class GearQuest : BringItemsQuest
             }, 1, true);
         }
     }
+
+    /// <summary>
+    /// The most a looted piece of <paramref name="f"/> is likely worth: a third of the way up its grades, counted in grade steps (prices climb
+    /// steeply by grade). (His report, 2026-11-30: "a medium shirt worth at least 6550 cats" came from counting the third in cats, which a
+    /// modded masterwork shirt put far beyond anything you could loot or fairly buy.)
+    /// </summary>
+    static double Lootable(ItemFacts f) => f.ValueLo > 0 && f.ValueHi > f.ValueLo
+        ? f.ValueLo * Math.Pow((double)f.ValueHi / f.ValueLo, 1.0 / 3)
+        : Math.Max(f.ValueLo, f.Value);
 
     static Catalog Cat => RadiantQuestsMod.Catalog;
 }

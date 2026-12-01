@@ -271,7 +271,7 @@ internal static class TestChannel
             case "quests":
                 if (view is null) return "no view yet";
                 return view.Quests.Count == 0 ? "no quests" : string.Join(" | ", view.Quests.Select(q =>
-                    string.Create(CultureInfo.InvariantCulture, $"#{q.Id} {q.Text} {q.Have}/{q.Need} {(q.Done ? "DONE" : $"{q.HoursLeft:0.0}h")}{(q.Rumour.Length > 0 ? $" [rumour: {q.Rumour}]" : "")}{(q.MarkersHidden ? " [hidden]" : "")}")));
+                    string.Create(CultureInfo.InvariantCulture, $"#{q.Id} {q.Text} {q.Have}/{q.Need} {(q.Done ? "DONE" : $"{q.HoursLeft:0.0}h")}{(q.Rumour.Length > 0 ? $" [rumour: {q.Rumour}]" : "")}{(q.MarkersHidden ? " [hidden]" : "")}{(q.Party > 0 ? $" [party {q.Party}, fought {q.Fighters}]" : "")}")));
             case "member":
                 // A CHARACTER record of a kill target's squads (one without spaces in its id, for the agent channel's spawn-at), or of a quest's target.
                 if (p.Length < 2) return "member <target id or #quest id>";

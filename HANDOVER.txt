@@ -261,6 +261,24 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.16.3-0.16.4 (2026-11-30, his bug check of the new work):
+FOUND AND FIXED:
+- Trials (entry and rank) go through Accept: with 2+ of yours at the clerk they were refused by the squad rule. Trials now skip it
+  (offer.Trial != 0: no party, as before 0.16).
+- The squad picker stayed open (pointing at an offer slot) after closing the window, switching tabs or opening another contact; it now
+  closes then, and closes itself when its offer is gone or taken (a board refresh).
+- Away from a representative the message said "...up to the clerk first"; it names the rep now.
+- HIS REPORT: "Bring a medium shirt worth at least 6550 cats". Gear worth was capped at a third of the way up an item's grades counted in
+  CATS; armour prices climb steeply by grade (a modded masterwork shirt), so the third was far beyond anything lootable or fairly bought.
+  Now the third is counted in GRADE STEPS (GearQuest.Lootable: lo x (hi/lo)^(1/3)): a 100 -> 19000 shirt tops out near 575.
+  Boards already made keep their offers until they refresh (a day).
+TESTED IN GAME (Newrqtest + recruits): rank via "rep 4000"; at the clerk, faction work -> "Holy Nation Outlaws work goes through Gref,
+their representative here."; at Gref (4 of yours near): squad-type faction offers refused ("4 of yours are here..."), a Find taken for
+the Outlaws; quicksave + quickload: the squad capture kept "[party 4]", the faction quest and 4/4 squad came back; rumour after the
+squad saw him: "Your squad spotted Logan ..." (capitals kept); a squad fight knocked out two of Logan's guards; an UNCHOSEN 5th
+recruit (Rakmin) struck Zoop -> "[party 4, fought 5]" (pay would be 80%). Test channel "quests" now shows [party N, fought M].
+Not covered: a real bounty (law-keeping town), killing the wanted man by your side, the picker window by hand. mod-check PASS.
+
 STATE 0.16.1-0.16.2 (2026-11-30, his rules): the party is CHOSEN, up to 10 (GuildSystem.MostParty; "Squad (4)" was only an example).
 "Squad..." (shown when 2+ of yours stand within 700 of the clerk) opens a SQUAD PICKER window (his design: like the hand-in): the
 PORTRAITS (UiNode.PortraitOf, live) and names of your characters by the clerk, all chosen at first (up to 10); click a portrait to add or

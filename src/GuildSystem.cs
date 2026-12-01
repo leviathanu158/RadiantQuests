@@ -40,6 +40,9 @@ public sealed record QuestView(int Id, string Text, int Rank, int Have, int Need
     public long RumourRep { get; init; }
     public long ExtendCost { get; init; }
     public bool MarkersHidden { get; init; }
+    /// <summary>A squad contract's party size and how many of yours fought for it (0 and 0 without a party).</summary>
+    public int Party { get; init; }
+    public int Fighters { get; init; }
     /// <summary>Test channel: the places the quest tracks, shown on the map or not (fights show only near).</summary>
     public int Tracked { get; init; }
 }
@@ -440,7 +443,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             return null;
         }
         if (Access.YoursNear(world, clerk, ClerkReach)) return info;
-        RadiantQuestsMod.Toast("Walk one of your characters up to the clerk first.");
+        RadiantQuestsMod.Toast(info.Rep ? $"Walk one of your characters up to {info.Name} first." : "Walk one of your characters up to the clerk first.");
         return null;
     }
 
@@ -523,7 +526,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         // chose (selected, standing by the clerk, 2 to 10) and makes the job bigger (more enemies, bigger ambushes): cats per head, rep +25%
         // per extra character. Your others who fight for it anyway cut the pay.
         var here = new Vector2(clerk.Position.X, clerk.Position.Z);
-        if (type.Squads)
+        // (Trials are taken as ever, however many of yours stand by: the bug check of 2026-11-30 found a squad at the clerk could not take one.)
+        if (type.Squads && offer.Trial == 0)
         {
             var near = Access.YoursStanding(world, here, PartyReach);
             var party = a.Squad ? [.. near.Where(c => a.Chosen?.Contains(c) == true).Take(MostParty)] : near;
@@ -1130,7 +1134,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             Cat.FactionNames.GetValueOrDefault(q.GiverFaction, q.GiverFaction),
             q.Done ? [] : _markers.TryGetValue(q.Id, out var at) ? [.. Shown(world, q, at)] : [], q.TargetId, Difficulty.Band(q.Score, q.Rank), TownName(q.Site),
             q.General ? 0 : (int)Math.Floor((q.Relation >= 0 ? q.Relation : Ranks.Relation(q.Rank, 0)) * q.PayShare))
-            { Kind = q.Kind, Site = q.Site, Rumour = q.Rumour, RumourCost = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourCost(q) : 0, MarkersHidden = q.MarkersHidden,
+            { Kind = q.Kind, Site = q.Site, Rumour = q.Rumour, RumourCost = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourCost(q) : 0, MarkersHidden = q.MarkersHidden, Party = q.Party.Count, Fighters = q.Party.Union(q.Fighters).Count(),
                 RumourRep = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourRepCost(q) : 0,
                 ExtendCost = !q.Done && !q.Extended && q.Deadline < double.MaxValue / 2 ? ExtendCost(q) : 0,
                 Tracked = _markers.TryGetValue(q.Id, out var tracked) ? tracked.Count : 0 }).ToList();

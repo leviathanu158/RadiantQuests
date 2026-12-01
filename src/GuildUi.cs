@@ -128,7 +128,7 @@ public sealed class GuildUi : IUiExtension
         _toast = r.RegisterStyle("toast", new UiStyle { Background = new(0, 0, 0, 0.72f), Text = gold, TextAlign = "Center" });
         _tracker = r.RegisterStyle("tracker", new UiStyle { Background = new(0, 0, 0, 0.55f) });
 
-        _close = r.RegisterAction("close", _ => s_open = false);
+        _close = r.RegisterAction("close", _ => { s_open = false; s_partySlot = -1; });
         // The clerk points you to the faction's representative (his rule, 2026-11-30): who, and a marker on the map for a while.
         _findRep = r.RegisterAction("findrep", a =>
         {
@@ -136,7 +136,7 @@ public sealed class GuildUi : IUiExtension
             s_repMarkUntil = Environment.TickCount64 + 10 * 60 * 1000;
             RadiantQuestsMod.Toast(a.Argument);
         });
-        _tab = r.RegisterAction("tab", a => s_tab = a.Argument);
+        _tab = r.RegisterAction("tab", a => { s_tab = a.Argument; s_partySlot = -1; });
         // The store (his design, 2026-11-29): its own window beside the guild's, opened by the Store button; its stock is rolled (or kept) then.
         _storeOpen = r.RegisterAction("storeopen", _ =>
         {
@@ -311,12 +311,13 @@ public sealed class GuildUi : IUiExtension
         s_clerk = clerk.Id;
         s_site = clerk.Site;
         s_tab = clerk.Rep ? "faction" : "general";
+        s_partySlot = -1;
         s_storeOpen = false;
         s_rankTab = GuildSystem.View?.Rank ?? 0;
         Send(new OpenBoard(clerk.Id) { Tick = Tick });
     }
 
-    internal static void Close() => s_open = false;
+    internal static void Close() { s_open = false; s_partySlot = -1; }
 
     /// <summary>Opens or closes the quest journal (the key, the tracker's title).</summary>
     internal static void ToggleJournal() => s_journal = !s_journal;
@@ -1065,6 +1066,7 @@ public sealed class GuildUi : IUiExtension
         var by = YoursBy(clerk);
         var board = view.Boards.GetValueOrDefault(s_site);
         var offer = (s_tab == "faction" ? board?.FactionOffers : board?.Offers)?.FirstOrDefault(o => o.Slot == s_partySlot);
+        if (offer is null || offer.Taken) s_partySlot = -1;
         var win = WindowLayout.Place("party", f.Viewport, 560, 330);
         int lv = win.Font;
         float s = win.Scale, line = Math.Max(30, 30 * s), small = Math.Max(24, 24 * s);
