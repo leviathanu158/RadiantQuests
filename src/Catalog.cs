@@ -65,8 +65,9 @@ public sealed class Catalog
 
     /// <summary>
     /// How hard a fight against <paramref name="count"/> fighters of <paramref name="unit"/> strength is: strength squared times the count to the
-    /// power <see cref="CountWeight"/>, so quality weighs most (a herd of ten goats is easy; one beak thing, or three elite fighters, is not) but
-    /// every extra enemy adds a little more than the last (you get surrounded): 32 starving bandits come to a hard D, 15 to a medium D.
+    /// power <see cref="CountWeight"/>, so quality weighs most (a herd of ten goats is easy; one beak thing, or three elite fighters, is not).
+    /// The same rating as the raid ally planner (strength squared, numbers counted one each), checked in play (2026-11-30): one Levi Ronin
+    /// elite (score 142) beat 10, 20, 40 and 80 cannibals (14.9), so a crowd of weak enemies is no harder than its headcount.
     /// </summary>
     public static double Fight(double unit, double count) => unit * unit * Math.Pow(Math.Max(0, count), CountWeight);
 
@@ -88,8 +89,8 @@ public sealed class Catalog
         return (Math.Min(most, Math.Max(2, (int)Math.Ceiling(usual * 0.5))), most);
     }
 
-    /// <summary>How much numbers count (1: each enemy the same; his tuning, 2026-11-23).</summary>
-    public const double CountWeight = 1.35;
+    /// <summary>How much numbers count: 1, each enemy the same (his choice 2026-11-30 after the strength test; was 1.35, "surrounded").</summary>
+    public const double CountWeight = 1.0;
 
     /// <summary>The most a hunt or defeat quest asks for (his rule, 2026-11-23): bigger crowds are "wipe out the group" work.</summary>
     public const int MostCount = 15;

@@ -261,6 +261,13 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.11 (2026-11-30, his choice "match the ally planner"; mod-check PASS):
+- Catalog.CountWeight 1.35 -> 1.0: quest difficulty is now strength squared x headcount, the same rating as the raid ally planner, so
+  crowds of weak enemies are no longer rated harder than their numbers (the strength test below). Single enemies keep their rank; groups
+  drop: 32 starving bandits hard D -> low D, 15 medium D -> E; Cannibal Village (79 x 14.9) S -> A; Stack (201 x 29.7) stays SS.
+  Rank lines (Difficulty.Lines) unchanged. Pending with him: the "at least one of the giver's own soldiers" rule for raids
+  (suggested: the giver's weakest own type, counted fully).
+
 STRENGTH TEST (2026-11-30, 0.18.10, his request: "is the strength number representative?"):
 - One Levi Ronin Elite (17-The Leviathan Ronin.mod, catalog score 142) against ordinary Cannibals (2604-gamedata.base, score 14.9, spawned
   with --faction 518-gamedata.base: without it the agent's spawn-at gave them "the first faction hostile to the player", the Medics Guild),

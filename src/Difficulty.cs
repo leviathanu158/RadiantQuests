@@ -5,7 +5,7 @@
 //
 // The lines were set from fights known in play (2026-11-22): a goat or starving bandits are E; one naked beak thing or two swamp lurkers are C;
 // one leviathan or one great beak thing is S. The scores come from the game data (Catalog: damage^1.5 x toughness^0.3 per fighter, squared,
-// times how many you face, numbers weighing a little more than one each: Catalog.CountWeight), so the same numbers work for any load order.
+// times how many you face, each one counted once: Catalog.CountWeight), so the same numbers work for any load order.
 //
 // Within a rank (his idea, 2026-11-23): the band is split in thirds, shown as Easy, Medium and Hard, and the pay follows where in the band a
 // quest sits (a hard D pays near the top of D's range).
