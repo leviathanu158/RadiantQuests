@@ -33,17 +33,15 @@ public sealed class RaidQuest : IQuestType
     /// <summary>How far from the giver's town a target may be.</summary>
     public const float Reach = 30000;
 
-    /// <summary>How much stronger, man for man, a target's defenders may be than the giver's best soldiers.</summary>
-    const double FairGap = 1.6;
-
     /// <summary>The most armed defenders a target may have (bigger places are for later: leader kills and sieges).</summary>
     const int MostDefenders = 60;
 
     /// <summary>The chance a faction's S or SS board has a random big mission (his rule: very rare).</summary>
     const double RandomChance = 0.03;
 
-    /// <summary>How near the rally point one of yours must come to launch it.</summary>
-    const float RallyReach = 700;
+    /// <summary>How near the rally point one of yours must come to launch it, and to bring the allies there to wait (his rule, 2026-11-30:
+    /// they gather well away from your people and attack once you are close).</summary>
+    const float RallyReach = 700, OutOfSight = 3000;
 
     /// <summary>How long after the launch it must be won (game hours), and how long you may be away from the place.</summary>
     const double LaunchHours = 48, AwayHours = 1;
@@ -52,8 +50,17 @@ public sealed class RaidQuest : IQuestType
 
     public bool Squads => true;
 
+    static (long Tick, int Site, int Giver, List<Target> List)? s_last;
+
     /// <summary>A target: the site, its owner, the defenders' strength, and the occupied version (null: raid only).</summary>
-    public sealed record Target(SiteInfo Site, string Enemy, int Defenders, double Score, string? Occupy);
+    public sealed record Target(SiteInfo Site, string Enemy, int Defenders, double Score, string? Occupy)
+    {
+        /// <summary>Even every soldier the giver can bring can't match the defenders: offered anyway, labelled, paid more (his rule).</summary>
+        public bool Outmatched { get; init; }
+    }
+
+    /// <summary>The extra pay of an "Outmatched" big mission.</summary>
+    public const double OutmatchedPremium = 1.5;
 
     public IEnumerable<Candidate> Candidates(BoardContext ctx, int rank)
     {
@@ -62,7 +69,10 @@ public sealed class RaidQuest : IQuestType
         bool earned = guild.MissionOpen(giver);
         bool random = !earned && rank >= 5 && guild.MissionAllowed(giver) && ctx.Dice.Chance(RandomChance);
         if (!earned && !random) yield break;
-        var targets = Targets(guild, ctx.Site, ctx.Giver);
+        // (Worked out once per board: the same for every rank's call while the board is made at this tick.)
+        if (s_last is not { } last || last.Tick != ctx.World.Tick || last.Site != ctx.Site || last.Giver != ctx.Giver)
+            s_last = last = (ctx.World.Tick, ctx.Site, ctx.Giver, Targets(guild, ctx.Site, ctx.Giver));
+        var targets = last.List;
         if (targets.Count == 0) yield break;
         // Earned: one offer, at the strongest rank up to your rank with the faction that has a target (none that weak: the weakest target).
         if (earned)
@@ -82,7 +92,10 @@ public sealed class RaidQuest : IQuestType
             Kind = Kind, TargetId = target.Site.TownId, TargetName = $"{target.Site.Name.Trim()} ({enemyName.Trim()})", Rank = rank, Need = target.Defenders,
             GroupSize = target.Defenders, PlatoonKey = (ulong)target.Site.Index, Score = target.Score, Group = target.Occupy is not null,
             Occupy = target.Occupy ?? "", Enemy = target.Enemy, RandomMission = random, Hours = -1,
-            Note = "big mission: their soldiers meet you outside; free to hand back until you reach them",
+            Note = target.Outmatched
+                ? "OUTMATCHED: even with every soldier they can send, the defenders are stronger; free to hand back until you reach the rally point"
+                : "big mission: their soldiers meet you outside; free to hand back until you reach them",
+            Outmatched = target.Outmatched,
             StartsWar = guild.Access.FactionIndex(target.Enemy) is var e && e >= 0 && !guild.Access.Hostile(e, guild.PlayerFaction),
         };
         yield return new Candidate(offer, 20, true);
@@ -93,10 +106,8 @@ public sealed class RaidQuest : IQuestType
     {
         var list = new List<Target>();
         if (giver < 0 || guild.Access.Site(site) is not { } home) return list;
-        // A fair fight (his rule, 2026-11-30: allies of like skills and gear): only places whose defenders the giver's own soldiers can roughly
-        // match, at most FairGap times stronger each (more allies make up the rest, up to the cap).
-        double best = guild.BestAlly(guild.FactionId(giver), site);
-        if (best <= 0) return list;
+
+        var kindsBy = new Dictionary<int, List<GuildSystem.AllyKind>>();
         foreach (var s in guild.Access.SitesNear(home.At, Reach).OrderBy(s => s.Index))
         {
             if (s.Index == site || guild.Access.SiteFacts(s.Index) is not { } facts) continue;
@@ -114,14 +125,13 @@ public sealed class RaidQuest : IQuestType
             }
             double unit = guild.Access.DefendersUnit(s.Index, f => DefendsFor(guild.Access, owner, giver, f));
             if (unit <= 0) unit = Cat.UnitOf.GetValueOrDefault(Cat.Head(facts.Owner), 1);
-            if (unit > best * FairGap)
-            {
-                RadiantQuestsMod.Detail($"raid target {s.Name.Trim()} left out: its defenders ({unit:0.#} each) outclass {guild.FactionName(guild.FactionId(giver))}'s best ({best:0.#})");
-                continue;
-            }
+            // Never locked out (his rule, 2026-11-30): the giver's own, its allies' and hired soldiers (factions already at war with the owner)
+            // fill two thirds of the defenders' strength, up to MostAllies; when even that can't, the mission is "Outmatched".
+            if (!kindsBy.TryGetValue(owner, out var kinds)) kindsBy[owner] = kinds = guild.AllyKinds(guild.FactionId(giver), site, owner);
+            var (plan, enough) = GuildSystem.PlanAllies(kinds, unit, (int)Math.Round(defenders * 2.0 / 3));
             double score = Catalog.Fight(unit, defenders);
             string? occupy = guild.Access.OccupyVersion(s.Index, guild.FactionId(giver));
-            list.Add(new Target(s, facts.Owner, defenders, score, occupy));
+            list.Add(new Target(s, facts.Owner, defenders, score, occupy) { Outmatched = !enough || plan.Count == 0 });
         }
         return [.. list.OrderBy(t => t.Occupy is null ? 1 : 0).ThenBy(t => t.Site.Index)];
     }
@@ -150,6 +160,10 @@ public sealed class RaidQuest : IQuestType
         q.Lair = site;
         q.RallyX = r.X;
         q.RallyZ = r.Y;
+        // The allies gather AT the rally point before you get there, out of your sight (his rule, 2026-11-30, like a kill quest's group), and
+        // attack once one of yours comes close to it.
+        q.StageX = r.X;
+        q.StageZ = r.Y;
         q.Occupy = offer.Occupy;
         q.Enemy = offer.Enemy;
         q.RandomMission = offer.RandomMission;
@@ -171,7 +185,7 @@ public sealed class RaidQuest : IQuestType
     }
 
     static bool DefendsFor(WorldAccess a, int owner, int giver, int faction) =>
-        faction >= 0 && (faction == owner || giver >= 0 && a.Hostile(giver, faction) && !a.Ally(giver, faction));
+        faction >= 0 && faction != GuildSystem.PlayerFactionNow && (faction == owner || giver >= 0 && a.Hostile(giver, faction) && !a.Ally(giver, faction));
 
     /// <summary>A defender who must fall: armed (civilians may join the fight but needn't be beaten, his rule).</summary>
     static bool MustFall(Quest q, CampPerson p) => Defender(q, p.Faction) && GuildSystem.AccessNow?.Armed(p.Record) == true;
@@ -225,6 +239,9 @@ public sealed class RaidQuest : IQuestType
         if (!q.Launched)
         {
             markers.Add(rally);
+            // The allies gather at their staging point while none of yours can see it, and are held there until you come.
+            var stagePoint = new Vector2((float)q.StageX, (float)q.StageZ);
+            if (!q.Spawned && !guild.Access.YoursNearPoint(world, stagePoint, OutOfSight)) Stage(world, guild, q, site, stagePoint, OutOfSight);
             if (guild.Access.YoursNearPoint(world, rally, RallyReach)) Launch(world, guild, q, site, rally);
             return TrackResult.Going;
         }
@@ -251,8 +268,32 @@ public sealed class RaidQuest : IQuestType
         q.Launched = true;
         q.LaunchHours = world.GameHours;
         var (area, _, _) = Sizes(site);
-        RadiantQuestsMod.Toast($"You are at the rally point for {site.Name.Trim()}. {guild.FactionName(q.GiverFaction)} soldiers are on their way.");
-        TryAllies(world, guild, q, site, rally);
+        // Came straight in (none gathered yet): they come now at their staging point, still apart from your people.
+        if (!q.Spawned) Stage(world, guild, q, site, new Vector2((float)q.StageX, (float)q.StageZ), 500);
+        guild.Access.HoldTagged(world, q.Tag, false);
+        RadiantQuestsMod.Toast($"You are at the rally point for {site.Name.Trim()}: the attack begins. Strike with them: they can't take it without you.");
+        Resend(world, guild, q);
+    }
+
+    /// <summary>
+    /// The allied soldiers gather at the rally point (his rules): two thirds of the defenders' number (the accurate count from the place's
+    /// buildings, or those seen there) and strength, in layers (own, allies, hired), at least <paramref name="fromYou"/> from your people.
+    /// </summary>
+    static void Stage(World world, GuildSystem guild, Quest q, SiteInfo site, Vector2 rally, float fromYou)
+    {
+        q.Spawned = true;   // once, whatever comes
+        var (area, _, _) = Sizes(site);
+        var (people, _) = guild.Access.CampPeople(world, q.Lair, site.At);
+        var seen = people.Where(p => p.Standing && p.FromCamp <= area && MustFall(q, p)).ToList();
+        var db = RadiantQuestsMod.Context?.Data;
+        int owner = guild.Access.FactionIndex(q.Enemy), giver = guild.Access.FactionIndex(q.GiverFaction);
+        double unit = seen.Count > 0 && db is not null ? seen.Average(p => Math.Max(0.1, Catalog.PersonUnit(db, p.Record)))
+            : guild.Access.DefendersUnit(q.Lair, f => DefendsFor(guild.Access, owner, giver, f));
+        if (unit <= 0) unit = Cat.UnitOf.GetValueOrDefault(Cat.Head(q.Enemy), 1);
+        int count = Math.Max(1, (int)Math.Round((seen.Count > 0 ? seen.Count : q.GroupSize) * 2.0 / 3));
+        int n = guild.SpawnAllies(world, q, rally, count, unit, fromYou);
+        if (!q.Launched) guild.Access.HoldTagged(world, q.Tag, true);   // they wait there (off screen) until you come
+        RadiantQuestsMod.Detail($"quest #{q.Id}: {n} allies gathered at {rally.X:0},{rally.Y:0}");
     }
 
     /// <summary>
@@ -264,22 +305,16 @@ public sealed class RaidQuest : IQuestType
         var (area, _, _) = Sizes(site);
         var (people, _) = guild.Access.CampPeople(world, q.Lair, site.At);
         var defenders = people.Where(p => p.Standing && p.FromCamp <= area && MustFall(q, p)).ToList();
-        if (q.Spawned)
-        {
-            // The allies keep at it: every half minute those standing are told to attack the nearest defender still up.
-            if (world.Tick % 900 < 150 && defenders.Count > 0)
-                foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
-                    guild.Access.OrderAttack(world, guild.Access.StandingIds(world, g.Id), [.. defenders.Select(p => p.Id)]);
-            return;
-        }
+        // The allies keep at it: every half minute those standing are told to attack the nearest defender still up (spread out).
+        if (world.Tick % 900 < 150 && defenders.Count > 0)
+            foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
+                guild.Access.OrderAttack(world, guild.Access.StandingIds(world, g.Id), [.. defenders.Select(p => p.Id)], g.Faction);
+        if (q.Counted || defenders.Count == 0) return;
+        q.Counted = true;
         int standing = defenders.Count;
-        if (standing == 0 && world.GameHours - q.LaunchHours < AlliesLate) return;
-        q.Spawned = true;   // once, whatever comes
-        // The defenders' real strength: their own people's (skills, gear), averaged.
         var db = RadiantQuestsMod.Context?.Data;
-        double unit = defenders.Count > 0 && db is not null ? defenders.Average(p => Math.Max(0.1, Catalog.PersonUnit(db, p.Record)))
-            : Cat.UnitOf.GetValueOrDefault(Cat.Head(q.Enemy), 1);
-        double real = standing > 0 ? Catalog.Fight(unit, standing) : q.Score;
+        double unit = db is not null ? defenders.Average(p => Math.Max(0.1, Catalog.PersonUnit(db, p.Record))) : Cat.UnitOf.GetValueOrDefault(Cat.Head(q.Enemy), 1);
+        double real = Catalog.Fight(unit, standing);
         if (real > q.Score * 1.05)
         {
             int rank = Math.Max(q.Rank, Difficulty.RankOf(real));
@@ -288,17 +323,19 @@ public sealed class RaidQuest : IQuestType
             q.Score = real;
             RadiantQuestsMod.Toast($"{site.Name.Trim()} is held by {standing}, more than the faction knew: the pay rises to {q.Cats} cats.");
         }
-        // Two thirds of their number (his rule, 2026-11-30), at the rally point (open ground: your people stand there), sent in at once.
-        int count = Math.Max(1, (int)Math.Round((standing > 0 ? standing : q.GroupSize) * 2.0 / 3));
-        int n = guild.SpawnAllies(world, q, rally, count, unit);
-        if (n > 0 && defenders.Count > 0)
-            foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
-                guild.Access.OrderAttack(world, guild.Access.StandingIds(world, g.Id), [.. defenders.Select(p => p.Id)]);
-        RadiantQuestsMod.Detail($"quest #{q.Id}: {standing} defenders standing (data guessed {q.GroupSize}), allies {n}");
-        string town = site.Name.Trim();
-        RadiantQuestsMod.Toast(n > 0
-            ? $"{n} {guild.FactionName(q.GiverFaction)} soldiers have come for the attack on {town}. Strike now: they can't take it without you."
-            : $"No {guild.FactionName(q.GiverFaction)} soldiers could be spared: take {town} with your own people.");
+        RadiantQuestsMod.Detail($"quest #{q.Id}: {standing} defenders standing (data guessed {q.GroupSize})");
+    }
+
+    /// <summary>The allies are sent back at the defenders standing now (after a contract against you was called off).</summary>
+    public static void Resend(World world, GuildSystem guild, Quest q)
+    {
+        if (guild.Access.Site(q.Lair) is not { } site) return;
+        var (area, _, _) = Sizes(site);
+        var (people, _) = guild.Access.CampPeople(world, q.Lair, site.At);
+        var defenders = people.Where(p => p.Standing && p.FromCamp <= area * 1.6f && MustFall(q, p)).Select(p => p.Id).ToList();
+        if (defenders.Count == 0) return;
+        foreach (var g in guild.Access.Groups(world).Where(g => g.Tag == q.Tag))
+            guild.Access.OrderAttack(world, guild.Access.StandingIds(world, g.Id), defenders, g.Faction, force: true);
     }
 
     static TrackResult Won(Quest q)
@@ -316,7 +353,11 @@ public sealed class RaidQuest : IQuestType
     }
 
     /// <summary>The quest ended: its allied soldiers are sent away (cleared once none of yours is near, as brought-in groups are).</summary>
-    public void End(World world, GuildSystem guild, Quest q) => guild.RemoveSpawned(world, q);
+    public void End(World world, GuildSystem guild, Quest q)
+    {
+        guild.Access.HoldTagged(world, q.Tag, false);
+        guild.RemoveSpawned(world, q);
+    }
 
     /// <summary>Handed in at the representative: an occupation is carried out once nobody of yours is at the place.</summary>
     public bool HandIn(World world, GuildSystem guild, Quest q, ClerkInfo clerk)

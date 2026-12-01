@@ -111,6 +111,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         _data = data;
         Access = new WorldAccess(data, population);
         AccessNow = Access;
+        PlayerFactionNow = data.PlayerFaction;
         _guildFactions = [.. RadiantQuestsMod.Catalog.GuildFactions.Select(data.FactionIndex).Where(i => i >= 0).Order()];
     }
 
@@ -122,6 +123,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     /// <summary>Your faction's index.</summary>
     public int PlayerFaction => _data.PlayerFaction;
+
+    /// <summary>Your faction's index in the running world (for checks that get no guild); -1 none.</summary>
+    public static int PlayerFactionNow { get; private set; } = -1;
 
     /// <summary>A faction's string id from its index ("" unknown).</summary>
     public string FactionId(int index) => _data.FactionId(index) ?? "";
@@ -200,7 +204,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                     case TestRaidsCmd trc:
                         if (_clerks.TryGetValue(trc.Clerk, out var trClerk))
                             foreach (var t in RaidQuest.Targets(this, trClerk.Site, _data.FactionIndex(trClerk.Faction)))
-                                RadiantQuestsMod.Log($"raid target: {t.Site.Name.Trim()} ({t.Enemy}) {t.Defenders} defenders, rank {Ranks.Name(Difficulty.RankOf(t.Score))}, {(t.Occupy is null ? "raid only" : "occupy: " + t.Occupy)}, {Vector2.Distance(t.Site.At, new Vector2(trClerk.Position.X, trClerk.Position.Z)):0} away");
+                                RadiantQuestsMod.Log($"raid target: {t.Site.Name.Trim()} ({t.Enemy}) {t.Defenders} defenders, rank {Ranks.Name(Difficulty.RankOf(t.Score))}, {(t.Occupy is null ? "raid only" : "occupy: " + t.Occupy)}{(t.Outmatched ? ", OUTMATCHED" : "")}, {Vector2.Distance(t.Site.At, new Vector2(trClerk.Position.X, trClerk.Position.Z)):0} away");
                         break;
                     case TestRecruitCmd tr: RadiantQuestsMod.Log($"test recruit: {Access.TestRecruit(world, Math.Clamp(tr.Count, 1, 12))} joined your squad"); break;
                     case TestOfferCmd to: TestOffer(world, to.Clerk, to.Kind, to.Rank, to.Take, to.Filter, to.Squad); break;
@@ -281,6 +285,13 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         if (world.Tick % 60 == 0) Guarded("time limits", () => Expire(world));
         if (world.Tick - _lastDefeats >= 30) Guarded("defeats", () => CheckDefeats(world));
         if (world.Tick - _lastTrack >= 150) Guarded("tracking", () => Track(world));
+        // Big missions' allies never turn on you (his report, 2026-11-30): every tick, a contract one of their squads started against one of
+        // yours (a greeting's shakedown from the game data) is ended at once and they are sent back at the defenders.
+        if (_s.Quests.Any(q => q.Kind == RaidQuest.KindId && q.Spawned)) Guarded("allies", () =>
+        {
+            foreach (var q in _s.Quests.Where(q => q.Kind == RaidQuest.KindId && q.Spawned))
+                if (Access.CalmAllies(world, q.Tag) > 0) RaidQuest.Resend(world, this, q);
+        });
         // (An open hand-in list is refreshed four times a second, so moved items keep their marks.)
         if (_dirty || world.Tick - _lastPublish >= (_handInView is null ? 60 : 8)) Publish(world);
     }
@@ -717,13 +728,97 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     /// The allied soldiers of a launched big mission (his rule: about half the defenders' strength, so they lose without you): the giver's
     /// own squads (its roaming kinds; else the people of the giver's town), spawned at <paramref name="at"/>, tagged with the quest. How many came.
     /// </summary>
-    public int SpawnAllies(World world, Quest q, Vector2 at, int count, double unit)
+    /// <summary>One kind of soldier a big mission may bring: its squad template, faction, strength each, and layer (0 own, 1 ally, 2 hired).</summary>
+    public sealed record AllyKind(string Template, int Faction, double Unit, int Tier);
+
+    /// <summary>
+    /// The soldiers a big mission for <paramref name="giverId"/> against <paramref name="enemy"/> may bring, in layers (his design, 2026-11-30):
+    /// its own, then its allies', then hired mercenaries. A helper faction must ALREADY be at war with the place's owner (his rule: never force a
+    /// faction into a war) and be friendly to the giver and to you; only squads the game would make now.
+    /// </summary>
+    public List<AllyKind> AllyKinds(string giverId, int site, int enemy)
     {
-        int giver = _data.FactionIndex(q.GiverFaction);
-        if (giver < 0) return 0;
-        var templates = AllyTemplates(q.GiverFaction, q.Site);
-        if (templates.Count == 0) { RadiantQuestsMod.Log($"quest #{q.Id}: no {q.GiverFaction} squads to send"); return 0; }
-        return SpawnAlliesFrom(world, q, at, count, unit, giver, templates);
+        var list = new List<AllyKind>();
+        int giver = _data.FactionIndex(giverId);
+        if (giver < 0) return list;
+        foreach (var id in AllyTemplates(giverId, site)) list.Add(new AllyKind(id, giver, Catalog.TemplateUnit(_data.Db, id), 0));
+        if (enemy >= 0)
+            for (int f = 0; f < _data.Factions.Count; f++)
+            {
+                if (f == giver || f == enemy || f == _data.PlayerFaction) continue;
+                if (!Access.Hostile(f, enemy) || Access.Hostile(f, giver) || Access.Hostile(f, _data.PlayerFaction)) continue;
+                int tier = Access.Ally(giver, f) ? 1 : 2;
+                foreach (var id in AllyTemplates(FactionId(f), -1)) list.Add(new AllyKind(id, f, Catalog.TemplateUnit(_data.Db, id), tier));
+            }
+        return [.. list.Where(k => k.Unit > 0).OrderBy(k => k.Tier).ThenByDescending(k => k.Unit).ThenBy(k => k.Template, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// How many of each kind go (his rules): enough for two thirds of the defenders' fighting strength (count weighted by strength squared, the
+    /// fights' own scale), at most MostAllies in all; the giver's own come first (up to half the cap while others can help), then allies, then
+    /// hired. Says whether that is enough (else the mission is "Outmatched").
+    /// </summary>
+    public static (List<(AllyKind Kind, int Count)> Plan, bool Enough) PlanAllies(List<AllyKind> kinds, double defUnit, int count)
+    {
+        var plan = new List<(AllyKind, int)>();
+        double goal = Math.Max(1, count), have = 0;
+        int bodies = 0;
+        bool others = kinds.Any(k => k.Tier > 0);
+        foreach (var tier in new[] { 0, 1, 2 })
+        {
+            var best = kinds.Where(k => k.Tier == tier).OrderByDescending(k => k.Unit).FirstOrDefault();
+            if (best is null) continue;
+            int limit = tier == 0 && others ? MostAllies / 2 : MostAllies;
+            double each = Math.Pow(best.Unit / Math.Max(0.01, defUnit), 2);
+            int n = 0;
+            while (have < goal && bodies < limit) { have += each; bodies++; n++; }
+            if (n > 0) plan.Add((best, n));
+            if (have >= goal) break;
+        }
+        return (plan, have >= goal);
+    }
+
+    /// <summary>
+    /// The allied soldiers of a launched big mission, at <paramref name="at"/> (the rally point), tagged with the quest: the plan's kinds, each
+    /// in as many squads as its number needs; a kind the game refuses to make is remembered and the next of its layer is used. How many came.
+    /// </summary>
+    public int SpawnAllies(World world, Quest q, Vector2 at, int count, double unit, float fromYou = 350)
+    {
+        var kinds = AllyKinds(q.GiverFaction, q.Site, _data.FactionIndex(q.Enemy));
+        if (kinds.Count == 0) { RadiantQuestsMod.Log($"quest #{q.Id}: no soldiers to send for {q.GiverFaction}"); return 0; }
+        var dice = new Dice(world.Seed ^ Rng.Mix((ulong)q.Id * 0x9E3779B97F4A7C15UL + 0x616C6C79UL));
+        int made = 0, fails = 0;
+        var refused = new HashSet<string>(StringComparer.Ordinal);
+        var (plan, enough) = PlanAllies(kinds, unit, count);
+        RadiantQuestsMod.Detail($"quest #{q.Id}: allies planned {string.Join(", ", plan.Select(p => $"{p.Count} x {p.Kind.Template} ({FactionId(p.Kind.Faction)}, {p.Kind.Unit:0.#})"))} against {count} of {unit:0.#}{(enough ? "" : " - outmatched")}");
+        foreach (var (kind, n) in plan)
+        {
+            int got = 0;
+            var current = kind;
+            for (int squad = 0; squad < 40 && got < n && fails < 8; squad++)
+            {
+                int want = Math.Min(n - got, Math.Max(1, Cat.TemplateMaxSize.GetValueOrDefault(current.Template, n - got)));
+                if (AlliesSpot(world, at, dice, fromYou) is not { } spot) { fails++; RadiantQuestsMod.Detail($"quest #{q.Id}: no ground for allies near {at.X:0},{at.Y:0}"); continue; }
+                var (size, key) = Access.Spawn(world, current.Faction, current.Template, Math.Max(0, q.Site), spot, q.Tag, want);
+                RadiantQuestsMod.Detail($"quest #{q.Id}: {size} of {FactionId(current.Faction)} ({current.Template}, strength {current.Unit:0.#} vs {unit:0.#}, wanted {want})");
+                if (size <= 0)
+                {
+                    fails++;
+                    refused.Add(current.Template);
+                    if (!_s.RefusedAllies.Contains(current.Template)) { _s.RefusedAllies.Add(current.Template); _dirty = true; }
+                    // The next kind of the same layer (the game makes none of this one's people now).
+                    if (kinds.Where(k => k.Tier == kind.Tier && !refused.Contains(k.Template)).OrderByDescending(k => k.Unit).FirstOrDefault() is not { } next) break;
+                    current = next;
+                    continue;
+                }
+                got += size;
+                q.Spawns++;
+                _s.SpawnChecks[key] = new SpawnCheck { Template = current.Template, Quest = q.Id, Hours = world.GameHours };
+            }
+            made += got;
+        }
+        if (made > 0) _dirty = true;
+        return made;
     }
 
     /// <summary>
@@ -746,7 +841,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         // (The same failsafes as every brought-in group: squads struck out for spawning broken are set aside.)
         templates = [.. templates.Distinct().Order(StringComparer.Ordinal).Where(id => Access.TemplateKind(id).Usable)
             .Where(id => _s.SpawnStrikes.GetValueOrDefault(id) < StrikesOut || Cat.AllowSpawnIds.Contains(id))
-            .Where(id => !_s.RefusedAllies.Contains(id))];
+            .Where(id => !_s.RefusedAllies.Contains(id))
+            .Where(Access.Spawnable)];
         // Soldiers, not workmen (his test: a mod's "More Workmen" squad was sent): the data's roaming military squads when it has any.
         var military = templates.Where(id => Access.TemplateKind(id).Military).ToList();
         return military.Count > 0 ? military : templates;
@@ -756,72 +852,29 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     public double BestAlly(string faction, int site) =>
         AllyTemplates(faction, site).Select(id => Catalog.TemplateUnit(_data.Db, id)).DefaultIfEmpty(0).Max();
 
-    int SpawnAlliesFrom(World world, Quest q, Vector2 at, int count, double unit, int giver, List<string> templates)
-    {
-        // Of like strength (his rule, 2026-11-30: skills and gear as the defenders', or the fight is one-sided): the squads whose people are
-        // nearest the defenders' strength, then as many squads as the number needs (at most 6).
-        var ranked = templates.Select(id => (Id: id, Unit: Catalog.TemplateUnit(_data.Db, id))).Where(t => t.Unit > 0)
-            .OrderBy(t => Math.Abs(Math.Log(t.Unit / Math.Max(0.01, unit)))).ThenBy(t => t.Id, StringComparer.Ordinal).ToList();
-        if (ranked.Count == 0) ranked = [.. templates.Select(id => (Id: id, Unit: unit))];
-        var dice = new Dice(world.Seed ^ Rng.Mix((ulong)q.Id * 0x9E3779B97F4A7C15UL + 0x616C6C79UL));
-        // Two thirds of the defenders' fighting strength (his rule: like for like; weaker soldiers come in greater numbers), at most MostAllies.
-        double allyUnit = ranked[0].Unit;
-        double goal = Catalog.Fight(unit, count);
-        int need = count;
-        while (need < MostAllies && Catalog.Fight(allyUnit, need) < goal) need++;
-        if (need != count) RadiantQuestsMod.Detail($"quest #{q.Id}: allies of strength {allyUnit:0.#} against {unit:0.#}: {need} to match {count} of theirs");
-        count = need;
-        int made = 0, fails = 0, pick = 0;
-        var refused = new HashSet<string>(StringComparer.Ordinal);
-        for (int squad = 0; squad < 12 && made < count && fails < 8; squad++)
-        {
-            // The strongest squads first, round in turn; a kind the game refuses to make (a world state gate, a broken record) is passed over.
-            var usable = ranked.Where(t => !refused.Contains(t.Id)).ToList();
-            if (usable.Count == 0) break;
-            var (template, tunit) = usable[pick++ % Math.Min(3, usable.Count)];
-            int want = Math.Min(count - made, Math.Max(1, Cat.TemplateMaxSize.GetValueOrDefault(template, count - made)));
-            // The same spot checks as every brought-in group (good ground, not in a town, not on top of another brought-in group), near the
-            // rally point: the allies come in where your people wait.
-            if (AlliesSpot(world, at, dice) is not { } spot) { fails++; RadiantQuestsMod.Detail($"quest #{q.Id}: no ground for allies near {at.X:0},{at.Y:0}"); continue; }
-            var (size, key) = Access.Spawn(world, giver, template, Math.Max(0, q.Site), spot, q.Tag, want);
-            RadiantQuestsMod.Detail($"quest #{q.Id}: {size} allies of {q.GiverFaction} ({template}, strength {tunit:0.#} vs {unit:0.#}, wanted {want}) at {spot.X:0},{spot.Y:0}");
-            if (size <= 0)
-            {
-                fails++;
-                refused.Add(template);
-                // Remembered (his question: is a mod's squad a conflict? No: the game makes none of its people in this world), never counted on again.
-                if (!_s.RefusedAllies.Contains(template)) { _s.RefusedAllies.Add(template); _dirty = true; }
-                continue;
-            }
-            made += size;
-            q.Spawns++;
-            _s.SpawnChecks[key] = new SpawnCheck { Template = template, Quest = q.Id, Hours = world.GameHours };
-        }
-        if (made > 0) _dirty = true;
-        return made;
-    }
-
     /// <summary>
     /// Where a squad of allies comes in near <paramref name="at"/> (the rally point): RingSpot's checks (good ground, not in a settlement, not on
     /// another brought-in group), on rings of 150 to 900 around it; null when there is none.
     /// </summary>
-    Vector2? AlliesSpot(World world, Vector2 at, Dice dice)
+    Vector2? AlliesSpot(World world, Vector2 at, Dice dice, float fromYou)
     {
         var others = Access.Groups(world).Where(g => g.ModSpawned && g.Tag.StartsWith("radiantquests:", StringComparison.Ordinal)).Select(g => g.At).ToList();
         double start = dice.Double() * Math.PI * 2;
-        for (float r = 150; r <= 900; r += 150)
-            for (int i = 0; i < 12; i++)
+        for (float r = 0; r <= 900; r += 150)
+            for (int i = 0; i < (r == 0 ? 1 : 12); i++)
             {
                 double a = start + i * Math.PI / 6;
                 var p = at + new Vector2((float)Math.Cos(a), (float)Math.Sin(a)) * r;
-                if (NearSettlement(p) || others.Any(o => Vector2.Distance(o, p) < 200)) continue;
+                // (Not on top of your people: a squad meeting yours face to face may start its greeting from the game data.)
+                if (NearSettlement(p) || others.Any(o => Vector2.Distance(o, p) < 200) || Access.YoursNearPoint(world, p, fromYou)) continue;
                 if (Access.SpotProblem(world, p, at) is null) return p;
             }
         return null;
     }
 
-    /// <summary>The most allied soldiers one big mission brings (the game's performance).</summary>
-    const int MostAllies = 30;
+    /// <summary>The most allied soldiers one big mission brings (his choice, 2026-11-30: 80; beyond it the place isn't offered).</summary>
+    public const int MostAllies = 80;
+
 
     /// <summary>A failed big mission (harsh, his rule): 30% of your points with the faction, relations -15, a guild rep penalty, 10 days with none.</summary>
     public void RaidFailed(World world, Quest q)

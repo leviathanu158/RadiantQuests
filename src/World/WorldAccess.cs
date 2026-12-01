@@ -455,6 +455,8 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
             if (squad.Town != index) continue;
             foreach (var m in squad.Members)
             {
+                // (Your own people are never "living there", whatever town their squad is counted in.)
+                if (table.TryResolveNext(m, out int own) && table.Cold(own) is { IsPlayer: true }) continue;
                 if (!table.TryResolveNext(m, out int slot) || Person(world, m) is not { } person) continue;
                 ulong id = person.Lasting != 0 ? person.Lasting : world.LastingIds.GetOrGive(m).Value;
                 var p = new Vector2(table.Next[slot].Position.X, table.Next[slot].Position.Z);
@@ -1068,10 +1070,15 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     /// Big missions: each of <paramref name="fighters"/> is told to attack the nearest of <paramref name="targets"/> (lasting ids), with the
     /// player's own attack order (TaskType.MeleeAttack through World.GiveOrder). How many were ordered.
     /// </summary>
-    public int OrderAttack(World world, IReadOnlyList<CharacterId> fighters, IReadOnlyList<ulong> targets) => Guard(Area.Orders, 0, () =>
+    public int OrderAttack(World world, IReadOnlyList<CharacterId> fighters, IReadOnlyList<ulong> targets, int side, bool force = false) => Guard(Area.Orders, 0, () =>
     {
         var table = world.Characters;
-        var foes = targets.Select(l => world.LastingIds.Find(new LastingId(l))).Where(c => !c.IsNone && table.TryResolveNext(c, out _)).ToList();
+        // Never one of yours, and only someone the allies' faction is at war with (his report, 2026-11-30: an ally was sent at one of your
+        // recruits): checked here, right before every order, whatever the list says.
+        var foes = targets.Select(l => world.LastingIds.Find(new LastingId(l)))
+            .Where(c => !c.IsNone && table.TryResolveNext(c, out int s) && table.Next[s].Alive && table.Cold(s) is { IsPlayer: false } cold
+                && cold.Faction != data.PlayerFaction && side >= 0 && data.Relations.IsHostile(side, cold.Faction))
+            .ToList();
         if (foes.Count == 0) return 0;
         // Spread out (his rule, 2026-11-30: never all on one man, they would bunch up): each takes the nearest defender with the fewest of
         // them on him already (at most 2 while others are free); one already within reach of a defender is left to his fight.
@@ -1082,7 +1089,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         {
             if (!table.TryResolveNext(f, out int fs)) continue;
             var at = table.Next[fs].Position;
-            if (foes.Any(c => Vector3.Distance(Where(c), at) <= Engaged)) continue;
+            if (!force && foes.Any(c => Vector3.Distance(Where(c), at) <= Engaged)) continue;
             int least = on.Values.Min();
             var foe = foes.Where(c => on[c] <= Math.Max(least, 1) && on[c] < 2 || on.Values.All(v => v >= 2))
                 .OrderBy(c => on[c]).ThenBy(c => Vector3.DistanceSquared(Where(c), at)).ThenBy(c => c.Slot).First();
@@ -1091,6 +1098,56 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
             n++;
         }
         return n;
+    });
+
+    /// <summary>
+    /// Ends any contract a squad tagged <paramref name="tag"/> runs against one of your characters (the game's EndContract command) and drops
+    /// its members' picked assaults on yours. How many squads were calmed.
+    /// </summary>
+    public int CalmAllies(World world, string tag) => Guard(Area.Orders, 0, () =>
+    {
+        var table = world.Characters;
+        bool Yours(CharacterId c) => !c.IsNone && table.TryResolveNext(c, out int s) && table.Cold(s) is { } cold
+            && (cold.IsPlayer || cold.Faction == data.PlayerFaction);
+        int n = 0;
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.ModTag != tag || p.SquadId < 0 || world.Squads.Find(p.SquadId) is not { } squad) continue;
+            bool calmed = false;
+            if (squad.Ai is { } board && Yours(board.MissionTarget))
+            {
+                world.Defer(new Meitou.Simulation.Ai.EndContract(squad.Id) { Tick = world.Tick + 1 });
+                calmed = true;
+            }
+            foreach (var m in squad.Members)
+            {
+                if (!table.TryResolveNext(m, out int ms) || table.Cold(ms) is not { } mc) continue;
+                if (mc.Ai is { } mind && Yours(mind.AssaultTarget))
+                {
+                    mind.AssaultTarget = CharacterId.None;
+                    calmed = true;
+                }
+                // An order aimed at one of yours (the "ordered assault" a greeting from the game data puts in the queue): replaced by a stop
+                // where they stand; the raid sends them back at the defenders right after.
+                if (mc.OrderQueue.Any(o => Yours(o.Target)))
+                {
+                    var at = table.Next[ms].Position;
+                    world.GiveOrder(m, Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, point: at);
+                    calmed = true;
+                }
+            }
+            if (calmed) { n++; RadiantQuestsMod.Log($"allies of {tag}: a squad turned on your people (a contract or assault from the game data); called off"); }
+        }
+        return n;
+    });
+
+    /// <summary>Holds (or lets go) every group tagged <paramref name="tag"/> in this mod's name: off screen they stay put (Meitou's named hold, saved).</summary>
+    public void HoldTagged(World world, string tag, bool held) => Guard(Area.Groups, 0, () =>
+    {
+        string mod = RadiantQuestsMod.Context?.Id ?? "radiantquests";
+        foreach (var p in world.Platoons.All.Where(p => p.ModTag == tag).ToList())
+            PopulationSystem.HoldPlatoon(world, p.Id, mod, held);
+        return 0;
     });
 
     /// <summary>How near a defender an ally counts as already in a fight (left to it).</summary>
@@ -1200,6 +1257,17 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         string? first = t.Leader?.Id ?? t.Squad.FirstOrDefault().Id;
         bool person = first is not null && data.Db.Find(first) is { Type: FcsRecordType.Character };
         return (person && !t.IsTrader && !t.IsUnique, t.RoamingMilitary);
+    });
+
+    /// <summary>
+    /// Whether the game would make anyone of <paramref name="template"/> in this world now: Meitou's own squad plan with the live world states
+    /// (a squad whose people are all gated off makes nobody - his test: Living Wasteland's Outlaw squads).
+    /// </summary>
+    public bool Spawnable(string template) => Guard(Area.Spawning, false, () =>
+    {
+        if (population is null || data.Db.Find(template) is not { Type: FcsRecordType.SquadTemplate } rec) return false;
+        var t = SquadTemplate.From(rec);
+        return Meitou.Simulation.Factions.SquadFactory.Plan(data.Db, t, 1f, 1UL, 1UL, population.States).TotalMembers > 0;
     });
 
     /// <summary>Puts TOWN <paramref name="town"/> in place at site <paramref name="index"/> (refused while the place is loaded: try again later).</summary>

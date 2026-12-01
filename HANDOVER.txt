@@ -261,6 +261,38 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.0 WIP, PART 2 (2026-11-30, big missions after his test runs; mod-check PASS):
+- HELPERS IN LAYERS (his rule): GuildSystem.AllyKinds: the giver's own squads (tier 0), its ALLIES' (1), HIRED (2); a helper faction must
+  already be hostile to the place's owner, not hostile to the giver or to you; only squads the game would make now (WorldAccess.Spawnable:
+  Meitou's SquadFactory.Plan with the live world states; Living Wasteland's Outlaw squads are world-state gated, not a conflict) and not
+  refused before (GuildState.RefusedAllies). PlanAllies: enough for two thirds of the defenders' strength (each ally weighted by
+  (its strength / theirs)^2), own soldiers up to half of MostAllies (80) while others can help; never locked out: not enough -> offer
+  labelled OUTMATCHED (note) with cats x1.5 more (Offer.Outmatched). Targets cached per board tick (s_last), ally kinds per owner.
+- STAGING (his rules): the allies GATHER AT THE RALLY POINT before you arrive, spawned only while none of yours is within 3000 (out of
+  sight, like a kill quest's group), HELD there off screen (WorldAccess.HoldTagged: Meitou's named HoldPlatoon, saved); when one of yours
+  comes within 700 of the rally point the hold ends and they are ordered in (spread melee orders, every 30 s after). The pay rise when
+  more defenders stand than guessed happens once they are seen (Quest.Counted).
+- NEVER ON YOU (his report: allies attacked his characters): the cause was a GREETING from the game data (Outlaw squads of a mod's
+  rebirth.mod templates): a conversation line puts an assault order ("its ordered assault (dialogue)") on the player's people when the
+  squads meet; then Kenshi's Attacking enemies / Protect allies spread it. Fixes: CampPeople never counts your characters; OrderAttack
+  only ever targets non-player characters of a faction hostile to the ordering group's; a PER-TICK WATCHDOG (GuildSystem.Schedule ->
+  WorldAccess.CalmAllies): any ally squad with a contract mission target, a member's picked assault, or an ORDER-QUEUE entry aimed at one
+  of yours: EndContract command, the assault dropped, the member stopped where it stands (MoveCusOrdered), then RaidQuest.Resend orders
+  them at the defenders. HIS RUN: one blow (Mortez on Brecht) then "called off"; no spread.
+- HIS RUN, RAID WON: Sinners Gulch (26 armed defenders, predicted 25), 40 Outlaws + 11 hired Mongrel Fog Hunters gathered; he says the
+  allies' strength "seemed about right": they took on a good amount with the players doing nothing. Handed in: +93,860 cats, +1,232
+  points, +616 guild rep, faction rank SS. The Holy Nation turned hostile (-55), as a raid should.
+- FOUND AFTER: fighting the Holy Nation in the raid gave each of his characters a 500 Holy Nation assault BOUNTY; back at the Hub a
+  Trade Ninja arrested Brecht for it, his people resisted, and Trade Ninjas and Outlaws (Gref too) joined in. Kenshi's own rules, but the
+  mission caused it: HIS DECISION PENDING (leave it / warn / the giver covers the raid's bounties).
+OPEN: his bounty decision; an occupation (a "Raid and occupy" target the giver can field allies for) and the failure paths in game; the
+war confirm click.
+
+BIG MISSIONS, HELPERS: HIS DECISION (2026-11-30, after "up to 80 locks weak factions out of expanding"): never lock a place out.
+The force is filled in layers: the giver's own soldiers first, then its ALLIES' soldiers, then HIRED MERCENARIES; a helper faction must
+ALREADY be at war with the place's owner (his rule: never force a faction into a war) and friendly to the giver and to you. If even 80
+of all of them can't match two thirds of the defenders, the mission is still offered, labelled "Outmatched", with higher pay.
+
 STATE 0.18.0 WORK IN PROGRESS (2026-11-30, step 5, BIG MISSIONS; committed as WIP, not finished, NOT handed to him as done):
 BUILT (Quests/RaidQuest.cs, kind "raid", faction tab only; GuildSystem "Big missions" region; WorldAccess "Big missions" region):
 - Earned: GuildSystem.MissionOpen: faction rank B (3) and Served >= 10, one more every 8 (FirstMissionAt/MissionEvery), minus

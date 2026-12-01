@@ -67,7 +67,8 @@ public sealed partial class GuildSystem
         if (pick is not { } made) { RadiantQuestsMod.Log($"test offer: no {kind} at {Ranks.Name(rank)}{(filter.Length > 0 ? $" matching {filter}" : "")}"); return; }
         var o = Clone(made.Offer);
         (o.Cats, o.Rep) = Difficulty.Pay(o.Score, o.Rank, dice.Double(), dice.Double());
-        if (o.Kind == RaidQuest.KindId) { o.Cats = (long)Math.Round(o.Cats * RaidQuest.CatsPremium / 10) * 10; o.Rep = (int)Math.Round(o.Rep * RaidQuest.RepPremium); }
+        if (o.Kind == RaidQuest.KindId) { o.Cats = (long)Math.Round(o.Cats * RaidQuest.CatsPremium / 10) * 10; o.Rep = (int)Math.Round(o.Rep * RaidQuest.RepPremium);
+                if (o.Outmatched) o.Cats = (long)Math.Round(o.Cats * RaidQuest.OutmatchedPremium / 10) * 10; }
         var list = tab == Tab.Faction ? board.FactionOffers : board.Offers;
         o.Slot = list.Count;
         list.Add(o);
@@ -297,7 +298,8 @@ public sealed partial class GuildSystem
             // The spread never leaves the rank's range, so a higher rank always pays more (his rule).
             (o.Cats, o.Rep) = Difficulty.Pay(o.Score, o.Rank, dice.Double(), dice.Double());
             // Big missions are turning points (his report, 2026-11-30: the pay was far too low): double cats, rep x1.5.
-            if (o.Kind == RaidQuest.KindId) { o.Cats = (long)Math.Round(o.Cats * RaidQuest.CatsPremium / 10) * 10; o.Rep = (int)Math.Round(o.Rep * RaidQuest.RepPremium); }
+            if (o.Kind == RaidQuest.KindId) { o.Cats = (long)Math.Round(o.Cats * RaidQuest.CatsPremium / 10) * 10; o.Rep = (int)Math.Round(o.Rep * RaidQuest.RepPremium);
+                if (o.Outmatched) o.Cats = (long)Math.Round(o.Cats * RaidQuest.OutmatchedPremium / 10) * 10; }
             o.Relation = tab == Tab.Faction ? Ranks.Relation(o.Rank, Difficulty.Within(o.Score)) : 0;
             // A quest against a faction that isn't hostile to you yet starts a war with it: labelled, and pays more. Bandits and outlaws
             // attack on sight whatever their recorded relation says, so they never count.
@@ -467,7 +469,7 @@ public sealed partial class GuildSystem
         Kind = o.Kind, TargetId = o.TargetId, TargetName = o.TargetName, Rank = o.Rank, Need = o.Need, Group = o.Group, GroupSize = o.GroupSize,
         PlatoonKey = o.PlatoonKey, Score = o.Score, Stray = o.Stray, HasAt = o.HasAt, AtX = o.AtX, AtZ = o.AtZ, Dangerous = o.Dangerous,
         Age = o.Age, Strays = o.Strays, DestSite = o.DestSite, Recipient = o.Recipient, RecipientTemplate = o.RecipientTemplate, Carrier = o.Carrier, MinWorth = o.MinWorth, Hours = o.Hours, Trial = o.Trial, Note = o.Note,
-        Occupy = o.Occupy, Enemy = o.Enemy, RandomMission = o.RandomMission,
+        Occupy = o.Occupy, Enemy = o.Enemy, RandomMission = o.RandomMission, Outmatched = o.Outmatched,
     };
 
     /// <summary>

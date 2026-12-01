@@ -101,6 +101,8 @@ public sealed class Offer
     public string Occupy = "";
     public string Enemy = "";
     public bool RandomMission;
+    /// <summary>A big mission whose allies can't match the defenders (labelled, paid more).</summary>
+    public bool Outmatched;
     /// <summary>A line the board shows after the quest (an animal part's: where its animals live, his rule 2026-11-30).</summary>
     public string Note = "";
     /// <summary>Gear quests: the least worth (cats, the game's own price) an item must have (0: any).</summary>
@@ -282,11 +284,15 @@ public sealed class Quest
     /// launched (the allies came) and when, and since when none of yours is at the place (-1: someone is).
     /// </summary>
     public double RallyX, RallyZ;
+    /// <summary>Where a big mission's allies gather, out of your sight and away from the rally point (his rule, 2026-11-30).</summary>
+    public double StageX, StageZ;
     public string Occupy = "";
     public string Enemy = "";
     public bool RandomMission;
     public bool Launched;
     public double LaunchHours = -1;
+    /// <summary>A big mission's defenders were counted where they stand (the pay follows them once).</summary>
+    public bool Counted;
     public double AwaySince = -1;
     /// <summary>The place the best rumour names (marked on the map once bought, his rule 2026-11-24), if any.</summary>
     public bool HasHint;
@@ -504,10 +510,13 @@ public sealed class Quest
         h.Add(Bounty);
         h.Add(RallyX);
         h.Add(RallyZ);
+        h.Add(StageX);
+        h.Add(StageZ);
         h.Add(Rng.StableHash(Occupy));
         h.Add(Rng.StableHash(Enemy));
         h.Add(RandomMission);
         h.Add(Launched);
+        h.Add(Counted);
         h.Add(LaunchHours);
         h.Add(AwaySince);
         h.Add(HasHint);
@@ -667,6 +676,7 @@ public sealed class GuildState
                 h.Add(Rng.StableHash(o.Occupy));
                 h.Add(Rng.StableHash(o.Enemy));
                 h.Add(o.RandomMission);
+                h.Add(o.Outmatched);
                 h.Add(o.Hours);
             }
         }
