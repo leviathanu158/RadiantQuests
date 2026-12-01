@@ -15,7 +15,15 @@ using Meitou.Simulation.Population;
 namespace RadiantQuests;
 
 /// <summary>A guild clerk the interface can open the window at.</summary>
-public sealed record ClerkInfo(CharacterId Id, int Site, string Faction, string FactionName, string TownName, Vector3 Position);
+public sealed record ClerkInfo(CharacterId Id, int Site, string Faction, string FactionName, string TownName, Vector3 Position)
+{
+    /// <summary>
+    /// A faction representative (his design, 2026-11-30): one of the town owner's own people living in the town, who gives that faction's
+    /// work; the guild clerk gives the General work. A town with none: the clerk gives both, as before.
+    /// </summary>
+    public bool Rep { get; init; }
+    public string Name { get; init; } = "";
+}
 
 public sealed record QuestView(int Id, string Text, int Rank, int Have, int Need, double HoursLeft, long Cats, int Rep, bool Done, bool General,
     string GiverName, IReadOnlyList<Vector2> Targets, string TargetId = "", string Band = "", string Town = "", int Relation = 0)
@@ -323,8 +331,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         foreach (var (kind, info) in candidates)
             if (bestAt[info.Site] == kind) found[info.Id] = info;
-        if (found.Count != _clerks.Count || found.Keys.Any(k => !_clerks.ContainsKey(k))) _dirty = true;
-        _clerks = found;
+        var all = new Dictionary<CharacterId, ClerkInfo>(found);
+        foreach (var rep in ScanReps(world, found)) all[rep.Id] = rep;
+        if (all.Count != _clerks.Count || all.Keys.Any(k => !_clerks.ContainsKey(k))) _dirty = true;
+        _clerks = all;
         // Boards are put up as soon as a town's clerk is around in a new period, not when the window is first opened, and kept in the save:
         // reloading and opening the board at another moment can't change what is on it (no reload-rolling).
         // Not before the place around has loaded (right after you arrive the groups around aren't there yet, and the board would hold only
@@ -339,6 +349,51 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             bool loaded = Access.Groups(world).Any(g => Vector2.Distance(g.At, at) <= _set.TargetRange);
             if (loaded || world.Tick - _siteSeen[info.Site] >= 1800) BoardFor(world, info);
         }
+    }
+
+    /// <summary>
+    /// Each clerk town's faction representative (his design, 2026-11-30): the leader of a squad of the town's OWNER living in the town (a home
+    /// building, so it does not wander off), headquarters people first, then other homes (barracks, houses), then its own shop or bar; never the
+    /// clerk or an animal. Data-driven: whatever the town is now and whoever lives there. None: the clerk keeps giving the faction's work.
+    /// </summary>
+    IEnumerable<ClerkInfo> ScanReps(World world, Dictionary<CharacterId, ClerkInfo> clerks)
+    {
+        if (!_set.FactionQuests) yield break;
+        var table = world.Characters;
+        var bySite = clerks.Values.GroupBy(c => c.Site).ToDictionary(g => g.Key, g => g.OrderBy(c => c.Id.Slot).First());
+        var best = new Dictionary<int, (int Kind, int Slot, ClerkInfo Info)>();
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Faction < 0 || squad.HomeBuilding is not { } home || clerks.ContainsKey(squad.Leader)) continue;
+            if (!table.TryResolveNext(squad.Leader, out int slot) || !table.Next[slot].Alive || table.Cold(slot) is not { } cold) continue;
+            if (cold.Faction != squad.Faction || cold.Animal is not null) continue;
+            var pos = table.Next[slot].Position;
+            int site = squad.Town >= 0 ? squad.Town : _data.TownAt(pos);
+            if (!bySite.TryGetValue(site, out var clerk) || _data.FactionIndex(clerk.Faction) != squad.Faction) continue;
+            int designation = DesignationOf(squad.TemplateId);
+            int kind = designation == DesignationHq ? 0
+                : home.IsBar || home.IsShop || designation is DesignationBar or DesignationShop ? 2 : 1;
+            if (best.TryGetValue(site, out var b) && (b.Kind < kind || b.Kind == kind && b.Slot <= slot)) continue;
+            string name = (table.NameOf(squad.Leader) ?? "").Trim();
+            best[site] = (kind, slot, clerk with { Id = squad.Leader, Position = pos, Rep = true, Name = name.Length > 0 ? name : "their officer" });
+        }
+        foreach (var site in best.Keys.Order()) yield return best[site].Info;
+    }
+
+    /// <summary>The town's representative now, or null (then its clerk gives the faction's work).</summary>
+    ClerkInfo? RepAt(int site) => _clerks.Values.Where(c => c.Rep && c.Site == site).OrderBy(c => c.Id.Slot).FirstOrDefault();
+
+    /// <summary>
+    /// Why <paramref name="contact"/> can't deal with this kind of work, or null: faction work goes to the town's representative (the clerk
+    /// when there is none: the failsafe), General work to the clerk.
+    /// </summary>
+    string? WrongContact(ClerkInfo contact, bool factionWork)
+    {
+        if (!factionWork)
+            return contact.Rep ? $"{contact.Name} only deals with {contact.FactionName} work. The guild clerk handles the rest." : null;
+        if (RepAt(contact.Site) is { } rep && !contact.Rep)
+            return $"{contact.FactionName} work goes through {rep.Name}, their representative here.";
+        return null;
     }
 
     /// <summary>The game's BuildingDesignation values: shop 1, bar 3, headquarters 8.</summary>
@@ -358,11 +413,16 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     }
 
     /// <summary>The clerk, when one of your characters stands near it; else null with the reason told.</summary>
-    ClerkInfo? ClerkInReach(World world, CharacterId clerk)
+    ClerkInfo? ClerkInReach(World world, CharacterId clerk, bool repOk = false)
     {
         if (!_clerks.TryGetValue(clerk, out var info))
         {
             RadiantQuestsMod.Toast("The guild clerk is gone.");
+            return null;
+        }
+        if (info.Rep && !repOk)
+        {
+            RadiantQuestsMod.Toast($"{info.Name} only deals with {info.FactionName} work. The guild clerk handles the rest.");
             return null;
         }
         if (Access.YoursNear(world, clerk, ClerkReach)) return info;
@@ -376,8 +436,14 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     void Accept(World world, AcceptOffer a)
     {
-        if (ClerkInReach(world, a.Clerk) is not { } clerk) return;
-        var board = BoardFor(world, clerk);
+        if (ClerkInReach(world, a.Clerk, repOk: true) is not { } clerk) return;
+        if (WrongContact(clerk, a.Faction) is { } wrong) { RadiantQuestsMod.Toast(wrong); return; }
+        if (a.Faction && clerk.Rep && Access.Relation(_data.FactionIndex(clerk.Faction), _data.PlayerFaction) < _set.RepMinRelation)
+        {
+            RadiantQuestsMod.Toast($"{clerk.Name} won't give you {clerk.FactionName} work while your relations with them are this poor.");
+            return;
+        }
+        var board = BoardFor(world, BoardClerk(clerk));
         var offers = a.Faction ? board.FactionOffers : board.Offers;
         if (board.Site != a.Site || a.Slot < 0 || a.Slot >= offers.Count) return;
         var offer = offers[a.Slot];
@@ -467,7 +533,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RadiantQuestsMod.Toast($"Not done yet: {q.Have}/{q.Need}.");
             return;
         }
-        if (ClerkInReach(world, h.Clerk) is not { } clerk) return;
+        if (ClerkInReach(world, h.Clerk, repOk: true) is not { } clerk) return;
+        if (WrongContact(clerk, !q.General) is { } wrong) { RadiantQuestsMod.Toast(wrong); return; }
         // Handed in where it was taken (his rule, 2026-11-24); a courier's parcel at its destination (its type checks).
         if (q.Kind != ItemQuestKinds.Courier && clerk.Site != q.Site)
         {

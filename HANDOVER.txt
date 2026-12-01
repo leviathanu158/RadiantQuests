@@ -261,6 +261,85 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+FACTION REWORK PLAN (agreed 2026-11-30, his "yeah lets do it"): build order 1) representatives + the guild pointing to them, 2) capture
+quests (General and Faction; real bounties via CrimeSystem.AssignBounty), 3) squad contracts (two clearly distinct buttons; "alone" only
+with one of yours near; a solo quest counts only its one character's blows, helpers turn it into a squad job at a squad's share),
+4) faction jobs (raids, army supplies, intelligence runs with ambushes), 5) big missions LAST (raids on outposts/towns with allied
+soldiers too weak to win alone, postponable, war warning, harsh failure, takeover of the raided place).
+
+STATE 0.15.0 (2026-11-30, step 1): FACTION REPRESENTATIVES. Each clerk town's representative is picked LIVE at every clerk scan (2 s):
+the leader of a squad of the town's CURRENT owner faction living in the town (a home building, so it stays in town): headquarters people
+first, then other homes (barracks, houses), then the owner's own shop/bar; never the clerk or an animal (GuildSystem.ScanReps; reps are
+ClerkInfo with Rep=true, Name, in the same _clerks list). Data-driven: a mod list that changes a town (new owner, new residents) just
+gets whoever lives there now. NO representative: the clerk gives faction work as before (failsafe); a rep who dies or leaves drops out
+at the next scan and the next one is picked. Faction work is accepted and handed in only at the rep (WrongContact), General work only
+at the clerk; the store, trial, rewards, reroll, rumours refuse a rep (ClerkInReach repOk). Right-click a rep: "<Faction> contracts"
+(walks over, talks): refused below guild rank C (FactionFromRank) or with relations below the setting "Representative: lowest
+relations" (RepMinRelation, -20), a line from them (Notices); else the window opens with the faction's work alone (no General tab,
+store or reroll; title "<Faction> contracts - <Name>, <Town>"). The clerk's faction tab becomes "<Faction> work: see <Name>": a message
+and a GOLD MAP MARKER on the rep for 10 minutes. Test channel "clerks" lists reps after clerks ("REP <name> for ..."); "open N" on a
+rep opens its window. SEEN at the Hub (Newrqtest): clerk Holy Nation Outlaws bartender, REP Gref ~900 units away. mod-check PASS.
+NOT CHECKED (his to look at): the menu row, the refusal lines, the window at the rep, the map marker.
+
+FACTION QUEST REWORK: HIS DIRECTION (2026-11-30, design in progress, nothing built):
+- Taking faction work must feel IMPACTFUL, like ENLISTING with the faction as a mercenary.
+- With the guild buildings later: the guild building offers General work (board or NPC) and a separate NPC runs the rep store. Faction
+  work comes from a REPRESENTATIVE of that faction in the town (a real NPC or one the mod adds: open). The representative refuses until
+  you have proven yourself (guild rank C) and then takes you on (his example lines are NOT to be used word for word).
+- Faction jobs: raids (kill groups of their enemies), supplying their army (armour, weapons, meds, food), delivering important
+  information (courier ambushed by the faction's enemies), plus unique missions (kill the leader of faction X, bring in a man with a
+  bounty on him for their nation). High variety AND high impact for the faction.
+- SQUADS: quests are balanced for one adventurer; Kenshi is often played with a squad. He wants suggestions (none chosen yet).
+HIS ANSWERS (2026-11-30, round 2):
+- Representative: a real faction NPC first, else one the mod places; turns you away before guild rank C and while relations are bad.
+  THE GUILD MUST POINT PLAYERS TO THEM, and the representative must NOT wander far.
+- "Signing on picks a side" (relations with the faction's enemies drop per job): unsure; it would have to be very slow and could be
+  tedious. Not decided.
+- "One faction at a time": LEFT OUT for now.
+- War effort: YES in spirit (not necessarily a bar): doing their quests earns a big mission, e.g. RAIDING A NEARBY ENEMY SETTLEMENT,
+  so the player impacts the world with a faction's help. ALLIED SOLDIERS join the big missions (needs a spawning framework). The player
+  must really make the impact (not accept and let the NPCs do it all). VERY HARSH consequences for failing; if the allied group dies,
+  consequences for the faction AND the player.
+- Capture: also a GENERAL quest: capture a named man with a bounty (scaled like loner quests); add a bounty to him if Meitou allows.
+- Squads: option A (the party that takes the quest; scaled enemies and pay) is best IF it is not annoying or painful for the player.
+  Faction quests should be hard enough that a group is recommended anyway (the allied soldiers help there).
+HIS ANSWERS (2026-11-30, round 3):
+- Relations with the raided faction drop by themselves when you fight them (Kenshi); such missions WARN first: "puts you at war with
+  faction X, are you sure?". Big missions are the player's TURNING POINTS (side-picking happens there, not per job).
+- Leader kills come WAY LATER. First: raids on small OUTPOSTS and towns. A RAIDED PLACE IS TAKEN OVER BY THE RAIDING FACTION, done
+  smartly (practical, logical, immersive; not cheap). Goal: through faction work the player can SLOWLY WHITTLE DOWN a faction.
+- Pulling your weight = the allied soldiers are NOT strong enough to win alone; the player's help is needed (failing is on the player).
+  Big missions can be POSTPONED (come back when your squad is stronger).
+- NO extra cost per fallen soldier. "The faction's posts are weaker for a while" only if compatible and robust.
+- Squad offer buttons must be clearly DISTINCT (no misclicks). "Take it alone" only when there really is one person near. Bringing
+  others into a solo quest afterwards: how to prevent or punish is open.
+- REMINDER (his core rule): robust, compatible, adaptable, reliable; failsafes so bugs never make play unfun; must work on a vanilla
+  save and a heavily modded one.
+FEASIBILITY (read 2026-11-30 in Meitou 0.24.5 docs/modding.md, commit 477e9c4; nothing built):
+- TOWN TAKEOVER: possible with public engine APIs. PopulationSystem.DefectSquad(world, squad, faction) moves a loaded NPC squad whole to
+  another faction (residents keep running the town); ApplyTownVersion(world, site, townId, keepResidents: true) swaps a town's TOWN
+  record without emptying it (refused while the town is loaded: do it off screen); HoldTown keeps the game from switching it back (not
+  saved: hold again at load); ITownSwitchObserver + RehomePlatoon for homeless platoons. PopulationSystem.RequestCampaign queues a
+  FACTION_CAMPAIGN against a town as dialogue does. AddWorldState claims a WORLD_EVENT_STATE (the game's own town overrides follow it;
+  but one claim per state across all mods, a clash refuses the whole mod: avoid claiming base states).
+  Data-driven route for "taken over": the raided town's own "override town" versions where the data has one for the raider; otherwise
+  DefectSquad of its surviving residents / a version of our choosing. Needs a design pass and in-game tests (off-screen only).
+- ALLIED SOLDIERS: SpawnPlatoon(template, ring, purse, maxMembers) + Platoon.ModTags; loaded they run their package; steer by orders,
+  SetSquadPackages/ChangeAi/StartContract (StartContract { AnyRange } = assault a target anywhere); HoldPlatoon/SendPlatoon move them off
+  screen; DespawnPlatoon removes them; IPlatoonObserver tells LostFight/Removed (allies wiped out). maxMembers lets us size the group.
+- BOUNTIES: CrimeSystem.AssignBounty(world, character, faction, amount) / ClearBounty; CharacterCold.Bounties; crime events report
+  Booked/Cleared; the game's own bounty turn-in (carry the body to the police: ArrestSystem PayBounty) exists. Capture quests feasible.
+- REPRESENTATIVE THAT STAYS: real residents keep their town and home; a placed one: SpawnPlatoon then SetSquadHome(squad, building key)
+  and SetSquadPackages (NPC squads take them too) so it lives in one building. Placement and package choice to test.
+
+The old note (catalog "has no region" wording) was fixed in source for the next build: such creatures already come as out-of-region quests.
+
+CHECK 0.14.9 ON HIS NEW MOD LIST (2026-11-30; he changed the list a lot): the test save is now Newrqtest (Hub bar, all stats 50; the
+old rqtestnew is gone; pass -Save Newrqtest). Quick test: loads with no errors, catalogs in 501 ms (112 hunts, 30 culls, 32 guild
+factions, 160 lairs), board opens at the Hub (Holy Nation Outlaws), 3-day variety survey fine on every rank (General and Faction boards;
+higher Faction ranks thin at E, as expected). 11 catalog notes: 4 modded animals and 2 vanilla targets with no home region (offered only
+when near), 5 Jackles.mod groups held back for a member named "_aggression test" (the failsafe working). Store not opened in this run.
+
 STATE 0.14.9 (2026-11-30, his call: with this many slots, fewer higher ranks): store slots two ranks up 1%, one up 5% (faction rank
 adds 0.2% / 0.5% per rank). mod-check PASS.
 

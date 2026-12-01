@@ -52,7 +52,8 @@ public sealed partial class GuildSystem
     void OpenHandIn(World world, CharacterId clerkId, int questId, bool quiet = false)
     {
         _handInClerk = clerkId;
-        if (_s.Quests.FirstOrDefault(x => x.Id == questId) is not { } q || ClerkInReach(world, clerkId) is not { } clerk) return;
+        if (_s.Quests.FirstOrDefault(x => x.Id == questId) is not { } q || ClerkInReach(world, clerkId, repOk: true) is not { } clerk) return;
+        if (WrongContact(clerk, !q.General) is { } wrong) { if (!quiet) RadiantQuestsMod.Toast(wrong); return; }
         if (q.Kind is not (ItemQuestKinds.Supply or ItemQuestKinds.Gear or ItemQuestKinds.Find))
         {
             HandInQuest(world, new HandIn(clerkId, questId) { Tick = world.Tick });
@@ -98,7 +99,7 @@ public sealed partial class GuildSystem
         int still = q.Need - q.Delivered;
         if (units < still)
         {
-            if (ClerkInReach(world, p.Clerk) is not { } clerk || clerk.Site != q.Site) return;
+            if (ClerkInReach(world, p.Clerk, repOk: true) is not { } clerk || clerk.Site != q.Site || WrongContact(clerk, !q.General) is not null) return;
             var taken = Access.TakePicked(world, picked, units);
             if (taken.Count == 0) return;
             q.Delivered += taken.Count;

@@ -37,7 +37,10 @@ public sealed class GuildUi : IUiExtension
     /// <summary>The pick window's ticked lines (keys), for the quest it was opened for; a quest id whose window was closed here.</summary>
     static readonly HashSet<string> s_picks = new(StringComparer.Ordinal);
     static int s_pickQuest = -1, s_pickClosed = -1;
-    string _move = "", _resize = "", _scale = "", _hint = "";
+    string _move = "", _resize = "", _scale = "", _hint = "", _findRep = "";
+    /// <summary>The town whose representative the clerk pointed you to, and until when (host clock): a gold map marker on them.</summary>
+    static int s_repMarkSite = -1;
+    static long s_repMarkUntil;
     /// <summary>A hint shown beside the pointer while it is over a control that has one (Meitou has no tooltips for mod controls).</summary>
     static (string Text, Vector2 At)? s_hint;
     /// <summary>The store window: open, the selected tile's slot (-1 none), the tile under the pointer and where.</summary>
@@ -105,6 +108,13 @@ public sealed class GuildUi : IUiExtension
         _tracker = r.RegisterStyle("tracker", new UiStyle { Background = new(0, 0, 0, 0.55f) });
 
         _close = r.RegisterAction("close", _ => s_open = false);
+        // The clerk points you to the faction's representative (his rule, 2026-11-30): who, and a marker on the map for a while.
+        _findRep = r.RegisterAction("findrep", a =>
+        {
+            s_repMarkSite = s_site;
+            s_repMarkUntil = Environment.TickCount64 + 10 * 60 * 1000;
+            RadiantQuestsMod.Toast(a.Argument);
+        });
         _tab = r.RegisterAction("tab", a => s_tab = a.Argument);
         // The store (his design, 2026-11-29): its own window beside the guild's, opened by the Store button; its stock is rolled (or kept) then.
         _storeOpen = r.RegisterAction("storeopen", _ =>
@@ -251,7 +261,7 @@ public sealed class GuildUi : IUiExtension
         s_walkingTo = default;
         s_clerk = clerk.Id;
         s_site = clerk.Site;
-        s_tab = "general";
+        s_tab = clerk.Rep ? "faction" : "general";
         s_storeOpen = false;
         s_rankTab = GuildSystem.View?.Rank ?? 0;
         Send(new OpenBoard(clerk.Id) { Tick = Tick });
@@ -331,11 +341,11 @@ public sealed class GuildUi : IUiExtension
         var view = v;
         if (!view.Clerks.TryGetValue(m.Target.Id, out var clerk)) return [];
         var selected = m.Selected.ToList();
-        return [new UiMenuVerb("Adventurers' Guild", () =>
+        return [new UiMenuVerb(clerk.Rep ? $"{clerk.FactionName} contracts" : "Adventurers' Guild", () =>
         {
             if (selected.Count == 0)
             {
-                RadiantQuestsMod.Toast("Select a character to talk to the guild clerk.");
+                RadiantQuestsMod.Toast(clerk.Rep ? $"Select a character to talk to {clerk.Name}." : "Select a character to talk to the guild clerk.");
                 return;
             }
             m.Enqueue(new Meitou.Simulation.Dialogue.TalkOrder(selected[0], clerk.Id) { Tick = m.Tick });
@@ -377,14 +387,33 @@ public sealed class GuildUi : IUiExtension
         {
             s_walkingTo = default;
             d.Leave();
-            OpenAt(clerk);
+            if (clerk.Rep) MeetRep(view, clerk);
+            else OpenAt(clerk);
             yield break;
         }
-        yield return new UiDialogueReply("I'm looking for guild work. (Adventurers' Guild)", () =>
+        yield return new UiDialogueReply(clerk.Rep ? $"The guild sent me. I'm here for {clerk.FactionName} contracts." : "I'm looking for guild work. (Adventurers' Guild)", () =>
         {
             d.Leave();
-            OpenAt(clerk);
+            if (clerk.Rep) MeetRep(view, clerk);
+            else OpenAt(clerk);
         });
+    }
+
+    /// <summary>
+    /// Talking to a faction's representative (his design, 2026-11-30): they turn you away until the guild vouches for you (guild rank C by
+    /// default) and while your relations with them are poor; otherwise their contracts open (the faction tab alone).
+    /// </summary>
+    static void MeetRep(GuildView view, ClerkInfo rep)
+    {
+        int from = Math.Clamp(RadiantQuestsMod.Settings.FactionFromRank, 0, Ranks.Top);
+        float relation = view.Factions.TryGetValue(rep.Faction, out var st) ? st.Relation : 0;
+        string? no = view.Rank < from
+            ? $"{rep.Name}: \"The guild hasn't put its name behind you yet. We hire their proven people, rank {Ranks.Name(from)} and up. Come back then.\""
+            : relation < RadiantQuestsMod.Settings.RepMinRelation
+                ? $"{rep.Name}: \"After what's passed between you and {rep.FactionName}? Mend that first, then we'll talk contracts.\""
+                : null;
+        if (no is not null) { Notices.Post(no); RadiantQuestsMod.Toast(no); return; }
+        OpenAt(rep);
     }
 
     /// <summary>The nearest groups of each hunt and kill quest's target, red, with the quest as label and tooltip.</summary>
@@ -397,6 +426,10 @@ public sealed class GuildUi : IUiExtension
         foreach (var q in view.Quests.Where(q => !q.MarkersHidden))
             foreach (var at in q.Targets)
                 yield return new UiMapMarker(at, "Character", colour, q.Text, $"Guild quest\t{q.Text}\nProgress\t{q.Have}/{q.Need}", 0, 1.2f);
+        if (s_repMarkSite >= 0 && Environment.TickCount64 <= s_repMarkUntil
+            && view.Clerks.Values.FirstOrDefault(c => c.Rep && c.Site == s_repMarkSite) is { } rep)
+            yield return new UiMapMarker(new Vector2(rep.Position.X, rep.Position.Z), "Character", new Vector4(0.95f, 0.78f, 0.25f, 1),
+                rep.Name, $"{rep.FactionName} representative\t{rep.Name}", 0, 1.2f);
     }
 
     #region Overlay
@@ -560,7 +593,8 @@ public sealed class GuildUi : IUiExtension
         int lv = win.Font;
         float s = win.Scale, line = Math.Max(30, 30 * s), small = 24 * s;
         var w = Frame("rq-window", "guild", win,
-            $"Adventurers' Guild  -  {clerk?.FactionName}{(clerk is { TownName.Length: > 0 } ? ", " + clerk.TownName : "")}", _close, out var body);
+            clerk?.Rep == true ? $"{clerk.FactionName} contracts  -  {clerk.Name}{(clerk.TownName.Length > 0 ? ", " + clerk.TownName : "")}"
+                : $"Adventurers' Guild  -  {clerk?.FactionName}{(clerk is { TownName.Length: > 0 } ? ", " + clerk.TownName : "")}", _close, out var body);
 
         string next = view.NextRankAt < 0 ? "top rank" : $"next rank at {view.NextRankAt}";
         body.Children.Add(Label("rq-rep", $"Guild rank {Ranks.Name(view.Rank)}{(view.Member ? $" ({GuildSystem.Title(view.Rank)})" : " (not a member yet)")}   ·   Rep to spend {view.Balance}   ·   Lifetime rep {view.Lifetime} ({next})",
@@ -582,8 +616,14 @@ public sealed class GuildUi : IUiExtension
 
         var tabs = Row("rq-tabs", line);
         bool storeTab = false;
-        tabs.Children.Add(Button("rq-tab-g", "General", _tab, "general", true, 150 * s, lv, !factionTab, line));
-        if (RadiantQuestsMod.Settings.FactionQuests)
+        bool atRep = clerk?.Rep == true;
+        var siteRep = atRep ? clerk : view.Clerks.Values.FirstOrDefault(c => c.Rep && c.Site == s_site);
+        if (!atRep) tabs.Children.Add(Button("rq-tab-g", "General", _tab, "general", true, 150 * s, lv, !factionTab, line));
+        if (!atRep && siteRep is not null && RadiantQuestsMod.Settings.FactionQuests)
+            tabs.Children.Add(Button("rq-tab-f", $"{clerk?.FactionName} work: see {siteRep.Name}", _findRep,
+                $"{clerk?.FactionName} hires through {siteRep.Name}, their representative here. Marked on your map. Right-click them for contracts.",
+                true, 300 * s, lv, false, line));
+        else if (RadiantQuestsMod.Settings.FactionQuests)
             tabs.Children.Add(factionOpen
                 ? Button("rq-tab-f", $"{clerk?.FactionName} work", _tab, "faction", true, 260 * s, lv, factionTab, line)
                 : new UiNode("rq-tab-f", UiNodeKind.Button)
@@ -596,8 +636,8 @@ public sealed class GuildUi : IUiExtension
                     Pointer = UiPointerEvents.Hover,
                 });
         // The rep store (his design, 2026-11-29): its own tab.
-        tabs.Children.Add(Button("rq-tab-s", "Store", _storeOpen, "", true, 120 * s, lv, s_storeOpen, line));
-        if (!storeTab && view.Boards.TryGetValue(s_site, out var bv))
+        if (!atRep) tabs.Children.Add(Button("rq-tab-s", "Store", _storeOpen, "", true, 120 * s, lv, s_storeOpen, line));
+        if (!atRep && !storeTab && view.Boards.TryGetValue(s_site, out var bv))
             tabs.Children.Add(Button("rq-reroll", $"New quests ({bv.RerollCost} rep)", _reroll, "", bv.RerollCost <= view.Balance, 220 * s, lv, false, line));
         body.Children.Add(tabs);
 

@@ -75,7 +75,7 @@ internal static class TestChannel
         var p = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var view = GuildSystem.View;
         long tick = RadiantQuestsMod.Context?.Tick ?? 0;
-        var clerks = view?.Clerks.Values.OrderBy(c => c.Site).ThenBy(c => c.Id.Slot).ToList() ?? [];
+        var clerks = view?.Clerks.Values.OrderBy(c => c.Rep).ThenBy(c => c.Site).ThenBy(c => c.Id.Slot).ToList() ?? [];
         int Arg(int i) => p.Length > i && int.TryParse(p[i], out int v) ? v : -1;
         void Send(Meitou.Simulation.SimCommand c) => RadiantQuestsMod.Context?.Enqueue(c);
 
@@ -83,7 +83,7 @@ internal static class TestChannel
         {
             case "clerks":
                 return clerks.Count == 0 ? "none loaded" : string.Join(" | ", clerks.Select((c, i) =>
-                    $"{i}: {c.FactionName} / {c.TownName} (site {c.Site}) at {c.Position.X:0},{c.Position.Z:0}"));
+                    $"{i}: {(c.Rep ? $"REP {c.Name} for " : "")}{c.FactionName} / {c.TownName} (site {c.Site}) at {c.Position.X:0},{c.Position.Z:0}"));
             case "open":
                 if (Arg(1) is var n && (n < 0 || n >= clerks.Count)) return "no such clerk";
                 s_openIndex = n;

@@ -20,8 +20,12 @@ public sealed partial class GuildSystem
 
     void Open(World world, CharacterId clerk)
     {
-        if (_clerks.TryGetValue(clerk, out var info)) BoardFor(world, info);
+        if (_clerks.TryGetValue(clerk, out var info)) BoardFor(world, BoardClerk(info));
     }
+
+    /// <summary>The town's clerk for a representative (the board is the town's, made from where its clerk stands), else the contact itself.</summary>
+    ClerkInfo BoardClerk(ClerkInfo contact) =>
+        !contact.Rep ? contact : _clerks.Values.Where(c => !c.Rep && c.Site == contact.Site).OrderBy(c => c.Id.Slot).FirstOrDefault() ?? contact;
 
     Board BoardFor(World world, ClerkInfo clerk)
     {

@@ -642,11 +642,11 @@ public sealed class Catalog
                 || h.Name.Contains("pet", StringComparison.OrdinalIgnoreCase))
                 notes.Add($"hunt '{h.Name.Trim()}' ({h.Id}) is named like a tame animal: it spawns somewhere wild with no friendly keeper; add it to \"tame\" if wrong");
             if (!HuntTemplates.GetValueOrDefault(h.Id, []).Any(t => TemplateRegions.ContainsKey(t)))
-                notes.Add($"hunt '{h.Name.Trim()}' ({h.Id}) has no region it naturally spawns in: offered only when enough are already near the town");
+                notes.Add($"hunt '{h.Name.Trim()}' ({h.Id}) has no region it naturally spawns in: offered when enough are near the town, or now and then as an out-of-region quest that brings it in");
         }
         foreach (var c in WarTargets)
             if (!CullTemplates.GetValueOrDefault(c.Id, []).Any(t => TemplateRegions.ContainsKey(t)))
-                notes.Add($"kill target '{c.Name.Trim()}' ({c.Id}) has no region it naturally spawns in: offered only when enough are already near the town");
+                notes.Add($"kill target '{c.Name.Trim()}' ({c.Id}) has no region it naturally spawns in: offered when enough are near the town, or now and then as an out-of-region quest that brings it in");
         // Rank coverage: each rank should have something to offer.
         for (int r = 0; r <= Ranks.Top; r++)
         {
