@@ -824,9 +824,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             {
                 if (choose(kinds.Where(k => k.Tier == tier)) is not { } best) continue;
                 int limit = tier == 0 && others ? cap / 2 : cap;
+                double share = goal;   // (his rule: own soldiers who meet the need go alone; "at most half" was tried and rejected)
                 double each = Math.Pow(best.Unit / Math.Max(0.01, defUnit), 2);
                 int n = 0;
-                while ((got < goal || count2 < SmallestForce) && count2 < limit) { got += each; count2++; n++; }
+                while ((got < share || count2 < SmallestForce) && count2 < limit) { got += each; count2++; n++; }
                 if (n > 0) made.Add((best, n));
                 if (got >= goal) break;
             }

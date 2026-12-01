@@ -261,6 +261,13 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.6-0.18.7 (2026-11-30): 0.18.6 tried "own soldiers fill at most half the strength" (so mercenaries bring numbers up when the own
+are very strong); HE REJECTED IT: own soldiers that meet the need go alone. 0.18.7 reverts it. Current rules: (1) own too WEAK: like-for-
+like would need more bodies than the cap -> re-planned with stronger mercenaries (Stack: 100 Outlaws + 67 Fog Hunters); (2) own too
+STRONG for even 3 to fit the strength budget -> left out, mercenaries like for like (Levi Ronin vs a Cannibal Village, rank S: 57 hired
+Bandit Variety soldiers of 17.5 vs 18). OPEN (his words: "we will have to figure out some other rules for if mercenaries are used
+instead"): when strong own soldiers that do fit come in very small numbers.
+
 STATE 0.18.5 (2026-11-30, his choices; mod-check PASS):
 - ALLY CAP AT SS = 200 (his rule, after the 532-ally Stack battle; AllyCap B 50, A 70, S 100, SS 200; the defender cap stays: none at SS).
   GuildSystem.PlanAllies: like for like first; when that can't reach two thirds of the strength within the cap, the plan is made again
