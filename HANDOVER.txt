@@ -273,6 +273,20 @@ GUILD HALLS AND DIALOGUE: HIS DECISIONS (2026-12-01, design round 1):
   ApplyTownVersion/HoldTown for town versions (refused while loaded); dialogue replies (max 4, UI) already used; map markers; PlaceSites is
   for the PLAYER's faction only (not usable for halls).
 
+GUILD HALLS: ROUND 2 (2026-12-01): his rules: ruins only if EMPTY (no people, animals or items), protected: lore/loot places, places with
+world states, places with people living there; the buildings must NOT look ruined, and it must be clear it's a guild building. Guild
+faction relation follows your RECENT RECORD (up with finished quests, down with failures/abandons, drifting back to friendly; many
+failures can make them hostile).
+- Data census (scratchpad sites tool: his load order, level Towns() placements + merged TOWN/SQUAD_TEMPLATE records): 381 placed towns;
+  119 ruins (type 4), 66 points of interest (type 9). A ruin's "residents" are mostly BUILDING templates (e.g. "_ruined empty building
+  (DEFAULT)", "lost armoury ruin" = nest loot), not people; people = templates with squad/squad2/leader/choosefrom/animals/slaves lists.
+  With his mods: 86 ruins have people living there, 9 loot, 2 world states: only 22 usable (Farm Ruin, Fallen Towers, Armoury Ruins,
+  Empty Labs, Ruined Mines, Ashland Dome Ruins, ...), unevenly spread (four labs together near -80000,87000). Loose level items not checked yet.
+- Ruins CAN stand again: a home whose resident template is not "building ruined" is set intact and laid out from its template's layout
+  names (docs buildings-production.md "Ruined by residents"; Meitou TownBuildings.Stand) - so a guild version of a ruin with our own
+  (not ruined) resident templates should stand its buildings up, furnished. Rename via TOWN "town name override" (Meitou applies it).
+  Needs a prototype in game.
+
 STATE 0.18.15 (2026-12-01, PAY CHECK, his choice "raise it about 1.5-2x"; build, mod-check PASS):
 - Kenshi's data with his mods (scratchpad paydump tool: loads his load order, reads CHARACTER bounty/wages and item values, rates bounty
   targets with Catalog.PersonUnit): 433 bounties, median 4900, p75 20000, famous 60000-100000; NPC wages median 2000/day. Bounty vs our pay
