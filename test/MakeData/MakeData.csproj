@@ -11,4 +11,7 @@
     <Reference Include="Meitou.Data"><HintPath>$(MeitouDir)\Meitou.Data.dll</HintPath></Reference>
     <Reference Include="Meitou.Core"><HintPath>$(MeitouDir)\Meitou.Core.dll</HintPath></Reference>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\Halls\HallRules.cs;..\..\src\Halls\HallPlan.cs;..\..\src\Halls\HallLevelFiles.cs;..\..\src\Halls\HallPlacer.cs" />
+  </ItemGroup>
 </Project>

@@ -261,6 +261,25 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+IN PROGRESS (2026-12-01, his OK: "upload the PR"; he asks Meitou himself if needed). NOTHING POSTED YET.
+- MEITOU PR (C:\KenshiDev\meitou-pr, his fork leviathanu158/MeitouClient, branch code-mod-level-layers off upstream master 1abe55e3b,
+  committed locally 6fd1eb9e0, NOT pushed): ModDataContext.AddLevelFile(name, FcsFile) + ModDataContext.Install; files go to
+  GameDatabase.CodeLevels (new CodeLevelFile record) and every WorldLevelData.Load(install, db) reads them as the mod's own layer right after
+  its leveldata folder (last for a mod not in the load order); NavContentHash takes their contents; call sites in WorldBoot.LoadLevels,
+  WorldObjects.Load, WorldFrame StartPoint, WorldGpuBuilder lamps/foliage, Program new-game start pass db. Docs: modding.md (data phase),
+  formats/zones.md (Mods). Tests: tests/Meitou.Tests/Modding/ModLevelFileTests.cs (3). Quick suite 1163 passed, 0 failed. Release build of
+  the client OK (src/Meitou.Game/bin/Release/net11.0/MeitouClient.exe). Meitou CONTRIBUTING: new systems "ask first"; he says the dev is fine
+  with PRs. PR text: use meitou-request-place-towns.md's why/what (update: the API is AddLevelFile, not PlaceTown).
+- MOD SIDE (uncommitted): src\Halls\ HallRules (shared placement rules), HallPlan (halls.json: setups + per-region candidate spots),
+  HallLevelFiles (FcsFiles from placed halls), HallPlacer (in-game choice from the player's world: weather/nests per region, towns/roads from
+  every layer's leveldata.level, buildings in nearby zone files, ground fit), HallsPhase (data phase glue; AddLevelFile/Install/CodeLevels by
+  reflection, so the mod still loads on today's Meitou, with no halls). RadiantQuestsMod implements IModDataPhase. test\MakeData now writes
+  data\halls.json (HallSites.Plan: every region, up to 10 spots 3000 apart, best first) + an in-game preview; data\leveldata deleted;
+  build.ps1 stages halls.json. A make-data run was going when the session ended: rerun test\make-data.ps1 (~5-10 min).
+- NEXT: rerun make-data; install; start the game with the PR's Release client (working dir C:\Kenshi_Meitou, MEITOU_DATA_DIR, KENSHI_PATH,
+  --windowed --load <save> --control-dir C:\Kenshi_Meitou\ctl) and check the log ("guild halls: N placed") and a hall in game; then push
+  the branch and open the PR (gh pr create --repo VlcekM/MeitouClient --head leviathanu158:code-mod-level-layers).
+
 HALL PLACEMENT DESIGN CHANGE (2026-12-01, his rules): halls must be placed WHEN A WORLD IS FIRST BUILT (new game or import), from the
 player's own world and mod list, never fixed in advance ("don't spawn the hall if x condition, find another place"; some randomness is
 fine). Nothing ever needs deleting. Static level files (what 0.18.16-0.18.21 ship) can't do that, and Meitou has no API for a mod to

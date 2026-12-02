@@ -8,6 +8,7 @@ using System.Numerics;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using RadiantQuests.Halls;
 
 static class GuildHall
 {
@@ -29,7 +30,7 @@ static class GuildHall
     ///   - "Open camp": the same four buildings without walls, for rough land: each nudged up to 120 to its flattest patch.
     /// Both are tried turned every 45 degrees (HallSites.Fit).
     /// </summary>
-    static List<HallSites.Layout> Layouts(GameInstall install, GameDatabase db, string kenshiRoot)
+    static List<HallLayout> Layouts(GameInstall install, GameDatabase db, string kenshiRoot)
     {
         var source = FcsReader.ReadFile(Path.Combine(install.DataDirectory, "newland", "leveldata", "rebirth", "zone.16.37.zone"));
         var origin = new Vector2(-71377.28f, 25375.996f);   // the Waystation's town centre
@@ -40,32 +41,32 @@ static class GuildHall
         var walls = frame.Where(i => IsWall(i.Target)).ToList();
         List<Vector2> Foot(string target) => HallSites.FootprintOf(db, kenshiRoot, target);
 
-        var compound = new List<HallSites.Piece>();
+        var compound = new List<HallPiece>();
         foreach (var inst in frame)
         {
             var off = new Vector2(inst.Position.X, inst.Position.Z) - origin;
             string name = inst.Target switch { LHouse => "Adventurers' Guild", StormHouse => "Guild Quartermaster", _ => db.Find(inst.Target)?.Name ?? "" };
             if (IsWall(inst.Target))
-                compound.Add(new(inst.Target, off, HallSites.Upright(inst.Rotation), name, HallSites.Kind.Wall, Foot(inst.Target),
+                compound.Add(new(inst.Target, off, HallRules.Upright(inst.Rotation), name, HallPieceKind.Wall, Foot(inst.Target),
                     Gate: name.Contains("Gate", StringComparison.OrdinalIgnoreCase)));
             else if (name.Contains("Turret", StringComparison.OrdinalIgnoreCase) && walls.Count > 0)
             {
                 var under = walls.OrderBy(w => Vector2.Distance(new Vector2(w.Position.X, w.Position.Z), new Vector2(inst.Position.X, inst.Position.Z))).First();
-                compound.Add(new(inst.Target, off, HallSites.Upright(inst.Rotation), name, HallSites.Kind.Turret, [Vector2.Zero],
+                compound.Add(new(inst.Target, off, HallRules.Upright(inst.Rotation), name, HallPieceKind.Turret, [Vector2.Zero],
                     OverWall: inst.Position.Y - under.Position.Y));
             }
-            else compound.Add(new(inst.Target, off, inst.Rotation, name, HallSites.Kind.House, Foot(inst.Target), Nudge: 30, Designed: true));
+            else compound.Add(new(inst.Target, off, inst.Rotation, name, HallPieceKind.House, Foot(inst.Target), Nudge: 30, Designed: true));
         }
         // (The shacks stay at the yard spots checked in game: nudged, one went into the wall - his report, 2026-12-01.)
-        compound.Add(new(CageShack, new Vector2(-250, -140), Quaternion.Identity, "Guild Cages", HallSites.Kind.House, Foot(CageShack), Designed: true));
-        compound.Add(new(CageShack, new Vector2(110, -50), Quaternion.Identity, "Guild Barracks", HallSites.Kind.House, Foot(CageShack), Designed: true));
+        compound.Add(new(CageShack, new Vector2(-250, -140), Quaternion.Identity, "Guild Cages", HallPieceKind.House, Foot(CageShack), Designed: true));
+        compound.Add(new(CageShack, new Vector2(110, -50), Quaternion.Identity, "Guild Barracks", HallPieceKind.House, Foot(CageShack), Designed: true));
 
-        var camp = new List<HallSites.Piece>
+        var camp = new List<HallPiece>
         {
-            new(LHouse, Vector2.Zero, Quaternion.Identity, "Adventurers' Guild", HallSites.Kind.House, Foot(LHouse), Nudge: 120),
-            new(StormHouse, new Vector2(300, 40), Quaternion.Identity, "Guild Quartermaster", HallSites.Kind.House, Foot(StormHouse), Nudge: 120),
-            new(CageShack, new Vector2(-60, 260), Quaternion.Identity, "Guild Cages", HallSites.Kind.House, Foot(CageShack), Nudge: 120),
-            new(CageShack, new Vector2(240, -220), Quaternion.Identity, "Guild Barracks", HallSites.Kind.House, Foot(CageShack), Nudge: 120),
+            new(LHouse, Vector2.Zero, Quaternion.Identity, "Adventurers' Guild", HallPieceKind.House, Foot(LHouse), Nudge: 120),
+            new(StormHouse, new Vector2(300, 40), Quaternion.Identity, "Guild Quartermaster", HallPieceKind.House, Foot(StormHouse), Nudge: 120),
+            new(CageShack, new Vector2(-60, 260), Quaternion.Identity, "Guild Cages", HallPieceKind.House, Foot(CageShack), Nudge: 120),
+            new(CageShack, new Vector2(240, -220), Quaternion.Identity, "Guild Barracks", HallPieceKind.House, Foot(CageShack), Nudge: 120),
         };
         return [new("Walled compound", true, compound), new("Open camp", false, camp)];
     }
@@ -118,67 +119,23 @@ static class GuildHall
     }
 
     /// <summary>Writes leveldata.level and the zone file into <paramref name="dir"/>.</summary>
-    public static void WriteLevel(GameInstall install, GameDatabase db, string dir)
+    /// <summary>
+    /// Writes the halls' plan (halls.json, beside the data file) and prints the halls this install's mod list would get in game
+    /// (HallPlacer: the same check the game makes). No level files are shipped: the game makes them (his rule, 2026-12-01).
+    /// </summary>
+    public static void WritePlan(GameInstall install, GameDatabase db, string dir)
     {
-        Directory.CreateDirectory(dir);
-        foreach (var old in Directory.GetFiles(dir)) File.Delete(old);
         string kenshiRoot = Path.GetDirectoryName(install.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
-        var halls = HallSites.Choose(install, db, Layouts(install, db, kenshiRoot));
-        using var hm = Meitou.Data.World.TerrainHeightmap.Open(install);
-        static (int X, int Z) ZoneOf(Vector2 p) => ((int)Math.Floor(p.X / 4608) + 32, (int)Math.Floor(p.Y / 4608) + 32);
+        var plan = HallSites.Plan(install, db, Layouts(install, db, kenshiRoot));
+        string path = Path.Combine(dir, HallPlan.FileName);
+        plan.Save(path);
+        Console.WriteLine($"wrote {path}: {plan.Regions.Count} regions, {plan.Regions.Sum(r => r.Spots.Count)} spots");
 
-        // The towns on the map: one entry each in the town list, with its state naming the zones its buildings lie in.
-        var list = new FcsRecord { RecordType = FcsRecordType.GamestateTownInstanceList, Name = "0", StringId = "0-townlist" };
-        var townStates = new List<FcsRecord>();
-        var zones = new SortedDictionary<(int, int), (FcsRecord List, List<FcsRecord> States)>();
-        var report = new List<string>();
-        for (int h = 0; h < halls.Count; h++)
-        {
-            var hall = halls[h];
-            string townId = $"{h + 1}-RadiantQuests-INGAME";
-            var townInstance = new FcsInstance { Id = townId, Target = TownId, Rotation = new Quaternion(0, 0, 0, 0),
-                Position = new Vector3(hall.Centre.X, hm.BuildingGroundAt(hall.Centre.X, hall.Centre.Y), hall.Centre.Y) };
-            townInstance.States.Add(townId + "-S5e");
-            list.Instances.Add(townInstance);
-            var townState = new FcsRecord { RecordType = FcsRecordType.GamestateTown, Name = "0", StringId = townId + "-S5e" };
-            townState.Ints["handC"] = 300; townState.Ints["handCS"] = StableInt("radiantquests hall " + (h + 1)); townState.Ints["handI"] = 0;
-            townState.Ints["handS"] = 0; townState.Ints["handTYPE"] = 13;
-            var hallZones = hall.Pieces.Select(p => ZoneOf(p.At)).Distinct().OrderBy(z => z).ToList();
-            townState.Ints["zones_count"] = hallZones.Count;
-            for (int i = 0; i < hallZones.Count; i++) { townState.Ints[$"zone_x_{i}"] = hallZones[i].X; townState.Ints[$"zone_y_{i}"] = hallZones[i].Z; }
-            townState.Strings["instance"] = townId;
-            townStates.Add(townState);
-
-            // Its buildings, each in the zone file of the zone it stands in (plain level states: the housing lays out the interiors).
-            for (int i = 0; i < hall.Pieces.Count; i++)
-            {
-                var piece = hall.Pieces[i];
-                var zone = ZoneOf(piece.At);
-                if (!zones.TryGetValue(zone, out var z))
-                    zones[zone] = z = (new FcsRecord { RecordType = FcsRecordType.InstanceCollection, Name = "0", StringId = "0-buildinglist" }, []);
-                int n = (h + 1) * 1000 + i + 1;
-                string id = $"{n}-RadiantQuests-INGAME";
-                var inst = new FcsInstance { Id = id, Target = piece.Target, Position = new Vector3(piece.At.X, piece.Y, piece.At.Y), Rotation = piece.Rotation };
-                inst.States.Add(id + "-S23");
-                z.List.Instances.Add(inst);
-                var st = new FcsRecord { RecordType = FcsRecordType.GamestateBuilding, Name = "0", StringId = id + "-S23" };
-                st.Bools["is complete"] = true; st.Bools["destroyed"] = false; st.Bools["is public day"] = true; st.Bools["is inside building"] = false;
-                st.Bools["foliage"] = false;
-                st.Ints["flags"] = 1; st.Ints["floornum"] = 0; st.Ints["version"] = 270;
-                st.Ints["handleC"] = zone.Item2 * 64 + zone.Item1 + 1; st.Ints["handleCS"] = 11111; st.Ints["handleI"] = 900000 + n;
-                st.Ints["handleS"] = StableInt("radiantquests building " + id); st.Ints["handleTYPE"] = 0;
-                st.Floats["player furniture Y offset"] = 0;
-                st.Strings["name"] = piece.Name; st.Strings["owner faction ID"] = FactionId;
-                st.Strings["residents template"] = ""; st.Strings["squad template"] = "";
-                z.States.Add(st);
-            }
-            report.Add($"{h + 1}\t{hall.Region}\t{hall.Layout}\t{hall.Centre.X:0}\t{hall.Centre.Y:0}\t{hall.Yaw}\t{hall.RoadDistance:0}\t{hall.Worst:0.0}");
-        }
-        Write(Path.Combine(dir, "leveldata.level"), [list, .. townStates]);
-        foreach (var ((zx, zz), z) in zones) Write(Path.Combine(dir, $"zone.{zx}.{zz}.zone"), [z.List, .. z.States]);
-        // (For tests and review: where every hall stands. Kept beside the tool, not shipped.)
-        File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "halls.txt"), ["hall\tregion\tsetup\tx\tz\tturn\troad\tworst", .. report]);
-        Console.WriteLine($"{halls.Count} halls written");
+        // A preview: the halls this install's mod list gets (the game's own check).
+        var modded = GameDatabase.Load(LoadOrder.FromInstall(install));
+        var (halls, report) = HallPlacer.Choose(HallPlan.Load(path)!, modded, install, []);
+        foreach (var line in report) Console.WriteLine("  in game: " + line);
+        Console.WriteLine($"  in game with this mod list: {halls.Count} halls");
     }
 
     static Quaternion BaseRotation(GameInstall install, string instanceId)

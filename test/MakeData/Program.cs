@@ -50,7 +50,9 @@ file.Records.Add(parcel);
 var install = Meitou.Content.GameInstall.Open(args[0]);
 var db = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(install));
 file.Records.AddRange(GuildHall.Records(db));
-GuildHall.WriteLevel(install, db, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!, "leveldata"));
+var dataDir = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
+if (Directory.Exists(Path.Combine(dataDir, "leveldata"))) Directory.Delete(Path.Combine(dataDir, "leveldata"), true);   // (0.18.16-0.18.21 shipped fixed halls)
+GuildHall.WritePlan(install, db, dataDir);
 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(args[1]))!);
 FcsWriter.WriteFile(file, args[1]);
 // Read it back: the file must load as the game would.

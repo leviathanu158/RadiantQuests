@@ -7,8 +7,11 @@ using Meitou.Simulation;
 
 namespace RadiantQuests;
 
-public sealed class RadiantQuestsMod : IMod
+public sealed class RadiantQuestsMod : IMod, IModDataPhase
 {
+    /// <summary>The data phase: the guild halls are placed from the player's own world and mod list (Halls\HallsPhase).</summary>
+    public void EditData(ModDataContext context) => Halls.HallsPhase.Run(context);
+
     static ModContext? s_ctx;
 
     /// <summary>The player's settings (the page writes them; the world copies what it needs each tick).</summary>
