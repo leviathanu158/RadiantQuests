@@ -15,7 +15,7 @@ $workshop = Join-Path (Split-Path (Split-Path $launcher.KenshiPath)) "workshop\c
 foreach ($root in @((Join-Path $launcher.KenshiPath "mods"), $workshop)) {
     if (Test-Path $root) { Get-ChildItem $root -Recurse -Depth 1 -Filter *.mod -File -ErrorAction SilentlyContinue | ForEach-Object { [void]$installed.Add($_.Name) } }
 }
-$rows = foreach ($save in Get-ChildItem (Join-Path $env:LOCALAPPDATA "Meitou\save") -Directory) {
+$rows = foreach ($save in Get-ChildItem (Join-Path $(if (Test-Path (Join-Path $launcher.InstallFolder "save")) { $launcher.InstallFolder } else { Join-Path $env:LOCALAPPDATA "Meitou" }) "save") -Directory) {
     $file = Join-Path $save.FullName "quick.save"
     if (-not (Test-Path $file)) { continue }
     $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file))

@@ -11,6 +11,9 @@ $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $D = "C:\Kenshi_Meitou\ctl"
 $launcher = Get-Content (Join-Path $env:LOCALAPPDATA "Meitou\launcher.json") -Raw | ConvertFrom-Json
+# Meitou's data folder (saves, settings): the launcher moves it to its install folder (MEITOU_DATA_DIR) when the player chose one
+# (his launcher did, 2026-12-01); else the per-user folder.
+$dataDir = if (Test-Path (Join-Path $launcher.InstallFolder "save")) { $launcher.InstallFolder } else { Join-Path $env:LOCALAPPDATA "Meitou" }
 $version = Get-ChildItem (Join-Path $launcher.InstallFolder "versions") -Directory | Sort-Object Name -Descending | Select-Object -First 1
 $log = Join-Path $version.FullName "log.txt"
 $shots = Join-Path $here "shots"; New-Item -ItemType Directory -Force $shots | Out-Null
@@ -42,11 +45,12 @@ if (-not $NoStart) {
     Remove-Item "$D\cmd", "$D\out", "$D\rq.cmd", "$D\rq.out" -ErrorAction SilentlyContinue
     $env:KENSHI_PATH = $launcher.KenshiPath
     $env:RADIANTQUESTS_TEST_DIR = $D
+    $env:MEITOU_DATA_DIR = $dataDir
     # Manual Combat off for the run (his request, 2026-11-24: Su won't fight on the test's orders with it on); back on once the world is up.
     & (Join-Path $here "manual-combat.ps1") -On
     if (-not $WithManualCombat) { & (Join-Path $here "manual-combat.ps1") -Off }
-    Start-Process -FilePath (Join-Path $version.FullName "MeitouClient.exe") -WorkingDirectory (Join-Path $env:LOCALAPPDATA "Meitou") `
-        -ArgumentList @("--windowed", "--load", "`"$(Join-Path $env:LOCALAPPDATA "Meitou\save\$Save")`"", "--control-dir", "`"$D`"") | Out-Null
+    Start-Process -FilePath (Join-Path $version.FullName "MeitouClient.exe") -WorkingDirectory $dataDir `
+        -ArgumentList @("--windowed", "--load", "`"$(Join-Path $dataDir "save\$Save")`"", "--control-dir", "`"$D`"") | Out-Null
     Write-Host "started $($version.Name) with save $Save; loading..."
 }
 $t0 = Get-Date

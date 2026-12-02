@@ -261,6 +261,23 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.18 (2026-12-01): WALLED COMPOUND (his round-4 choices; picture test\shots\guild-hall-compound.png). VERIFIED IN GAME: 8 squads,
+35 people, all four crews housed (5 at home in 4 of 5 houses), nothing clipping (checked by screenshot from two sides). mod-check PASS.
+- Frame: the base Waystation's walls, gate, connectors, ramps, turrets and wind generator, about 700 across (his rule: compact). Hall =
+  L-House (secretary's bar), store = Old Storm House (quartermaster), Cage keeper (TEMPLATE 6, from "slave cage shack", layout Cages) and
+  Guild Guards (TEMPLATE 7, from Flotsam Guards: 4 Ninja Guards, AI "Guard town", layout Residential Small) in two Small Shacks
+  (4092-TwoStorey.mod) in the yard. The Watchtower first tried is ~250 across: it filled the yard and pressed into the wall.
+- HEIGHTS (his rule: no floating, no clipping): every piece stands on its own ground (instance Y 0); turrets keep their height over the
+  wall they stood on. Copying the Waystation's height profile onto other ground was tried: pieces ended up to 57 units off. So the SPOT
+  must be flat: MakeData FindSpot picks the flattest dry spot (rise across a radius-450 grid every 50, MostRise 40, >= 3000 from any
+  town; heightmap building ground <= 100.5 = water). Near the Hub the best is -59785,9098 (rise 21.7), zone 19.33.
+- Turrets were not seen in the pictures: check whether they stand (later).
+- TEST SCRIPTS: his launcher moved Meitou's data (saves, meitou.user.json) to its install folder C:\Kenshi_Meitou (MEITOU_DATA_DIR,
+  2026-12-01): quick.ps1/scenario.ps1/pick-save.ps1 now use <InstallFolder> when it has a "save" folder (working dir + MEITOU_DATA_DIR);
+  mod-check: run in C:\Kenshi_Meitou with MEITOU_DATA_DIR set and the save path C:\Kenshi_Meitou\save\<name>.
+- NEXT (his note): rules for how the "Adventurers' Guild" faction behaves (relations, hostility, guards, recovery) and everything a custom
+  faction needs; then per-region spots near roads with failsafes; then the guild's own staff and dialogue.
+
 GUILD HALLS: ROUND 4 (2026-12-01, his decisions after seeing the prototype: he likes the look and the lively crowd):
 - Staff at every hall: SECRETARY (work, hand-ins, trials, points to reps), QUARTERMASTER (rep store), CAGE KEEPER (capture hand-ins,
   cages); GUILD HIRELINGS (paid in rep) only "a chance"; others maybe later.

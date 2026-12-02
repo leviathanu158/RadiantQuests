@@ -43,7 +43,7 @@ var file = new FcsFile
     Version = 1,
     Author = "RadiantQuests",
     Description = "Radiant Quests for Meitou (code mod): repeatable guild quests, rep and ranks. Holds the Guild Parcel item and the Adventurers' Guild hall.",
-    NextId = 6,
+    NextId = 8,
 };
 file.Records.Add(parcel);
 // The guild hall prototype (GuildHall.cs): the guild's faction, the hall's town and crews, and its level files beside the data file.

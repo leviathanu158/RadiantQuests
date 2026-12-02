@@ -11,6 +11,9 @@ if (-not $Save) { $Save = "rqtestnew" }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $D = "C:\Kenshi_Meitou\ctl"
 $launcher = Get-Content (Join-Path $env:LOCALAPPDATA "Meitou\launcher.json") -Raw | ConvertFrom-Json
+# Meitou's data folder (saves, settings): the launcher moves it to its install folder (MEITOU_DATA_DIR) when the player chose one
+# (his launcher did, 2026-12-01); else the per-user folder.
+$dataDir = if (Test-Path (Join-Path $launcher.InstallFolder "save")) { $launcher.InstallFolder } else { Join-Path $env:LOCALAPPDATA "Meitou" }
 $version = Get-ChildItem (Join-Path $launcher.InstallFolder "versions") -Directory | Sort-Object Name -Descending | Select-Object -First 1
 $log = Join-Path $version.FullName "log.txt"
 function Agent([string]$cmd, [double]$timeout = 15) { (& "$here\agent.ps1" -Timeout $timeout $cmd.Split(' ')) -join '' }
@@ -27,8 +30,9 @@ if (-not $NoStart) {
     Remove-Item "$D\cmd", "$D\out", "$D\rq.cmd", "$D\rq.out" -ErrorAction SilentlyContinue
     $env:KENSHI_PATH = $launcher.KenshiPath
     $env:RADIANTQUESTS_TEST_DIR = $D
-    Start-Process -FilePath (Join-Path $version.FullName "MeitouClient.exe") -WorkingDirectory (Join-Path $env:LOCALAPPDATA "Meitou") `
-        -ArgumentList @("--windowed", "--load", "`"$(Join-Path $env:LOCALAPPDATA "Meitou\save\$Save")`"", "--control-dir", "`"$D`"") | Out-Null
+    $env:MEITOU_DATA_DIR = $dataDir
+    Start-Process -FilePath (Join-Path $version.FullName "MeitouClient.exe") -WorkingDirectory $dataDir `
+        -ArgumentList @("--windowed", "--load", "`"$(Join-Path $dataDir "save\$Save")`"", "--control-dir", "`"$D`"") | Out-Null
     Write-Host "started $($version.Name) with save $Save"
 }
 $t0 = Get-Date
