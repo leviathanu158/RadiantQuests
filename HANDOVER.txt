@@ -261,13 +261,26 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.20.3 (2026-12-02, his design: squad or solo asked only when it matters; who goes is chosen EVERY time):
+- Each offer slot has two replies with the same live text: the solo one (condition SquadPossible 0: taken at once, as before) and the
+  squad one (SquadPossible 1 = the quest type takes squads AND 2+ of yours stand within PartyReach 700 of the clerk). The squad one asks
+  "Just you, or the lot of you?" (PickOffer remembers the board slot, _chosenSlot, hashed):
+  "Just me." (TakeChosen) takes it solo -> TakeYes/TakeNo; "All of us." (PartyPick) -> "Choose who goes, then. I'll put the names down.",
+  the talk ends and the guild window opens with the portrait picker for that offer, everyone of yours nearby ticked (view PartyPick +
+  PartyPickStamp; GuildUi.Frame acts on a new stamp, never on one from a load).
+- Ids 70-92 (SquadOffers 70-77, SquadConditions 78-85, SquadAsk 86, JustMe 87, AllOfUs 88, ChooseWho 89, actions 90-92);
+  codes SquadPossible 47307, PickOffer 47315, TakeChosen 47316, PartyPick 47317.
+- VERIFIED IN GAME (Newrqtest, Border Zone hall): alone -> the offer is taken directly (refused: not a member yet); with 3 of yours ->
+  "1. Just me. / 2. All of us."; "All of us." -> window with "Choose your squad", the offer, 3 portraits ticked, "Take with 3"
+  (screenshot). "Just me." not clicked through (same take path as the solo reply). mod-check PASS.
+
 STATE 0.20.2 (2026-12-02, his notes on 0.20.1):
 - Faction reps at a hall: NO count limit (was 6): every faction's nearest town/village within RepReach 45000.
 - Hall placement: KEEP as is (his call: "near the main towns" doesn't work, regions hold several factions with different main towns).
 - Cage master (his rule): captives handed in must eventually disappear (cages must not fill up, especially with spawned capture targets).
   Today a capture hand-in despawns the wanted man at once ("taken away"); when captives go to the cage master, they are caged and taken
   away (removed) after a while. Use Kenshi's own prisoner logic where it fits.
-- Squad vs solo in dialogue: OPEN, design with him (his idea: two choices up front, "solo work" / "squad work"; no item quests for squads).
+- Squad vs solo in dialogue: DONE in 0.20.3 (asked only when relevant; "All of us." always opens the picker).
 
 STATE 0.20.1 (2026-12-02, his list after loading mctest):
 - "No hall in the Border Zone": the halls were there (he opened a hall clerk's window 3 times); the Border Zone hall stands at -58823,26458,

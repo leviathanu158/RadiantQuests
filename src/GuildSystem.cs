@@ -90,6 +90,9 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public HandInView? HandIn { get; init; }
     /// <summary>The guild conversation's offer texts (reply slot order) and a counter that changes with them (GuildSystem.Talk).</summary>
     public IReadOnlyList<string> TalkTexts { get; init; } = [];
+    /// <summary>"All of us." in the guild conversation: the clerk, site and board slot the portrait picker opens for, and its counter.</summary>
+    public (CharacterId Clerk, int Site, int Slot) PartyPick { get; init; }
+    public long PartyPickStamp { get; init; }
     public long TalkStamp { get; init; }
 }
 
@@ -1733,6 +1736,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             Store = _storeClerk != CharacterId.None && _clerks.TryGetValue(_storeClerk, out var storeClerk) ? StoreViewOf(world, storeClerk) : null,
             TalkTexts = _talkTexts,
             TalkStamp = _talkStamp,
+            PartyPick = _partyPick,
+            PartyPickStamp = _partyPickStamp,
         });
     }
 
@@ -1742,6 +1747,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         HashDefeats(ref hasher);
         hasher.Add(_tookIt);
         hasher.Add(_talkRank);
+        hasher.Add(_chosenSlot);
     }
 
     static readonly JsonSerializerOptions s_json = new() { IncludeFields = true };

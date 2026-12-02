@@ -35,6 +35,13 @@ public sealed partial class GuildSystem
     /// <summary>The rank picked in the conversation ("Rank X work."), -1 none (hashed).</summary>
     int _talkRank = -1;
 
+    /// <summary>The board slot of the offer picked before "Just you, or the lot of you?" (-1 none, hashed).</summary>
+    int _chosenSlot = -1;
+
+    /// <summary>"All of us.": the clerk, site and board slot for the portrait picker, and a counter the interface watches (display only).</summary>
+    (CharacterId Clerk, int Site, int Slot) _partyPick;
+    long _partyPickStamp;
+
     /// <summary>Condition: the take just made went through.</summary>
     public static bool TookIt(DialogueCheck check) => check.Matches(Of(check.World)?._tookIt == true);
 
@@ -59,6 +66,49 @@ public sealed partial class GuildSystem
     {
         if (Of(check.World) is not { } g || g.TalkClerk(check.Subject, check.Speaker) is not { } clerk) return check.Matches(false);
         return check.Matches(g.TalkBoard(check.World, clerk).Any(o => o.Rank == check.Condition.Tag));
+    }
+
+    /// <summary>Condition: the offer in slot <c>tag</c> takes a squad and others of yours stand by the clerk (so "Just you, or the lot of you?").</summary>
+    public static bool SquadPossible(DialogueCheck check)
+    {
+        if (Of(check.World) is not { } g || g.TalkClerk(check.Subject, check.Speaker) is not { } clerk) return check.Matches(false);
+        var offers = g.TalkOffers(check.World, clerk);
+        int k = check.Condition.Tag;
+        return check.Matches(k >= 0 && k < offers.Count && QuestTypes.Of(offers[k].Kind)?.Squads == true && clerk.Party >= 2);
+    }
+
+    /// <summary>Effect: an offer that a squad could take was picked: kept for "Just me." / "All of us.".</summary>
+    public static void PickOffer(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g || g.TalkClerk(act.Speaker, act.Target) is not { } clerk) return;
+        var offers = g.TalkOffers(act.World, clerk);
+        int k = act.Effect.Value;
+        g._chosenSlot = k >= 0 && k < offers.Count ? offers[k].Slot : -1;
+    }
+
+    /// <summary>Effect: "Just me." - the picked offer taken solo, as the window's Take.</summary>
+    public static void TakeChosen(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g) return;
+        try
+        {
+            g._tookIt = false;
+            if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk || g._chosenSlot < 0) return;
+            var site = g.BoardClerk(clerk).Site;
+            g.Accept(act.World, new AcceptOffer(clerk.Id, site, g._chosenSlot) { Tick = act.World.Tick });
+            g._tookIt = g._s.Boards.FirstOrDefault(b => b.Site == site && b.Day == g.Period(act.World))?.Offers.FirstOrDefault(o => o.Slot == g._chosenSlot)?.Taken == true;
+            g.Publish(act.World);
+        }
+        catch (Exception e) { RadiantQuestsMod.LogException("talk: take chosen", e); }
+    }
+
+    /// <summary>Effect: "All of us." - the portrait picker opens for the picked offer when the talk ends (who goes is chosen every time).</summary>
+    public static void PartyPick(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g || g.TalkClerk(act.Speaker, act.Target) is not { } clerk || g._chosenSlot < 0) return;
+        g._partyPick = (clerk.Id, g.BoardClerk(clerk).Site, g._chosenSlot);
+        g._partyPickStamp++;
+        g.Publish(act.World);
     }
 
     /// <summary>Condition: the rank picked is within your standing.</summary>

@@ -57,7 +57,7 @@ static class Talk
             Does(reply, TalkIds.ActPickRank, k);
             records.Add(Condition(TalkIds.RankConditions[k], $"RQ rank {RankNames[k]} offered", TalkIds.RankOffered, tag: k));
         }
-        string[] offerChoices = [.. TalkIds.Offers, TalkIds.SomethingElse, TalkIds.NothingForMe];
+        string[] offerChoices = [.. TalkIds.Offers, .. TalkIds.SquadOffers, TalkIds.SomethingElse, TalkIds.NothingForMe];
         When(Line(TalkIds.RankAllowedLine, "RQ rank allowed", Me, "Here's what's on the board.", offerChoices), TalkIds.CondRankAllowed, 1);
         When(Line(TalkIds.RankLockedLine, "RQ rank locked", Me, "That's above your standing. Prove yourself on lighter work first.", rankChoices),
             TalkIds.CondRankLocked, 0);
@@ -66,16 +66,27 @@ static class Talk
         Line(TalkIds.SomethingElse, "RQ something else", Target, "Something else.", TalkIds.WorkIntro);
         for (int k = 0; k < TalkIds.Offers.Length; k++)
         {
+            // Solo (no squad possible here): taken at once.
             var offer = Line(TalkIds.Offers[k], $"RQ offer {k + 1}", Target, $"(offer {k + 1})", TalkIds.TakeYes, TalkIds.TakeNo);
-            When(offer, TalkIds.OfferConditions[k]);
+            offer.References["conditions"] = [new FcsReference(TalkIds.OfferConditions[k], 1, 0, 0), new FcsReference(TalkIds.SquadConditions[k], 0, 0, 0)];
             Does(offer, TalkIds.ActTake, k);
             records.Add(Condition(TalkIds.OfferConditions[k], $"RQ offer {k + 1} open", TalkIds.OfferOpen, tag: k));
+            // A squad could go: asked "Just you, or the lot of you?".
+            var squad = Line(TalkIds.SquadOffers[k], $"RQ offer {k + 1} squad", Target, $"(offer {k + 1})", TalkIds.SquadAsk);
+            squad.References["conditions"] = [new FcsReference(TalkIds.OfferConditions[k], 1, 0, 0), new FcsReference(TalkIds.SquadConditions[k], 1, 0, 0)];
+            Does(squad, TalkIds.ActPickOffer, k);
+            records.Add(Condition(TalkIds.SquadConditions[k], $"RQ offer {k + 1} squad possible", TalkIds.SquadPossible, tag: k));
         }
         // The answer follows the take (the effect runs before the answer is picked): taken, or refused (the guild's message says why).
         When(Line(TalkIds.TakeYes, "RQ take yes", Me, "Then it's yours. Don't make the guild regret it."), TalkIds.CondTookIt, 1);
         When(Line(TalkIds.TakeNo, "RQ take no", Me, "Not that one. Not for you, not yet."), TalkIds.CondRefused, 0);
         records.Add(Condition(TalkIds.CondTookIt, "RQ took it", TalkIds.TookIt, tag: 0));
         records.Add(Condition(TalkIds.CondRefused, "RQ refused", TalkIds.TookIt, tag: 0));
+
+        Line(TalkIds.SquadAsk, "RQ squad ask", Me, "Just you, or the lot of you?", TalkIds.JustMe, TalkIds.AllOfUs);
+        Does(Line(TalkIds.JustMe, "RQ just me", Target, "Just me.", TalkIds.TakeYes, TalkIds.TakeNo), TalkIds.ActTakeChosen);
+        Does(Line(TalkIds.AllOfUs, "RQ all of us", Target, "All of us.", TalkIds.ChooseWho), TalkIds.ActPartyPick);
+        Line(TalkIds.ChooseWho, "RQ choose who", Me, "Choose who goes, then. I'll put the names down.");
 
         // Trials (his request, 2026-12-02: a line for the trial, and giving it up through the clerk).
         var join = Line(TalkIds.JoinReply, "RQ join", Target, "I want to join the guild.", TalkIds.TrialYes, TalkIds.TrialNo);
@@ -105,6 +116,9 @@ static class Talk
         records.Add(Action(TalkIds.ActPickRank, "RQ pick rank", effect: TalkIds.PickRank));
         records.Add(Action(TalkIds.ActTakeTrial, "RQ take trial", effect: TalkIds.TakeTrial));
         records.Add(Action(TalkIds.ActGiveUpTrial, "RQ give up trial", effect: TalkIds.GiveUpTrial));
+        records.Add(Action(TalkIds.ActPickOffer, "RQ pick offer", effect: TalkIds.PickOffer));
+        records.Add(Action(TalkIds.ActTakeChosen, "RQ take chosen", effect: TalkIds.TakeChosen));
+        records.Add(Action(TalkIds.ActPartyPick, "RQ party pick", effect: TalkIds.PartyPick));
         return records;
     }
 

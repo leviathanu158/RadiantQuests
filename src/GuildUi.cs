@@ -64,6 +64,19 @@ public sealed class GuildUi : IUiExtension
                 s_talkStamp = v.TalkStamp;
                 s_reg?.RefreshText();
             }
+            // "All of us." in the guild conversation: the guild window with the portrait picker, everyone of yours nearby ticked.
+            if (GuildSystem.View is { } pv && pv.PartyPickStamp != s_partyPickStamp)
+            {
+                bool first = s_partyPickStamp < 0;
+                s_partyPickStamp = pv.PartyPickStamp;
+                if (!first && pv.Clerks.TryGetValue(pv.PartyPick.Clerk, out var pickClerk))
+                {
+                    OpenAt(pickClerk);
+                    s_partySlot = pv.PartyPick.Slot;
+                    s_party.Clear();
+                    foreach (var y in YoursBy(pickClerk).Take(GuildSystem.MostParty)) s_party.Add(y.Id);
+                }
+            }
         }
         catch { s_yours = []; }
     }
@@ -92,6 +105,9 @@ public sealed class GuildUi : IUiExtension
     static UiRegistration? s_reg;
     static long s_talkStamp = -1;
 
+    /// <summary>The last "All of us." the interface acted on (-1: none seen yet, so an old one from a load isn't acted on).</summary>
+    static long s_partyPickStamp = -1;
+
     /// <summary>
     /// The guild conversation's offer replies (GuildSystem.Talk): their text is the offer, put in as shown (the data line says "(offer k)").
     /// Display only; asked on any thread, so it reads only the published view.
@@ -100,6 +116,7 @@ public sealed class GuildUi : IUiExtension
     {
         if (t.Kind != Meitou.Localisation.ShownTextKind.DialogueLine) return null;
         int k = Array.IndexOf(Talk.TalkIds.Offers, t.Key);
+        if (k < 0) k = Array.IndexOf(Talk.TalkIds.SquadOffers, t.Key);
         return k >= 0 && GuildSystem.View is { } v && k < v.TalkTexts.Count ? v.TalkTexts[k] : null;
     }
 
