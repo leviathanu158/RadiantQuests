@@ -261,6 +261,14 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+GUILD HALLS: ROUND 4 (2026-12-01, his decisions after seeing the prototype: he likes the look and the lively crowd):
+- Staff at every hall: SECRETARY (work, hand-ins, trials, points to reps), QUARTERMASTER (rep store), CAGE KEEPER (capture hand-ins,
+  cages); GUILD HIRELINGS (paid in rep) only "a chance"; others maybe later.
+- WALLED COMPOUND with a gate and GUILD GUARDS (they hold off raiders/animals; if the guild turns hostile, they're who you face).
+- Spot: NEAR A ROAD is ideal, but FAILSAFES ARE A MUST: the spot must be walkable and nothing may clip into the ground.
+- Bar hirelings: the base bar groups (recruits 2 x 50%, mercenaries always) stood outside in the first test; not being there 100% of the
+  time is fine (later: maybe gather them inside).
+
 STATE 0.18.17 (2026-12-01, a player's report: the trial said "No Painted Tribe around anymore. Pick another quest." on every try at one
 town, fine at another): the trial takes the easiest (entry) or nearest-Medium (rank) pick with NO reroll, so a pick whose people can't be
 brought in there (SpawnNear fails, none standing near) failed the same way every time. TakeTrial now tries up to 6 different picks
