@@ -261,6 +261,26 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.20 (2026-12-01): 15 GUILD HALLS ACROSS THE MAP (his rules: 8-10, then "make the limit 15"; not too close to each other;
+near roads; failsafes; several setups; a guild HQ "small town" LATER). List: test\halls.txt (region, setup, x, z, turn, road distance).
+VERIFIED IN GAME: Border Zone compound (-58599,22670) and Fog Islands open camp (-71325,-40283) stand and fill (8 squads, 35-39 people;
+picture test\shots\guild-hall-border-zone.png). mod-check PASS.
+- Tool: test\MakeData\HallSites.cs (offline, at build time only: the halls ship as level data; nothing heavy runs on players' machines).
+  Regions = BIOME_GROUPs (Meitou BiomeMap.Create(db, WeatherAreas.Load): 64x64 cells of 4608). Busiest regions first (most road points),
+  at most MostHalls 15, HallSpacing 42000 between halls, TownClearance 3000 from any placed town, centre 500+ from a road; candidates
+  beside the region's roads (both sides, 600/1000/1500 out, every 3rd road point) then a grid over its land; each setup tried turned every
+  45 degrees; score: walled first, then near a road, then walls nearest their ground. Result: 11 walled compounds, 4 open camps; Heng
+  got none (its spots were all near another hall or a town). Run time ~2 min.
+- Setups (GuildHall.Layouts): "Walled compound" (Waystation frame; houses at the frame's own spots are trusted, "Designed", nudge 30)
+  and "Open camp" (hall at 0,0, store 300,40, shacks -60,260 and 240,-220; each house nudged up to 120 to its flattest patch; no house
+  overlapping another (bounding circle 0.75 x footprint radius) or within its radius + 150 of a road). Walls: ONE ring height, as near
+  the gate's ground as allowed (gate within GateStep 8 of its ground; every wall footprint point at most WallSink 8 below the ring and at
+  most WallLift 30 above its ground), walls at least 120 from any road point.
+- One TOWN record serves every hall; ids: town n-RadiantQuests-INGAME (n = hall), buildings (hall*1000+i)-RadiantQuests-INGAME in the
+  zone file of the zone each stands in; the town state lists every zone its buildings touch.
+- NEXT: the runtime failsafe (each hall checked against the player's world at load; a backup spot per region shipped switched off,
+  switched on when the first is spoiled by a map mod); then the guild faction's rules; then staff/dialogue; HQ later.
+
 STATE 0.18.19 (2026-12-01): WALLS THAT WORK ON UNEVEN GROUND (his report: walls each set on their own ground sank and their walkways
 couldn't be walked; his rule: walls must be done robustly, and must stand IN the ground). Pictures: test\shots\guild-hall-compound.png,
 guild-hall-walkway.png. VERIFIED IN GAME: level ring, gate on the ground, walkways continuous; Su climbed the east ramp onto the walkway
