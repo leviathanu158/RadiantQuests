@@ -23,6 +23,52 @@ static class HallSites
     /// <summary>A hall's centre this far from a road at least (not on it), and how far out from a road candidates are tried.</summary>
     static readonly float[] RoadOffsets = [600, 1000, 1500];
 
+    /// <summary>
+    /// The most of the time a region's weather may be harmful (his rule, 2026-12-01: "there cannot be a guild hall in the fog, the fog kills
+    /// people over time"): acid rain, burning, strikes. Poison gas: never. Measured over the base game and his mods: gas regions are gassed
+    /// all the time; acid regions 6-50%; a weather mod's lightning 2-9% almost everywhere (allowed, like Kenshi's occasional storms); Venge's
+    /// beams 98%. Read from the weather data, so modded weather counts the same way (and the mod checks it again in game).
+    /// </summary>
+    public const double MostHarmfulWeather = 0.10;
+
+    /// <summary>Strikes (a weather's local effects such as lightning bolts) count only when nearly constant (his rule: "lightning is only an
+    /// issue in some places where it strikes consistently"): Venge's beams 98% of the time; a weather mod's storms 2-9%.</summary>
+    public const double MostStrikes = 0.5;
+
+    /// <summary>
+    /// How much of the time a region's weather harms people (acid, burning, gas weathers; any gas at all: 1) and how much of the time it
+    /// strikes (harmful local effects only, such as lightning), from its seasons' weathers by weight and length.
+    /// </summary>
+    public static (double Harmful, double Strikes) HarmfulShare(WeatherData weather, string regionId)
+    {
+        var region = weather.Regions.FirstOrDefault(r => r.StringId == regionId);
+        if (region is null) return (0, 0);
+        static bool Harms(WeatherAffecting a) => a is WeatherAffecting.Acid or WeatherAffecting.Burning or WeatherAffecting.Gas;
+        double harmful = 0, strikes = 0, total = 0;
+        foreach (var rs in region.Seasons)
+        {
+            double all = rs.Season.Weathers.Sum(x => x.Weight * (x.MinMinutes + x.MaxMinutes) / 2.0);
+            if (all <= 0 || rs.Share <= 0) continue;
+            total += rs.Share;
+            foreach (var x in rs.Season.Weathers)
+            {
+                var w = x.Weather;
+                if (w.AffectType == WeatherAffecting.Gas || w.Effects.Any(e => e.Effect.AffectType == WeatherAffecting.Gas)) return (1, 0);
+                double share = rs.Share * x.Weight * (x.MinMinutes + x.MaxMinutes) / 2.0 / all;
+                if (Harms(w.AffectType)) harmful += share;
+                else if (w.Effects.Any(e => Harms(e.Effect.AffectType))) strikes += share;
+            }
+        }
+        return total > 0 ? (harmful / total, strikes / total) : (0, 0);
+    }
+
+    /// <summary>
+    /// The most nests a region may hold per map cell (its BIOME_GROUP "num nests" plus the fixed nest markers placed in it, over its cells):
+    /// his rule, 2026-12-01, leave out places overrun by hostiles (a hall there would be under constant attack). Measured: most regions
+    /// 0.3-0.4; Fog Islands 0.82, Raptor Island 0.86, Arach 1.0, Unwanted Zone / Go Around 1.1-1.3, Watcher's Rim 2.7.
+    /// </summary>
+    public const double MostNestsPerCell = 0.6;
+
     /// <summary>A region needs this many land cells (of 4608 x 4608) to get a hall: smaller ones (islands, single valleys) share a neighbour's.</summary>
     const int MinLandCells = 6;
 
@@ -77,6 +123,32 @@ static class HallSites
                 (land.TryGetValue(g, out var l) ? l : land[g] = []).Add(centre);
             }
 
+        // Weather from the base game AND the installed mod list (a region harmful in either gets no hall: his Fog Islands are gassed by a mod);
+        // the mod checks each hall against the player's own weather again in game.
+        var weather = WeatherData.Load(db);
+        WeatherData? modded = null;
+        BiomeMap? moddedMap = null;
+        try
+        {
+            var moddedDb = GameDatabase.Load(LoadOrder.FromInstall(install));
+            modded = WeatherData.Load(moddedDb);
+            moddedMap = BiomeMap.Create(moddedDb, WeatherAreas.Load(install));
+        }
+        catch { }
+        // Nests per cell, base game and installed mods (the larger).
+        var cellCount = new Dictionary<int, int>();
+        for (int z = 0; z < WeatherAreas.Cells; z++)
+            for (int x = 0; x < WeatherAreas.Cells; x++) { int cg = map.GroupOf(x, z); if (cg >= 0) cellCount[cg] = cellCount.GetValueOrDefault(cg) + 1; }
+        var markers = new Dictionary<int, int>();
+        foreach (var t in level.Towns())
+            if (db.Find(t.TownId) is { } tr && tr.Ints.TryGetValue("type", out var ty) && ty == 8 && GroupAt(new Vector2(t.Position.X, t.Position.Z)) is var mg && mg >= 0)
+                markers[mg] = markers.GetValueOrDefault(mg) + 1;
+        double NestsPerCell(int g)
+        {
+            int nests = map.Groups[g].NumNests;
+            if (moddedMap?.Groups.FirstOrDefault(x => x.Id == map.Groups[g].Id) is { } mgr) nests = Math.Max(nests, mgr.NumNests);
+            return (nests + markers.GetValueOrDefault(g)) / (double)Math.Max(1, cellCount.GetValueOrDefault(g));
+        }
         var halls = new List<Hall>();
         var roadCount = new Dictionary<int, int>();
         foreach (var r in roadPoints) { int rg = GroupAt(r); if (rg >= 0) roadCount[rg] = roadCount.GetValueOrDefault(rg) + 1; }
@@ -86,6 +158,15 @@ static class HallSites
             if (halls.Count >= MostHalls) break;
             string name = map.Groups[g].Name.Trim();
             if (cells.Count < MinLandCells) continue;
+            double nestsPerCell = NestsPerCell(g);
+            if (nestsPerCell > MostNestsPerCell) { Console.WriteLine($"  {name}: overrun ({nestsPerCell:0.00} nests a cell): no hall"); continue; }
+            var (harm, strikes) = HarmfulShare(weather, map.Groups[g].Id);
+            if (modded is not null) { var (mh, ms) = HarmfulShare(modded, map.Groups[g].Id); harm = Math.Max(harm, mh); strikes = Math.Max(strikes, ms); }
+            if (harm > MostHarmfulWeather || strikes > MostStrikes)
+            {
+                Console.WriteLine($"  {name}: harmful weather {harm:P0} of the time, strikes {strikes:P0}: no hall");
+                continue;
+            }
             if (cells.All(c => halls.Any(h => Vector2.Distance(h.Centre, c) < HallSpacing - 3000))) continue;
             // Candidate centres: beside the region's roads first (both sides, a few distances out), then a grid over its land.
             var candidates = new List<(Vector2 P, bool Road)>();
@@ -174,6 +255,20 @@ static class HallSites
         }
         var placed = new List<Placed>();
         var houses = new List<(Vector2 Centre, float Radius)>();
+        // Every wall's whole body, sampled every 20 units (his report: the guards' shack, nudged, went into the wall).
+        var wallBody = new List<Vector2>();
+        foreach (var wp in layout.Pieces.Where(x => x.Kind == Kind.Wall))
+        {
+            var rot = Quaternion.Normalize(turn * wp.Rotation);
+            var origin = at + Turn(wp.Offset);
+            float x0 = wp.Footprint.Min(f => f.X), x1 = wp.Footprint.Max(f => f.X), z0 = wp.Footprint.Min(f => f.Y), z1 = wp.Footprint.Max(f => f.Y);
+            for (float x = x0; x <= x1 + 0.1f; x += MathF.Max(1, MathF.Min(20, x1 - x0)))
+                for (float z = z0; z <= z1 + 0.1f; z += MathF.Max(1, MathF.Min(20, z1 - z0)))
+                {
+                    var w = Vector3.Transform(new Vector3(x, 0, z), rot);
+                    wallBody.Add(origin + new Vector2(w.X, w.Z));
+                }
+        }
         float worst = 0;
         foreach (var piece in layout.Pieces)
         {
@@ -205,6 +300,15 @@ static class HallSites
                     {
                         var c = pos + n;
                         if (!(piece.Designed && n == Vector2.Zero) && houses.Any(h => Vector2.Distance(h.Centre, c) < h.Radius + radius)) continue;
+                        if (!(piece.Designed && n == Vector2.Zero) && wallBody.Count > 0)
+                        {
+                            // Its whole footprint at least 25 from every part of every wall.
+                            var body = foot.Select(f => c + f).Append(c).ToList();
+                            float full = foot.Max(f => f.Length()) + 25;
+                            if (wallBody.Any(wb => Vector2.DistanceSquared(wb, c) < full * full
+                                && body.Any(b => Vector2.DistanceSquared(wb, b) < 25 * 25)
+                                || Vector2.DistanceSquared(wb, c) < (full - 25) * (full - 25) * 0.5f)) continue;
+                        }
                         if (roadPoints.Any(r => Vector2.DistanceSquared(r, c) < (radius + 150) * (radius + 150))) continue;
                         float lo = float.MaxValue, hi = float.MinValue;
                         foreach (var f in foot.Append(Vector2.Zero))

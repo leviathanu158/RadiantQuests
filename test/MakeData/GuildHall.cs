@@ -56,8 +56,9 @@ static class GuildHall
             }
             else compound.Add(new(inst.Target, off, inst.Rotation, name, HallSites.Kind.House, Foot(inst.Target), Nudge: 30, Designed: true));
         }
-        compound.Add(new(CageShack, new Vector2(-250, -140), Quaternion.Identity, "Guild Cages", HallSites.Kind.House, Foot(CageShack), Nudge: 30));
-        compound.Add(new(CageShack, new Vector2(110, -50), Quaternion.Identity, "Guild Barracks", HallSites.Kind.House, Foot(CageShack), Nudge: 30));
+        // (The shacks stay at the yard spots checked in game: nudged, one went into the wall - his report, 2026-12-01.)
+        compound.Add(new(CageShack, new Vector2(-250, -140), Quaternion.Identity, "Guild Cages", HallSites.Kind.House, Foot(CageShack), Designed: true));
+        compound.Add(new(CageShack, new Vector2(110, -50), Quaternion.Identity, "Guild Barracks", HallSites.Kind.House, Foot(CageShack), Designed: true));
 
         var camp = new List<HallSites.Piece>
         {

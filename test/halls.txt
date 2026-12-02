@@ -1,16 +1,16 @@
 hall	region	setup	x	z	turn	road	worst
-1	Border Zone	Walled compound	-58599	22670	225	1000	24.4
-2	Fog Islands	Open camp	-71325	-40283	0	534	0.4
-3	The Great Desert	Walled compound	50874	-68680	225	766	23.8
-4	The Swamp	Walled compound	-70478	63669	0	505	15.7
-5	Shun	Walled compound	-134414	81188	315	600	5.8
-6	The Hook	Walled compound	-50631	100904	315	600	14.0
-7	Okran's Pride	Walled compound	-31001	-21817	45	603	18.1
-8	Bonefields	Walled compound	409	45937	315	600	8.0
-9	The Outlands	Walled compound	115968	768	225	6934	27.3
-10	Stobe's Garden	Walled compound	97933	41051	90	587	30.0
+1	Border Zone	Walled compound	-58823	26458	135	600	10.1
+2	The Great Desert	Walled compound	34213	-65642	135	508	5.7
+3	The Swamp	Walled compound	-61417	68798	270	600	2.1
+4	Heng	Walled compound	77580	-49503	90	600	20.9
+5	Shun	Walled compound	-120576	103680	135	540	0.3
+6	The Hook	Walled compound	-70225	111655	0	928	15.5
+7	Okran's Pride	Walled compound	-36529	-33815	135	533	0.8
+8	Bonefields	Walled compound	8155	37696	315	518	0.6
+9	The Outlands	Walled compound	105979	1645	135	526	2.2
+10	Stobe's Garden	Walled compound	94210	49479	0	600	3.1
 11	Stenn Desert	Open camp	-105216	16128	0	500	10.3
-12	Arm of Okran	Open camp	-13056	-60672	135	541	12.5
-13	Dreg	Open camp	-114197	-44799	45	600	0.2
-14	Cannibal Plains	Walled compound	-56064	-128256	90	579	9.3
-15	Stobe's Gamble	Walled compound	49920	48384	90	1088	17.7
+12	Arm of Okran	Open camp	-7112	-81820	45	600	10.8
+13	Dreg	Walled compound	-96275	-45536	90	533	1.8
+14	Cannibal Plains	Walled compound	-73242	-114287	225	600	4.1
+15	Stobe's Gamble	Walled compound	51968	35111	0	600	0.0

@@ -261,6 +261,24 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.21 (2026-12-01, his reports during the 0.18.20 test): mod-check PASS; verified in game (Border Zone, Heng: walls whole,
+shacks clear of the walls; picture test\shots\guild-hall-heng.png). 13 walled compounds + 2 open camps (list test\halls.txt).
+- SHACKS IN THE WALLS: inside the compound the two shacks were nudged (30) and one went into a wall. They now stay at the yard spots
+  checked in game (Designed, no nudge). Any nudged house must also keep its whole footprint 25 from every wall body sample (every 20).
+- HAZARDS (his rule: no hall where the environment kills; "lightning is only an issue where it strikes consistently"): per region,
+  from the weather data of the base game AND the installed mod list (the larger): harmful weathers (acid, burning, gas) at most
+  MostHarmfulWeather 10% of the time; any gas: never; harmful local effects (lightning bolts, Venge's beams) only when more than
+  MostStrikes 50%. Measured: gas regions are gassed 100% (Ashlands, Deadlands, Iron Valleys, Black Desert, and with his mods the Fog
+  Islands); acid regions 6-50%; a weather mod's lightning 2-9% almost everywhere; Venge beams 98%. NOTE: the base game's Fog Islands
+  fog is only visual; one of his mods adds the poison gas.
+- OVERRUN (his rule: leave out places overrun by hostiles): at most MostNestsPerCell 0.6 (BIOME_GROUP num nests, the larger of base and
+  modded, plus the fixed nest markers in it, over its cells). Most regions 0.3-0.4; Fog Islands 0.82, Raptor Island 0.86, Arach 1.0,
+  Unwanted Zone/Go Around 1.1-1.3, Watcher's Rim 2.7.
+- IDEAS FOR LATER (his): a skeleton-only adventurers' guild in the Deadlands; a guild HQ that is a small town; more hall setups/variety.
+- NEXT: the RUNTIME FAILSAFE (each hall checked at load against the player's own world and mods: hazards, overrun, another town or
+  building in the way, ground changed; spare halls shipped switched off, switched on in place of a spoiled one); then the guild
+  faction's rules; then staff and dialogue.
+
 STATE 0.18.20 (2026-12-01): 15 GUILD HALLS ACROSS THE MAP (his rules: 8-10, then "make the limit 15"; not too close to each other;
 near roads; failsafes; several setups; a guild HQ "small town" LATER). List: test\halls.txt (region, setup, x, z, turn, road distance).
 VERIFIED IN GAME: Border Zone compound (-58599,22670) and Fog Islands open camp (-71325,-40283) stand and fill (8 squads, 35-39 people;
