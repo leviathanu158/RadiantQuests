@@ -261,6 +261,16 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+HALL PLACEMENT DESIGN CHANGE (2026-12-01, his rules): halls must be placed WHEN A WORLD IS FIRST BUILT (new game or import), from the
+player's own world and mod list, never fixed in advance ("don't spawn the hall if x condition, find another place"; some randomness is
+fine). Nothing ever needs deleting. Static level files (what 0.18.16-0.18.21 ship) can't do that, and Meitou has no API for a mod to
+place an NPC town at runtime (only PlaceSites, player faction). Meitou's CONTRIBUTING.md: new core systems must be proposed first (issue
+or DM VlcekM / _sashkaa), "not now" possible; they also ask to consider Harmony first. He will ask them himself: proposal text in
+meitou-request-place-towns.md (a PlaceTown API: TOWN + buildings + residents placed once per new world, saved like player outposts).
+Fallback if they decline: do it inside the mod with Harmony (inject the halls into the level data as it loads, chosen from the player's
+mod list; same mod list = same halls; switch off on a Meitou change). The offline spot search becomes a shipped list of candidate spots
+per region; at world creation the mod only checks and picks (fast).
+
 STATE 0.18.21 (2026-12-01, his reports during the 0.18.20 test): mod-check PASS; verified in game (Border Zone, Heng: walls whole,
 shacks clear of the walls; picture test\shots\guild-hall-heng.png). 13 walled compounds + 2 open camps (list test\halls.txt).
 - SHACKS IN THE WALLS: inside the compound the two shacks were nudged (30) and one went into a wall. They now stay at the yard spots
