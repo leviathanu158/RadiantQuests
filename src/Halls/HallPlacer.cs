@@ -16,9 +16,6 @@ using Meitou.Data.World;
 
 namespace RadiantQuests.Halls;
 
-/// <summary>A level file a code mod made earlier in the data phase (Meitou's CodeLevelFile, read by reflection: older Meitous have none).</summary>
-public sealed record CodeLevel(string Layer, string FileName, byte[] Bytes);
-
 public sealed class HallPlacer
 {
     /// <summary>The TOWN type of a nest marker (counted as a nest, not a town that blocks a hall).</summary>
@@ -26,7 +23,7 @@ public sealed class HallPlacer
 
     readonly GameDatabase _db;
     readonly TerrainHeightmap _ground;
-    readonly List<(string Name, string? Directory, IReadOnlyList<CodeLevel>? Code)> _layers = [];
+    readonly List<(string Name, string Directory)> _layers = [];
     readonly List<Vector2> _towns = [];
     readonly List<Vector2> _nestMarkers = [];
     readonly List<Vector2> _roads = [];
@@ -42,47 +39,44 @@ public sealed class HallPlacer
     }
 
     /// <summary>
-    /// The halls for the player's world: the install's level layers (and the level files code mods made before, <see cref="GameDatabase"/>'s
-    /// CodeLevels where this Meitou has them (by reflection), <paramref name="codeLevels"/>), its heightmap, weather and regions.
+    /// The halls for the player's world: the install's level layers (all but <paramref name="ownLevels"/>, the folder this mod writes its
+    /// halls into, so last time's halls never block this time's), its heightmap, weather and regions.
     /// </summary>
-    public static (List<HallToWrite> Halls, List<string> Report) Choose(HallPlan plan, GameDatabase db, GameInstall install,
-        IReadOnlyList<CodeLevel> codeLevels)
+    public static (List<HallToWrite> Halls, List<string> Report) Choose(HallPlan plan, GameDatabase db, GameInstall install, string ownLevels)
     {
         using var ground = TerrainHeightmap.Open(install);
         var placer = new HallPlacer(db, ground);
-        placer.ReadLayers(install, codeLevels);
+        placer.ReadLayers(install, ownLevels);
         var halls = placer.Pick(plan, BiomeMap.Create(db, WeatherAreas.Load(install)), WeatherData.Load(db));
         return (halls, placer.Report);
     }
 
     /// <summary>Every level layer, in load order (as Meitou lists them), and their town and road lists.</summary>
-    void ReadLayers(GameInstall install, IReadOnlyList<CodeLevel> codeLevels)
+    void ReadLayers(GameInstall install, string ownLevels)
     {
         string directory = Path.Combine(install.DataDirectory, WorldLevelData.RelativeDirectory);
-        _layers.Add(("", directory, null));
+        string own = Path.GetFullPath(ownLevels).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        _layers.Add(("", directory));
         foreach (var entry in LoadOrder.FromInstall(install).Entries)
         {
             if (entry.Path.Length > 0 && !FcsGameLoader.Opens(entry.Path)) continue;
             string name = Path.GetFileNameWithoutExtension(entry.Name);
             bool core = entry.Path.Length == 0 || LoadOrder.BaseFiles.Contains(entry.Name, StringComparer.OrdinalIgnoreCase);
             var sub = core ? Path.Combine(directory, name) : GameFiles.Resolve(Path.Combine(Path.GetDirectoryName(entry.Path)!, WorldLevelData.ModDirectory));
-            if (Directory.Exists(sub)) _layers.Add((name, sub, null));
+            if (Directory.Exists(sub) && !string.Equals(Path.GetFullPath(sub).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), own, StringComparison.OrdinalIgnoreCase))
+                _layers.Add((name, sub));
         }
-        foreach (var group in codeLevels.GroupBy(f => f.Layer, StringComparer.OrdinalIgnoreCase))
-            _layers.Add((group.Key, null, [.. group]));
 
         foreach (var layer in _layers)
             if (ReadFile(layer, WorldLevelData.LevelFileName) is { } level) ReadTownsAndRoads(level);
     }
 
     /// <summary>A layer's level file <paramref name="name"/>, or null when it has none or it can't be read.</summary>
-    static FcsFile? ReadFile((string Name, string? Directory, IReadOnlyList<CodeLevel>? Code) layer, string name)
+    static FcsFile? ReadFile((string Name, string Directory) layer, string name)
     {
         try
         {
-            if (layer.Code is { } code)
-                return code.LastOrDefault(f => f.FileName == name) is { } made ? LevelFile.Read(made.Bytes).Data : null;
-            var path = GameFiles.Resolve(Path.Combine(layer.Directory!, name));
+            var path = GameFiles.Resolve(Path.Combine(layer.Directory, name));
             return File.Exists(path) ? LevelFile.ReadFile(path).Data : null;
         }
         catch (Exception e) when (e is FcsFormatException or EndOfStreamException or InvalidDataException or IOException)
@@ -154,7 +148,8 @@ public sealed class HallPlacer
                     continue;
                 }
                 chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), placed!);
-                Report.Add($"{region.Name}: {spot.Layout} at {spot.X:0},{spot.Z:0}");
+                Report.Add($"{region.Name}: {spot.Layout} at {spot.X:0},{spot.Z:0}"
+                    + (reasons.Count > 0 ? $" (better spots passed over: {string.Join(", ", reasons.Select(r => $"{r.Key} {r.Value}"))})" : ""));
                 break;
             }
             if (chosen is null)

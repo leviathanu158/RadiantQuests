@@ -133,9 +133,11 @@ static class GuildHall
 
         // A preview: the halls this install's mod list gets (the game's own check).
         var modded = GameDatabase.Load(LoadOrder.FromInstall(install));
-        var (halls, report) = HallPlacer.Choose(HallPlan.Load(path)!, modded, install, []);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (halls, report) = HallPlacer.Choose(HallPlan.Load(path)!, modded, install, Path.Combine(kenshiRoot, "mods", "RadiantQuests", "leveldata"));
+        long ms = watch.ElapsedMilliseconds;
         foreach (var line in report) Console.WriteLine("  in game: " + line);
-        Console.WriteLine($"  in game with this mod list: {halls.Count} halls");
+        Console.WriteLine($"  in game with this mod list: {halls.Count} halls, chosen in {ms} ms");
     }
 
     static Quaternion BaseRotation(GameInstall install, string instanceId)

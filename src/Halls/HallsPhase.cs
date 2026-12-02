@@ -1,8 +1,12 @@
 // Radiant Quests for Meitou. GPLv3 or later.
-// The guild halls in the data phase: when the game data is read, HallPlacer chooses the halls from the player's own world and mod list and
-// they are handed to Meitou as this mod's level files (ModDataContext.AddLevelFile, an engine extension). Meitou's API is reached by name, so
-// the mod still loads on a Meitou without it: there are no halls then, and the log says why.
-using System.Reflection;
+// The guild halls in the data phase (his choice, 2026-12-02, after Meitou declined a level-file API): when the game data is read, HallPlacer
+// chooses the halls from the player's own mod list and they are WRITTEN as this mod's level files, <mod folder>\leveldata\, the folder Kenshi
+// and Meitou read beside every mod's .mod file (WorldLevelData.Load reads it from disk on every world load, after the data phase).
+// Fast path: the choice is kept with a stamp of what it was made from (the mod list's files, the plan, this mod's version); while the stamp
+// matches and the files are there, nothing is read or written. Files are written only when their bytes change: Meitou's navmesh cache key
+// takes every level file's size and write time, so an unchanged hall must keep its file untouched.
+using System.Security.Cryptography;
+using System.Text;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
@@ -15,54 +19,106 @@ public static class HallsPhase
     /// <summary>The hall's TOWN and the guild's FACTION in the mod's data file (test\MakeData\GuildHall.cs).</summary>
     const string TownId = "5-RadiantQuests.mod", FactionId = "2-RadiantQuests.mod";
 
-    /// <summary>Chooses and hands over the halls; never throws (a failure leaves the world without halls and logs why).</summary>
+    /// <summary>The stamp file in the level folder: what the halls there were chosen from.</summary>
+    const string StampName = "radiantquests-halls.stamp";
+
+    /// <summary>Bump when the placing rules change, so every player's halls are chosen again.</summary>
+    const int RulesVersion = 1;
+
+    /// <summary>Chooses and writes the halls; never throws (a failure keeps what was there and logs why).</summary>
     public static void Run(ModDataContext context)
     {
         try
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var addLevelFile = context.GetType().GetMethod("AddLevelFile", [typeof(string), typeof(FcsFile)]);
-            if (addLevelFile is null)
-            {
-                context.Log("guild halls: this Meitou can't place them yet (no ModDataContext.AddLevelFile); no halls this session");
-                return;
-            }
-            var install = context.GetType().GetProperty("Install")?.GetValue(context) as GameInstall ?? GameInstall.Locate();
+            string folder = Path.Combine(context.Folder, Meitou.Data.World.WorldLevelData.ModDirectory);
+            var install = GameInstall.Locate();
             if (install is null)
             {
-                context.Log("guild halls: the game folder wasn't found; no halls this session");
+                context.Log("guild halls: the game folder wasn't found; halls left as they were");
                 return;
             }
-            if (HallPlan.Load(Path.Combine(context.Folder, HallPlan.FileName)) is not { } plan)
+            string planPath = Path.Combine(context.Folder, HallPlan.FileName);
+            if (HallPlan.Load(planPath) is not { } plan)
             {
-                context.Log($"guild halls: {HallPlan.FileName} is missing or unreadable; no halls this session");
+                context.Log($"guild halls: {HallPlan.FileName} is missing or unreadable; halls left as they were");
                 return;
             }
 
-            var (halls, report) = HallPlacer.Choose(plan, context.Data, install, EarlierCodeLevels(context.Data));
-            foreach (var (name, file) in HallLevelFiles.Build(halls, TownId, FactionId))
-                addLevelFile.Invoke(context, [name, file]);
+            string stamp = Stamp(install, planPath, folder);
+            string stampPath = Path.Combine(folder, StampName);
+            if (File.Exists(stampPath) && File.ReadAllText(stampPath) == stamp && File.Exists(Path.Combine(folder, "leveldata.level")))
+            {
+                context.Log($"guild halls: mod list unchanged, kept the halls placed before ({watch.ElapsedMilliseconds} ms)");
+                return;
+            }
+
+            var (halls, report) = HallPlacer.Choose(plan, context.Data, install, folder);
+            var files = HallLevelFiles.Build(halls, TownId, FactionId);
+            Directory.CreateDirectory(folder);
+            int written = 0;
+            foreach (var (name, file) in files)
+            {
+                using var bytes = new MemoryStream();
+                FcsWriter.Write(file, bytes);
+                string path = Path.Combine(folder, name);
+                if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes.ToArray())) continue;
+                File.WriteAllBytes(path, bytes.ToArray());
+                written++;
+            }
+            // Zone files of halls no longer placed go (only our own kind: level files, never anything else in the folder).
+            int removed = 0;
+            foreach (var old in Directory.EnumerateFiles(folder))
+            {
+                string name = Path.GetFileName(old);
+                bool level = name.EndsWith(".zone", StringComparison.OrdinalIgnoreCase) || name.Equals("leveldata.level", StringComparison.OrdinalIgnoreCase);
+                if (level && !files.ContainsKey(name)) { File.Delete(old); removed++; }
+            }
+            File.WriteAllText(stampPath, stamp);
             foreach (var line in report) context.Log("guild halls: " + line);
-            context.Log($"guild halls: {halls.Count} placed in {watch.ElapsedMilliseconds} ms");
+            context.Log($"guild halls: {halls.Count} placed for this mod list in {watch.ElapsedMilliseconds} ms ({written} files written, {removed} removed)");
         }
         catch (Exception e)
         {
-            context.Log($"guild halls: off this session ({(e as TargetInvocationException)?.InnerException?.Message ?? e.Message})");
+            context.Log($"guild halls: not updated this session ({e.GetType().Name}: {e.Message}); halls left as they were");
         }
     }
 
-    /// <summary>The level files code mods before this one made (GameDatabase.CodeLevels, by reflection); none on an older Meitou.</summary>
-    static List<CodeLevel> EarlierCodeLevels(GameDatabase db)
+    /// <summary>
+    /// What the halls depend on: every file in the load order (name, size, write time) and every OTHER layer's level folder (file names,
+    /// sizes, write times), the plan, and the rules' version. The same mod list on the same files gives the same stamp.
+    /// </summary>
+    static string Stamp(GameInstall install, string planPath, string ownFolder)
     {
-        var made = new List<CodeLevel>();
-        if (db.GetType().GetProperty("CodeLevels")?.GetValue(db) is not System.Collections.IEnumerable files) return made;
-        foreach (var f in files)
+        var text = new StringBuilder();
+        text.Append("rules ").Append(RulesVersion).Append('\n');
+        text.Append("plan ").Append(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(planPath)))).Append('\n');
+        string own = Path.GetFullPath(ownFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string levels = Path.Combine(install.DataDirectory, Meitou.Data.World.WorldLevelData.RelativeDirectory);
+        foreach (var entry in LoadOrder.FromInstall(install).Entries)
         {
-            var t = f.GetType();
-            if (t.GetProperty("Layer")?.GetValue(f) is string layer && t.GetProperty("FileName")?.GetValue(f) is string name
-                && t.GetProperty("Bytes")?.GetValue(f) is byte[] bytes)
-                made.Add(new CodeLevel(layer, name, bytes));
+            text.Append(entry.Name);
+            if (entry.Path.Length > 0 && File.Exists(entry.Path))
+            {
+                var info = new FileInfo(entry.Path);
+                text.Append(' ').Append(info.Length).Append(' ').Append(info.LastWriteTimeUtc.Ticks);
+                string sub = Path.Combine(Path.GetDirectoryName(entry.Path)!, Meitou.Data.World.WorldLevelData.ModDirectory);
+                if (Directory.Exists(sub) && !string.Equals(Path.GetFullPath(sub).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), own,
+                        StringComparison.OrdinalIgnoreCase))
+                    AppendFolder(text, sub);
+            }
+            text.Append('\n');
         }
-        return made;
+        if (Directory.Exists(levels)) AppendFolder(text, levels);   // the base game's own level files (and core layers under them)
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+    }
+
+    static void AppendFolder(StringBuilder text, string folder)
+    {
+        foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var info = new FileInfo(f);
+            text.Append(" |").Append(Path.GetRelativePath(folder, f)).Append(' ').Append(info.Length).Append(' ').Append(info.LastWriteTimeUtc.Ticks);
+        }
     }
 }

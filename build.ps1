@@ -73,14 +73,6 @@ Copy-Item (Join-Path $here "overrides.json") $stage -Force
 # The Kenshi data file: data\RadiantQuests.mod (the Guild Parcel item, made by test\make-data.ps1); an empty one if it is missing.
 $dataFile = Join-Path $here "data\$modName.mod"
 if (Test-Path $dataFile) { Copy-Item $dataFile (Join-Path $stage "$modName.mod") -Force }
-# The guild halls' plan (made with the data file by test\make-data.ps1): the game places the halls from it (src\Halls).
-$plan = Join-Path $here "data\halls.json"
-if (Test-Path $plan) { Copy-Item $plan $stage -Force }
-# (Fixed level files: shipped by 0.18.16-0.18.21 only; the build still clears an old copy.)
-$levelDir = Join-Path $here "data\leveldata"
-$stageLevel = Join-Path $stage "leveldata"
-if (Test-Path $stageLevel) { Remove-Item $stageLevel -Recurse -Force }
-if (Test-Path $levelDir) { Copy-Item $levelDir $stageLevel -Recurse -Force }
 else {
     function Write-FcsString([System.IO.BinaryWriter]$w, [string]$s) { $b = [System.Text.Encoding]::ASCII.GetBytes($s); $w.Write([int]$b.Length); $w.Write($b) }
     $fs = [System.IO.File]::Create((Join-Path $stage "$modName.mod"))
@@ -94,6 +86,14 @@ else {
     } finally { $w.Close() }
     Say "data\$modName.mod missing: installed an empty data file (no courier quests)" Yellow
 }
+# The guild halls' plan (made with the data file by test\make-data.ps1): the game places the halls from it (src\Halls).
+$plan = Join-Path $here "data\halls.json"
+if (Test-Path $plan) { Copy-Item $plan $stage -Force }
+# (Fixed level files: shipped by 0.18.16-0.18.21 only; the build still clears an old copy.)
+$levelDir = Join-Path $here "data\leveldata"
+$stageLevel = Join-Path $stage "leveldata"
+if (Test-Path $stageLevel) { Remove-Item $stageLevel -Recurse -Force }
+if (Test-Path $levelDir) { Copy-Item $levelDir $stageLevel -Recurse -Force }
 Say "Built: $stage" Green
 
 if ($NoInstall) { exit 0 }

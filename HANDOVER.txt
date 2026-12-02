@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER FOR CLAUDE (updated 2026-11-24, version 0.7.11)
+RADIANT QUESTS - HANDOVER FOR CLAUDE (updated 2026-12-02, version 0.19.0)
 Read this first in a new session. Also read DESIGN.md (full design), README.md (player-facing features) and NEXT.md (older plan notes).
 KEEP THIS FILE CURRENT (his standing request): update it with every design decision, finding and version bump, editing sections in place.
 
@@ -261,7 +261,41 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
-IN PROGRESS (2026-12-01, his OK: "upload the PR"; he asks Meitou himself if needed). NOTHING POSTED YET.
+STATE 0.19.0 (2026-12-02, his choice "A": the mod writes its own level files; NOT committed yet):
+- At startup (data phase, IModDataPhase.EditData -> Halls\HallsPhase.Run) the mod picks the halls from the player's own mod list
+  (HallPlacer, candidate spots from data\halls.json made offline by test\make-data.ps1: 55 regions, 522 spots) and WRITES them as
+  <mod folder>\leveldata\ (leveldata.level + zone files), which Meitou reads from disk on every world load. No Meitou change, no Harmony.
+- Fast path: a stamp (radiantquests-halls.stamp: load order files' size+time, other layers' level folders, the plan's hash, RulesVersion)
+  skips everything while the mod list is unchanged; files are rewritten only when their bytes change (Meitou's navmesh cache key takes
+  every level file's size and write time). The placer ignores our own leveldata folder. Bump HallsPhase.RulesVersion when the rules change.
+- MEASURED: choosing 214 ms offline, 479 ms in game (his full list); unchanged mod list 141 ms. VERIFIED IN GAME (Newrqtest): 15 halls
+  loaded as towns 381-395 owned by "Adventurers' Guild"; Border Zone hall: 37 buildings, 27 guild members + mercenaries + drifters.
+- meitou-tools mod-check does NOT run data phases: the hall step only runs in a real game start (check log "guild halls:").
+- build.ps1 fix: the empty-.mod fallback had ended up on the leveldata check (the a0eed2d build overwrote RadiantQuests.mod with an
+  empty one: "parcel MISSING"); it is on the data file check again. Installs delete the installed leveldata (regenerated at start).
+- The picks differ from 0.18.21's 15: Heng and The Hook dropped, Greyshelf and Royal Valley added, Great Desert and Stobe's Garden moved
+  (the in-game placer written 2026-12-01 is stricter: Great Desert's old spot fails "house on a slope or crowded", and its next spot
+  is within HallSpacing 42000 of Heng's spots). HIS CALL (2026-12-02): KEEP THE NEW SET.
+
+STATE 0.18.22 (2026-12-02): MEITOU PR REJECTED, ROLLED BACK.
+- PR #1877 (ModDataContext.AddLevelFile) was CLOSED by VlcekM on 2026-12-02 with no comment. His call: roll back everything built on
+  it. a0eed2d (src\Halls\*, HallsPhase/IModDataPhase, MakeData changes) reverted, the uncommitted 0.19.0 work (halls.json, deleted
+  data\leveldata) dropped: the mod is back to 0.18.21's 15 fixed-spot halls (static leveldata), built as 0.18.22, mod-check PASS
+  (Newrqtest). The reverted code is still in git history (a0eed2d) if a later approach can reuse HallPlacer/HallRules/HallLevelFiles.
+- The local PR copies (C:\KenshiDev\meitou-pr, MeitouClient-pr) are deleted. Deleting his GitHub fork leviathanu158/MeitouClient needs
+  the delete_repo scope: he runs "gh auth refresh -h github.com -s delete_repo", then "gh repo delete leviathanu158/MeitouClient --yes".
+  A fork can be made again if ever needed. PR #1324 (spawn size cap) is MERGED in Meitou and stays (the mod uses it).
+- GUILD HALLS: the "placed at world creation" rule needs a new way. Someone pointed him at BuildingRegistry.cs: it holds PLAYER-built
+  sites only (PlaceSites makes player-faction buildings), so it can't make a guild town. Options explained to him, his choice pending:
+  (a) the mod writes its own leveldata folder at startup (WorldLevelData.Load reads <mod folder>\leveldata from disk on every world
+  load), (b) a Harmony patch on the level load, (c) keep the fixed spots plus a load-time failsafe.
+- BUG REPORT (player, no log): a courier's recipient asleep in bed, or "X has nothing to say." on delivery. Cause: delivery happens
+  only when a conversation OPENS (GuildUi.Replies sees s_deliverTo); Meitou's DialogueSystem.Start refuses a sleeper silently
+  ("not opened, asleep") and posts "has nothing to say." when the person's dialogue has no line for the talk event (a spawned
+  recipient of a town's kind may have none). His decision: NOT fixed now; handle it in the DIALOGUE FRAMEWORK (it changes how quests
+  are taken, handed in and given up). Keep in mind there: a delivery must not need the recipient to talk, and a sleeper must not fail it.
+
+(OBSOLETE since 0.18.22, PR rejected) IN PROGRESS (2026-12-01, his OK: "upload the PR"; he asks Meitou himself if needed). NOTHING POSTED YET.
 - MEITOU PR (C:\KenshiDev\meitou-pr, his fork leviathanu158/MeitouClient, branch code-mod-level-layers off upstream master 1abe55e3b,
   committed locally 6fd1eb9e0, NOT pushed): ModDataContext.AddLevelFile(name, FcsFile) + ModDataContext.Install; files go to
   GameDatabase.CodeLevels (new CodeLevelFile record) and every WorldLevelData.Load(install, db) reads them as the mod's own layer right after
