@@ -21,68 +21,178 @@ static class GuildHall
         CageShack = "4092-TwoStorey.mod", Watchtower = "4104-D-TwoStorey.mod", SlaveCageShack = "54305-rebirth.mod", FlotsamGuards = "49573-arg.mod",
         NinjaGuard = "44861-rebirth.mod";
 
-    /// <summary>The prototype's spot: the flattest open ground 4000-9000 from the Hub (FindSpot), set by WriteLevel.</summary>
+    /// <summary>The prototype's spot near the Hub, chosen by FindSpot, set by WriteLevel.</summary>
     static Vector2 Spot;
 
-    /// <summary>The most the ground may rise or fall across a compound (units): more and walls step or float.</summary>
-    const float MostRise = 40;
+    // WALLS ON UNEVEN GROUND (his report, 2026-12-01: pieces each on their own ground sank, and their walkways could not be walked; his
+    // rule: walls must work, robustly). Kenshi's own walls (4215 placed pieces in the base level data, measured) sit mostly ABOVE their ground
+    // (median 10 units, a quarter 28 or more, 1 in 20 over 64): their deep foundations hide the gap. So the wall ring is LEVEL: every wall
+    // piece, the gate, its connectors and ramps stand at one height (the ground at the gate, so the gate meets the ground), their walkways
+    // meet as on flat land, and a spot is used only when no piece ends up sunk more than WallSink (walkway still reachable) or raised more
+    // than WallLift (foundation still covers the gap, well inside what Kenshi's own walls do). Turrets keep their height over their wall.
+    // Houses each stand on their own ground, on a patch flat enough (HouseRise across HouseRadius).
+
+    /// <summary>
+    /// How far a wall piece may sit below its ground (units: its walkway still reachable) and how far above it. Kenshi's wall models reach
+    /// about 49 below the point they are placed at (Defensive Wall II, Short, Gate, Ramp: bounds -49 to -52), so a piece raised at most 30
+    /// keeps about 19 in the ground (his rule, 2026-12-01: walls must stand IN the ground). Both are checked along each piece's whole
+    /// footprint (from its model's bounds), not only at its centre.
+    /// </summary>
+    const float WallSink = 8, WallLift = 30;
+
+    /// <summary>How much the ground may rise under one house (units, across <see cref="HouseRadius"/>): Kenshi's own houses (L-House, Old
+    /// Storm House, Small Shack: 355 placed, measured) stand on a median 41-47 and three in four on up to 66-71.</summary>
+    const float HouseRise = 60, HouseRadius = 130;
+
+    enum Kind { Wall, Turret, House }
+
+    /// <summary>A piece of the compound: what it is, where round the centre, its turn (walls: upright, turned only), and for a turret its
+    /// height over its wall.</summary>
+    sealed record Piece(string Target, Vector2 Offset, Quaternion Rotation, string Name, Kind Kind, float OverWall, bool Gate)
+    {
+        /// <summary>The footprint points round the piece's own placement point (its model's bounds, turned as it stands); the point alone
+        /// when the model can't be read.</summary>
+        public List<Vector2> Footprint { get; init; } = [Vector2.Zero];
+    }
+
+    /// <summary>A model's footprint corners and mid-points in its own frame (X and Z of its bounds), from the building's meshes: its own,
+    /// else a part's, else its wall master's.</summary>
+    static List<Vector2>? FootprintOf(GameDatabase db, string target)
+    {
+        var b = db.Find(target);
+        if (b is null) return null;
+        var records = new List<GameRecord> { b };
+        foreach (var list in new[] { "parts", "wall master", "snaps to" })
+            records.AddRange(b.GetReferences(list).Select(g => db.Find(g.TargetStringId)).Where(r => r is not null)!);
+        foreach (var r in records)
+            foreach (var f in r.Filenames.Values.Where(v => v.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase)))
+            {
+                string path = Path.Combine(KenshiRoot, f.Replace('/', Path.DirectorySeparatorChar).TrimStart('.', Path.DirectorySeparatorChar));
+                if (!Meitou.Data.Ogre.OgreMeshReader.TryReadBounds(path, out var bb)) continue;
+                float x0 = bb.Min.X, x1 = bb.Max.X, z0 = bb.Min.Z, z1 = bb.Max.Z, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+                return [new(x0, z0), new(x0, zm), new(x0, z1), new(xm, z0), new(xm, zm), new(xm, z1), new(x1, z0), new(x1, zm), new(x1, z1)];
+            }
+        return null;
+    }
+
+    /// <summary>The Kenshi folder (set by WriteLevel), for reading models.</summary>
+    static string KenshiRoot = "";
 
     /// <summary>The compound's pieces round its centre: the Waystation's frame (walls, gate, ramps, turrets, generator), its two houses as the
-    /// hall and store, and our cage shack and watchtower in its yard.</summary>
-    static List<(string Target, Vector2 Offset, float Y, Quaternion Rotation, string Name)> Plan(GameInstall install, GameDatabase db)
+    /// hall and store, and two small shacks (cages, guards) in its yard.</summary>
+    static List<Piece> Plan(GameInstall install, GameDatabase db)
     {
         var source = FcsReader.ReadFile(Path.Combine(install.DataDirectory, "newland", "leveldata", "rebirth", "zone.16.37.zone"));
         var origin = new Vector2(-71377.28f, 25375.996f);   // the Waystation's town centre
         var pieces = source.Records.First(r => r.StringId == "0-buildinglist").Instances
             .Where(i => i.Target.Length > 0 && (new Vector2(i.Position.X, i.Position.Z) - origin).Length() <= 700).ToList();
-        var walls = pieces.Where(i => db.Find(i.Target)?.Name.Contains("Wall", StringComparison.OrdinalIgnoreCase) == true).ToList();
-        var plan = new List<(string, Vector2, float, Quaternion, string)>();
+        bool IsWall(string target) => db.Find(target) is { } b && (b.Name.Contains("Wall", StringComparison.OrdinalIgnoreCase)
+            || b.Name.Contains("Gate", StringComparison.OrdinalIgnoreCase) || b.Bools.GetValueOrDefault("links together"));
+        var walls = pieces.Where(i => IsWall(i.Target)).ToList();
+        var plan = new List<Piece>();
         foreach (var inst in pieces)
         {
             var off = new Vector2(inst.Position.X, inst.Position.Z) - origin;
             string name = inst.Target switch { LHouse => "Adventurers' Guild", StormHouse => "Guild Quartermaster", _ => db.Find(inst.Target)?.Name ?? "" };
-            float y = 0;
-            if (name.Contains("Turret", StringComparison.OrdinalIgnoreCase) && walls.Count > 0)
+            if (IsWall(inst.Target))
+            {
+                var turn = Upright(inst.Rotation);
+                var local = FootprintOf(db, inst.Target) ?? [Vector2.Zero];
+                var foot = local.Select(v => { var w = Vector3.Transform(new Vector3(v.X, 0, v.Y), turn); return new Vector2(w.X, w.Z); }).ToList();
+                plan.Add(new Piece(inst.Target, off, turn, name, Kind.Wall, 0, name.Contains("Gate", StringComparison.OrdinalIgnoreCase)) { Footprint = foot });
+            }
+            else if (name.Contains("Turret", StringComparison.OrdinalIgnoreCase) && walls.Count > 0)
             {
                 var under = walls.OrderBy(w => Vector2.Distance(new Vector2(w.Position.X, w.Position.Z), new Vector2(inst.Position.X, inst.Position.Z))).First();
-                y = inst.Position.Y - under.Position.Y;
+                plan.Add(new Piece(inst.Target, off, Upright(inst.Rotation), name, Kind.Turret, inst.Position.Y - under.Position.Y, false));
             }
-            plan.Add((inst.Target, off, y, inst.Rotation, name));
+            else plan.Add(new Piece(inst.Target, off, inst.Rotation, name, Kind.House, 0, false));
         }
-        plan.Add((CageShack, new Vector2(-250, -140), 0, Quaternion.Identity, "Guild Cages"));
-        plan.Add((CageShack, new Vector2(110, -50), 0, Quaternion.Identity, "Guild Barracks"));   // a small shack: the watchtower filled the yard
+        plan.Add(new Piece(CageShack, new Vector2(-250, -140), Quaternion.Identity, "Guild Cages", Kind.House, 0, false));
+        plan.Add(new Piece(CageShack, new Vector2(110, -50), Quaternion.Identity, "Guild Barracks", Kind.House, 0, false));
         return plan;
     }
 
-    /// <summary>How much the ground rises and falls across a compound of radius 450 at <paramref name="at"/> (every 50 units); null over water.</summary>
-    static float? Rise(Meitou.Data.World.TerrainHeightmap hm, Vector2 at)
+    /// <summary>The turn about the vertical alone (a wall on a level ring stands upright).</summary>
+    static Quaternion Upright(Quaternion q)
     {
-        float lo = float.MaxValue, hi = float.MinValue;
-        for (float dx = -450; dx <= 450; dx += 50)
-            for (float dz = -450; dz <= 450; dz += 50)
-            {
-                if (dx * dx + dz * dz > 450 * 450) continue;
-                float h = hm.BuildingGroundAt(at.X + dx, at.Y + dz);
-                if (h <= 100.5f) return null;   // building ground is never below 100: that is water
-                lo = Math.Min(lo, h); hi = Math.Max(hi, h);
-            }
-        return hi - lo;
+        var f = Vector3.Transform(Vector3.UnitX, q);
+        float yaw = MathF.Atan2(-f.Z, f.X);
+        return Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
     }
 
-    /// <summary>The flattest dry spot 4000-14000 from <paramref name="near"/>, at least 3000 from every placed town.</summary>
-    static Vector2 FindSpot(GameInstall install, Meitou.Data.World.TerrainHeightmap hm, Vector2 near)
+    /// <summary>
+    /// Every piece's height above its own ground at <paramref name="at"/> (the files' instance Y), or why the spot won't do: water, a wall
+    /// sunk or raised too far, a house on a slope.
+    /// </summary>
+    static (List<float>? Heights, string Why, float Worst) Heights(Meitou.Data.World.TerrainHeightmap hm, Vector2 at, List<Piece> plan)
+    {
+        float G(Vector2 off) => hm.BuildingGroundAt(at.X + off.X, at.Y + off.Y);
+        var gate = plan.FirstOrDefault(p => p.Gate) ?? plan.First(p => p.Kind == Kind.Wall);
+        float ring = G(gate.Offset);
+        var heights = new List<float>();
+        float worst = 0;
+        foreach (var p in plan)
+        {
+            float ground = G(p.Offset);
+            if (ground <= 100.5f) return (null, "water", float.MaxValue);   // building ground is never below 100: that is water
+            switch (p.Kind)
+            {
+                case Kind.Wall:
+                    foreach (var f in p.Footprint)
+                    {
+                        float g = G(p.Offset + f);
+                        if (g <= 100.5f) return (null, "water", float.MaxValue);
+                        if (ring - g < -WallSink) return (null, $"{p.Name} sunk {g - ring:0}", float.MaxValue);
+                        if (ring - g > WallLift) return (null, $"{p.Name} raised {ring - g:0}", float.MaxValue);
+                        worst = Math.Max(worst, Math.Abs(ring - g));
+                    }
+                    heights.Add(ring - ground);
+                    break;
+                case Kind.Turret:
+                    heights.Add(ring + p.OverWall - ground);
+                    break;
+                default:
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    for (float dx = -HouseRadius; dx <= HouseRadius; dx += HouseRadius / 3)
+                        for (float dz = -HouseRadius; dz <= HouseRadius; dz += HouseRadius / 3)
+                        {
+                            float h = G(p.Offset + new Vector2(dx, dz));
+                            if (h <= 100.5f) return (null, "water", float.MaxValue);
+                            lo = Math.Min(lo, h); hi = Math.Max(hi, h);
+                        }
+                    if (hi - lo > HouseRise) return (null, $"{p.Name} on a slope of {hi - lo:0}", float.MaxValue);
+                    // Raised so its uphill side meets the ground, as Kenshi's own houses are (median 10-15 above the ground at the centre).
+                    heights.Add(Math.Max(0, hi - ground - 5));
+                    worst = Math.Max(worst, (hi - lo) * 0.25f);
+                    break;
+            }
+        }
+        return (heights, "", worst);
+    }
+
+    /// <summary>The best spot 4000-14000 from <paramref name="near"/>, at least 3000 from every placed town: every piece fits (Heights), the
+    /// walls nearest their ground.</summary>
+    static Vector2 FindSpot(GameInstall install, Meitou.Data.World.TerrainHeightmap hm, Vector2 near, List<Piece> plan)
     {
         var towns = Meitou.Data.World.WorldLevelData.LoadBaseGame(install).Towns().Select(t => new Vector2(t.Position.X, t.Position.Z)).ToList();
-        (Vector2 P, float Rise) best = (near, float.MaxValue);
+        (Vector2 P, float Worst) best = (near, float.MaxValue);
+        int tried = 0, fit = 0;
+        var why = new Dictionary<string, int>();
         for (float r = 4000; r <= 14000; r += 250)
             for (int a = 0; a < 72; a++)
             {
                 var p = near + new Vector2(MathF.Cos(a * MathF.PI / 36), MathF.Sin(a * MathF.PI / 36)) * r;
                 if (towns.Any(t => Vector2.Distance(t, p) < 3000)) continue;
-                if (Rise(hm, p) is { } rise && rise < best.Rise) best = (p, rise);
+                tried++;
+                var (h, w, worst) = Heights(hm, p, plan);
+                if (h is null) { string k = w.Contains("sunk") ? "sunk" : w.Contains("raised") ? "raised" : w.Contains("slope") ? "slope" : w; why[k] = why.GetValueOrDefault(k) + 1; continue; }
+                fit++;
+                if (worst < best.Worst) best = (p, worst);
             }
-        Console.WriteLine($"  spot {best.P.X:0},{best.P.Y:0}: ground rises {best.Rise:0.0} across the compound (most allowed {MostRise})");
-        if (best.Rise > MostRise) throw new InvalidOperationException("no spot flat enough for the guild hall");
+        Console.WriteLine("  refused: " + string.Join(", ", why.Select(k => $"{k.Key} {k.Value}")));
+        Console.WriteLine($"  spots tried {tried}, fit {fit}; best {best.P.X:0},{best.P.Y:0} (walls at most {best.Worst:0.0} off their ground)");
+        if (fit == 0) throw new InvalidOperationException("no spot fits the guild hall");
         return best.P;
     }
 
@@ -138,10 +248,11 @@ static class GuildHall
     {
         Directory.CreateDirectory(dir);
         foreach (var old in Directory.GetFiles(dir)) File.Delete(old);
+        KenshiRoot = Path.GetDirectoryName(install.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
         float ground;   // the town's instance Y is absolute in the base files
         using (var hm0 = Meitou.Data.World.TerrainHeightmap.Open(install))
         {
-            Spot = FindSpot(install, hm0, new Vector2(-50979, 2932));   // near the Hub (the test save's start)
+            Spot = FindSpot(install, hm0, new Vector2(-50979, 2932), Plan(install, db));   // near the Hub (the test save's start)
             ground = hm0.BuildingGroundAt(Spot.X, Spot.Y);
         }
         int zx = (int)Math.Floor(Spot.X / 4608) + 32, zz = (int)Math.Floor(Spot.Y / 4608) + 32;
@@ -161,11 +272,11 @@ static class GuildHall
         // The compound (his choice, 2026-12-01: walled, with a gate and guild guards; compact). The frame is the base game's Waystation outpost
         // (walls, gate, ramps, turrets, wind generator, about 700 across) as it stands round its own centre; its two houses become the hall (the
         // secretary's bar) and the quartermaster's store; a cage shack (the cage keeper) and a watchtower (the guards' barracks) stand in its yard.
-        // Heights (his rule: nothing may float or clip into the ground): every piece stands on its own ground (height above ground 0); a
-        // turret stands on top of the wall it stood on at the Waystation (its height over that wall kept). The spot must be flat across the
-        // whole compound for that to look right: Plan() and FlatSpot() pick it.
+        // Heights: the level wall ring and houses on their own ground (Heights; the spot was chosen so that every piece fits).
         using var hm = Meitou.Data.World.TerrainHeightmap.Open(install);
-        var plan = Plan(install, db);
+        var pieces = Plan(install, db);
+        var heights = Heights(hm, Spot, pieces).Heights!;
+        var plan = pieces.Select((p, i) => (p.Target, p.Offset, heights[i], p.Rotation, p.Name)).ToList();
         var buildings = new FcsRecord { RecordType = FcsRecordType.InstanceCollection, Name = "0", StringId = "0-buildinglist" };
         var states = new List<FcsRecord>();
         int n = 0;

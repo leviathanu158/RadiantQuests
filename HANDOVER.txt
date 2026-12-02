@@ -261,6 +261,23 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.18.19 (2026-12-01): WALLS THAT WORK ON UNEVEN GROUND (his report: walls each set on their own ground sank and their walkways
+couldn't be walked; his rule: walls must be done robustly, and must stand IN the ground). Pictures: test\shots\guild-hall-compound.png,
+guild-hall-walkway.png. VERIFIED IN GAME: level ring, gate on the ground, walkways continuous; Su climbed the east ramp onto the walkway
+(44 above ground); all four crews housed (8 squads, 35 people).
+- MEASURED (base level data): 4215 placed wall pieces sit mostly ABOVE their ground (median 10, p75 28, p95 64); wall models reach ~49
+  below their placement point (Defensive Wall II / Short / Gate / Ramp bounds -49..-52; a piece's model runs from its placement point
+  along its own Z, up to 156 long). Kenshi's L-Houses / Old Storm Houses / Small Shacks stand on a median 41-47 units of ground rise across
+  their footprint (p75 66-71) and are raised 10-15 at the centre.
+- RULE (MakeData GuildHall.Heights): every wall piece, gate, connector and ramp at ONE level = the ground at the gate, upright (yaw only);
+  checked along each piece's whole footprint (its model bounds, 9 points): at most WallSink 8 below the ground there (walkway reachable),
+  at most WallLift 30 above (keeps ~19 of its ~49 foundation in the ground). Turrets: ring + their height over their wall. Houses: ground
+  rise across radius 130 at most HouseRise 60, raised so the uphill side meets the ground (max(0, hi - centre - 5)). FindSpot keeps the
+  spot whose walls are nearest their ground: near the Hub only 3 of 2637 spots fit (refused mostly by house slope); best -58435,-7717
+  (zone 19.30), walls within 5.6 of their ground.
+- COVERAGE IS THE NEXT PROBLEM for one hall per region near roads: try the compound turned (several yaws), mirrored, and per-house nudges;
+  maybe a smaller second layout for rough land.
+
 STATE 0.18.18 (2026-12-01): WALLED COMPOUND (his round-4 choices; picture test\shots\guild-hall-compound.png). VERIFIED IN GAME: 8 squads,
 35 people, all four crews housed (5 at home in 4 of 5 houses), nothing clipping (checked by screenshot from two sides). mod-check PASS.
 - Frame: the base Waystation's walls, gate, connectors, ramps, turrets and wind generator, about 700 across (his rule: compact). Hall =
