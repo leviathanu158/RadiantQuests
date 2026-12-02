@@ -547,12 +547,11 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     /// <summary>How far round a guild hall it knows of faction representatives, and how many (his rule, 2026-12-02: only the ones that make
     /// sense for that hall, not every rep on the map).</summary>
-    const float RepReach = 45000;
-    const int MostRepTowns = 6;
+    const float RepReach = 45000;   // (no count limit: his rule, 2026-12-02, a hall may have many factions near)
 
     /// <summary>
     /// The faction representatives a guild hall at <paramref name="hallSite"/> knows of: the nearest town or village of each faction that has
-    /// one (a real faction, not yours, not the guild's, not hostile to you now), within RepReach, nearest first, at most MostRepTowns.
+    /// one (a real faction, not yours, not the guild's, not hostile to you now), within RepReach, nearest first.
     /// </summary>
     List<RepTown> RepTownsFor(World world, int hallSite)
     {
@@ -566,7 +565,6 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             .OrderBy(t => Vector2.Distance(t.At, hall)).ThenBy(t => t.Site);
         foreach (var (site, at) in towns)
         {
-            if (picked.Count >= MostRepTowns) break;
             var town = _data.Sites[site].Town;
             if (town.Type is not (Meitou.Data.Gameplay.TownType.Town or Meitou.Data.Gameplay.TownType.Village)) continue;
             if (town.Faction is not { } owner || owner == Halls.HallsPhase.FactionId || seen.Contains(owner)) continue;
