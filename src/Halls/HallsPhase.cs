@@ -17,7 +17,7 @@ namespace RadiantQuests.Halls;
 public static class HallsPhase
 {
     /// <summary>The hall's TOWN and the guild's FACTION in the mod's data file (test\MakeData\GuildHall.cs).</summary>
-    const string TownId = "5-RadiantQuests.mod", FactionId = "2-RadiantQuests.mod";
+    public const string TownId = "5-RadiantQuests.mod", FactionId = "2-RadiantQuests.mod";
 
     /// <summary>The stamp file in the level folder: what the halls there were chosen from.</summary>
     const string StampName = "radiantquests-halls.stamp";

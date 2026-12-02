@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER FOR CLAUDE (updated 2026-12-02, version 0.19.0)
+RADIANT QUESTS - HANDOVER FOR CLAUDE (updated 2026-12-02, version 0.20.0)
 Read this first in a new session. Also read DESIGN.md (full design), README.md (player-facing features) and NEXT.md (older plan notes).
 KEEP THIS FILE CURRENT (his standing request): update it with every design decision, finding and version bump, editing sections in place.
 
@@ -261,6 +261,62 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.20.1 (2026-12-02, his list after loading mctest):
+- "No hall in the Border Zone": the halls were there (he opened a hall clerk's window 3 times); the Border Zone hall stands at -58823,26458,
+  ~25000 NW of the Hub (Border Zone is large) and shows on the map only once discovered. IDEA to discuss: prefer spots near a region's
+  main towns, not just any spot near a road.
+- Guild window at a hall: title just "Adventurers' Guild Hall" (was "Adventurers' Guild - Adventurers' Guild, Adventurers' Guild Hall");
+  no faction tab of the guild's own: a "Faction contracts" button lists the faction reps the hall knows of and marks their towns on the map
+  for 10 minutes (GuildSystem.RepTownsFor, his rule "only the ones that make sense for that hall": nearest town/village of each faction that
+  isn't yours, the guild's or hostile to you, within RepReach 45000, at most MostRepTowns 6; published as GuildView.HallReps); no store button
+  there (the quartermaster runs it); ScanReps makes no guild "rep" at a hall.
+- Hall staff names get their job: "<name> (Guild Clerk)" / "(Guild Quartermaster)" / "(Guild Cage Master)" (NameHallStaff in ScanClerks,
+  by SQUAD_TEMPLATE 3/4/6, once; kept in the save).
+- Quartermaster: talking offers "Let me see the guild's store." (GuildUi.Replies, by the name suffix) -> the store window alone (s_storeOnly,
+  the nearest hall clerk's board's stock). At a hall the clerk's reach is HallReach 900 (the compound), so buying works at the store.
+- Dialogue v2 (test\MakeData\Talk.cs, ids up to 69 in src\Talk\TalkIds.cs): "What work do you have?" -> "What sort? The board's sorted by how
+  dangerous the work is." -> one reply per rank WITH work on the board (E..SS) -> within your standing: all that rank's offers (8 slots; the
+  dialogue choice list SCROLLS in Meitou - PlayerDialog ScrollView) + "Something else." + "Nothing for me today."; above it: "That's above your
+  standing. Prove yourself on lighter work first." Trials: "I want to join the guild." (entry trial due) / "I've earned a higher rank. Test
+  me." (rank trial due) -> TakeTrial -> "Then prove it..." or "I've nothing to test you with today..."; "I want to give up my trial." (while
+  one runs) -> abandon (free) -> "So be it. Come back when you're ready." New codes 47303-47306 (conditions), 47312-47314 (effects);
+  _talkRank hashed. The guild window stays as the backup (his choice); phase out the board later (unless a physical board is made).
+- His notes for later: one guild voice for now, a framework for regional voices later.
+- VERIFIED IN GAME (Newrqtest, Border Zone hall): greeting choices give-up-trial / work / goodbye (+ the window reply); work -> ranks E and D
+  (only ranks with work); E -> all 6 E offers with live text + Something else + Nothing; D (above E) -> refused, back to ranks; give up ->
+  "Trial given up"; next talk shows "I want to join the guild." -> entry trial taken; staff named "Carbolin (Guild Clerk)", "Barsnip (Guild
+  Quartermaster)"; the quartermaster's "Let me see the guild's store." opens the store alone. mod-check PASS. Not seen by eye: the window's
+  new title and Faction contracts button (he checks the UI); the cage master's name (not in range in the test).
+
+STATE 0.20.0 (2026-12-02): DIALOGUE FRAMEWORK PROTOTYPE - WORKS IN GAME (not committed yet).
+- His plan agreed: real Kenshi dialogue on OUR OWN NPCs only (no base/other mods' dialogue edited), our condition/effect codes, live text,
+  the guild window kept as a fallback (the existing "I'm looking for guild work. (Adventurers' Guild)" reply). Order: prototype -> core
+  flows (ranks, hand-in, give up, trials, store, rep) -> townsfolk (parcel fix, ask about work) -> voice (with him) -> physical things.
+  His open choices for step 2: keep the window as backup (my pick: yes), offers per talk (my pick: 3 + "anything else?"), one guild
+  voice first (my pick).
+- Data (test\MakeData\Talk.cs; ids/codes shared in src\Talk\TalkIds.cs): DIALOGUE_PACKAGE 8 on the hall secretary's SQUAD_TEMPLATE
+  "dialog leader"; DIALOGUE 9 (event 1, score bonus 100); lines 10-20 + 26 (greeting, "What work do you have?", work intro, 3 offer
+  replies, take yes/no, nothing/come back, goodbye/farewell); DIALOG_ACTIONs 21/24/25 (offer slot k open, tag k), 22 (open work), 23
+  (take, val0 = slot), 27/28 (took it / refused). Codes 47301 OfferOpen, 47302 TookIt (conditions), 47310 OpenWork, 47311 TakeOffer
+  (effects). A code another mod holds refuses the WHOLE mod (Meitou rule): codes kept in this unusual range.
+- Mod (src\GuildSystem.Talk.cs): world -> GuildSystem via a ConditionalWeakTable (bound each Inputs). Conditions only read (they also run
+  for the UI): TalkOffers reads the board as it stands (general work, not taken, rank <= yours or a trial, first 3). OpenWork puts the
+  board up, publishes the offer texts NOW (the conversation window pauses the game, no tick would publish); TakeOffer = the window's
+  Accept (every rule and message), then _tookIt (hashed) picks "Then it's yours" or "Not that one. Not for you, not yet."
+  GuildUi: AddText (ShownTextKind.DialogueLine, key = the offer reply's id) shows the offer; Frame calls RefreshText when TalkStamp changes.
+  Hall secretaries are clerks now (ScanClerks: a town owned by the guild's faction 2-RadiantQuests.mod, outposts too).
+- VERIFIED IN GAME (Newrqtest, Border Zone hall): talk opens our tree; "What work" lists the hall board's 3 offers with live text (it
+  worked on the first frame, no "(offer k)" seen); non-member take -> the guild's "Join the guild first" (answer then was still "Then
+  it's yours": FIXED with the took-it/refused lines); member take -> "Quest taken: Hunt 2 Goat (strays) (E)", answer "Then it's yours",
+  quest in the journal. The dialogue log keeps the data text "(offer 1)" (display-only text, by design).
+- Seen in testing (to handle in the core-flows step): a "REP <name> for Adventurers' Guild" is picked at the hall (ScanReps makes a rep
+  for our own faction); the secretary wanders round the bar (clerk positions in the test channel go stale); another bar-crew member
+  answers with the base game's recruit lines ("How many men?"). Agent tips: "camera focus c:0.0" after a teleport, or Meitou refuses
+  the talk (talker > 9216 from the camera); ui-click by --id dialogue/dialogue-choice-N (labels carry "1. " prefixes).
+- CRASH (not ours): PZA's LEAF mod, access violation in LeafCore.leaf_chest_get_counters (GluteChar.Counters <- Report.GluteLine);
+  report for him in crash-logs\leaf-crash-2026-12-02.txt.
+- make-data.ps1 now skips the halls' spot search unless -Halls (data file in 2 s instead of 5-10 min; his request).
+
 STATE 0.19.0 (2026-12-02, his choice "A": the mod writes its own level files; NOT committed yet):
 - At startup (data phase, IModDataPhase.EditData -> Halls\HallsPhase.Run) the mod picks the halls from the player's own mod list
   (HallPlacer, candidate spots from data\halls.json made offline by test\make-data.ps1: 55 regions, 522 spots) and WRITES them as

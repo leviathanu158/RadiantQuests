@@ -66,12 +66,17 @@ public sealed record FactionStanding(int Rank, long Points, long NextRankAt, flo
 }
 
 /// <summary>What the interface shows, made by the world after a change (never touched by the world again).</summary>
+/// <summary>A town whose faction representative a guild hall points you to: its site, faction name, town name and centre.</summary>
+public sealed record RepTown(int Site, string FactionName, string TownName, Vector2 At);
+
 public sealed record GuildView(long Tick, double Hours, long Lifetime, long Balance, int Rank, long NextRankAt, IReadOnlyList<QuestView> Quests,
     IReadOnlyDictionary<int, BoardView> Boards, IReadOnlyDictionary<CharacterId, ClerkInfo> Clerks,
     IReadOnlyDictionary<string, FactionStanding> Factions)
 {
     /// <summary>Progression: a member yet, the trial the clerk would give now ("" none), the ranks whose reward is due, and the choices.</summary>
     public bool Member { get; init; } = true;
+    /// <summary>Per guild hall (site): the faction representatives it knows of (RepTownsFor).</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<RepTown>> HallReps { get; init; } = new Dictionary<int, IReadOnlyList<RepTown>>();
     public string TrialDue { get; init; } = "";
     public IReadOnlyList<int> RewardsDue { get; init; } = [];
     public IReadOnlyList<RewardChoice> RewardChoices { get; init; } = [];
@@ -83,6 +88,9 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public StoreView? Store { get; init; }
     /// <summary>The pick window's list (a hand-in of goods being chosen), or null.</summary>
     public HandInView? HandIn { get; init; }
+    /// <summary>The guild conversation's offer texts (reply slot order) and a counter that changes with them (GuildSystem.Talk).</summary>
+    public IReadOnlyList<string> TalkTexts { get; init; } = [];
+    public long TalkStamp { get; init; }
 }
 
 public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveData, ICharacterDeathObserver, IWorldReady
@@ -94,6 +102,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     /// <summary>How close (world units) one of your characters must stand to the clerk to take or hand in a quest.</summary>
     const float ClerkReach = 300;
+
+    /// <summary>How near a guild hall's clerk counts as at the hall (its compound is ~700 across).</summary>
+    const float HallReach = 900;
 
     readonly PopulationData _data;
     readonly int[] _guildFactions;
@@ -157,6 +168,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
         _set = RadiantQuestsMod.Settings.Copy();
+        BindTalk(world);
         foreach (var c in commands)
         {
             if (c is not GuildCommand) continue;
@@ -423,9 +435,31 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     /// (Kenshi often has the Trade Ninjas run other factions' bars, as in The Hub). The work is for the TOWN'S OWNER, read live. Neither the
     /// barman's faction nor the owner may be hostile to you now.
     /// </summary>
+    /// <summary>The guild hall's staff by their SQUAD_TEMPLATE (test\MakeData\GuildHall.cs), and the job shown after their name (his request,
+    /// 2026-12-02: the clerk, cage master and quartermaster must be easy to tell apart).</summary>
+    static readonly Dictionary<string, string> s_hallJobs = new(StringComparer.Ordinal)
+    {
+        ["3-RadiantQuests.mod"] = "Guild Clerk",
+        ["4-RadiantQuests.mod"] = "Guild Quartermaster",
+        ["6-RadiantQuests.mod"] = "Guild Cage Master",
+    };
+
+    /// <summary>Puts each hall staff leader's job after their name, once (the name is kept in the save).</summary>
+    void NameHallStaff(World world)
+    {
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.TemplateId is not { } template || !s_hallJobs.TryGetValue(template, out var job)) continue;
+            string name = (world.Characters.NameOf(squad.Leader) ?? "").Trim();
+            if (name.Length == 0 || name.EndsWith(")", StringComparison.Ordinal)) continue;
+            Access.SetName(world, squad.Leader, $"{name} ({job})");
+        }
+    }
+
     void ScanClerks(World world)
     {
         _lastScan = world.Tick;
+        NameHallStaff(world);
         var table = world.Characters;
         var found = new Dictionary<CharacterId, ClerkInfo>();
         // Clerks: the bartenders; in a town with no bar (hive villages, lagoons...) its traders; with neither, its headquarters' people.
@@ -449,7 +483,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             // faction (not you) that isn't hostile to you now, and a barman whose faction isn't either (his rule, 2026-11-23: clerks follow the
             // world, not a list made at start - the Hub's outlaws or a mod's new owner get a clerk while they deal with you).
             var townData = _data.Sites[site].Town;
-            if (townData.Type is not (Meitou.Data.Gameplay.TownType.Town or Meitou.Data.Gameplay.TownType.Village)) continue;
+            // (A guild hall is an outpost of the guild's own faction: its secretary is a clerk too - dialogue framework, 2026-12-02.)
+            bool hall = townData.Faction == Halls.HallsPhase.FactionId;
+            if (!hall && townData.Type is not (Meitou.Data.Gameplay.TownType.Town or Meitou.Data.Gameplay.TownType.Village)) continue;
             if (townData.Faction is not { } owner || _data.FactionIndex(owner) is var ownerIndex && ownerIndex < 0) continue;
             if (ownerIndex == _data.PlayerFaction) continue;
             if (Access.Hostile(squad.Faction, _data.PlayerFaction) || Access.Hostile(ownerIndex, _data.PlayerFaction)) continue;
@@ -498,6 +534,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             var pos = table.Next[slot].Position;
             int site = squad.Town >= 0 ? squad.Town : _data.TownAt(pos);
             if (!bySite.TryGetValue(site, out var clerk) || _data.FactionIndex(clerk.Faction) != squad.Faction) continue;
+            if (clerk.Faction == Halls.HallsPhase.FactionId) continue;   // a guild hall has no faction rep of its own (his report, 2026-12-02)
             int designation = DesignationOf(squad.TemplateId);
             int kind = designation == DesignationHq ? 0
                 : home.IsBar || home.IsShop || designation is DesignationBar or DesignationShop ? 2 : 1;
@@ -506,6 +543,39 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             best[site] = (kind, slot, clerk with { Id = squad.Leader, Position = pos, Rep = true, Name = name.Length > 0 ? name : "their officer" });
         }
         foreach (var site in best.Keys.Order()) yield return best[site].Info;
+    }
+
+    /// <summary>How far round a guild hall it knows of faction representatives, and how many (his rule, 2026-12-02: only the ones that make
+    /// sense for that hall, not every rep on the map).</summary>
+    const float RepReach = 45000;
+    const int MostRepTowns = 6;
+
+    /// <summary>
+    /// The faction representatives a guild hall at <paramref name="hallSite"/> knows of: the nearest town or village of each faction that has
+    /// one (a real faction, not yours, not the guild's, not hostile to you now), within RepReach, nearest first, at most MostRepTowns.
+    /// </summary>
+    List<RepTown> RepTownsFor(World world, int hallSite)
+    {
+        if (hallSite < 0 || hallSite >= _data.Sites.Count) return [];
+        var hall = new Vector2(_data.Sites[hallSite].Position.X, _data.Sites[hallSite].Position.Z);
+        var picked = new List<RepTown>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var towns = Enumerable.Range(0, _data.Sites.Count)
+            .Select(i => (Site: i, At: new Vector2(_data.Sites[i].Position.X, _data.Sites[i].Position.Z)))
+            .Where(t => Vector2.Distance(t.At, hall) <= RepReach)
+            .OrderBy(t => Vector2.Distance(t.At, hall)).ThenBy(t => t.Site);
+        foreach (var (site, at) in towns)
+        {
+            if (picked.Count >= MostRepTowns) break;
+            var town = _data.Sites[site].Town;
+            if (town.Type is not (Meitou.Data.Gameplay.TownType.Town or Meitou.Data.Gameplay.TownType.Village)) continue;
+            if (town.Faction is not { } owner || owner == Halls.HallsPhase.FactionId || seen.Contains(owner)) continue;
+            int index = _data.FactionIndex(owner);
+            if (index < 0 || index == _data.PlayerFaction || Access.Hostile(index, _data.PlayerFaction)) continue;
+            seen.Add(owner);
+            picked.Add(new RepTown(site, Cat.FactionNames.GetValueOrDefault(owner, owner).Trim(), town.Name.Trim(), at));
+        }
+        return picked;
     }
 
     /// <summary>How near the clerk your characters must stand to make up a squad contract's party.</summary>
@@ -559,7 +629,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RadiantQuestsMod.Toast($"{info.Name} only deals with {info.FactionName} work. The guild clerk handles the rest.");
             return null;
         }
-        if (Access.YoursNear(world, clerk, ClerkReach)) return info;
+        // (At a guild hall the whole compound counts: the quartermaster's store stands apart from the clerk's bar.)
+        if (Access.YoursNear(world, clerk, info.Faction == Halls.HallsPhase.FactionId ? HallReach : ClerkReach)) return info;
         RadiantQuestsMod.Toast(info.Rep ? $"Walk one of your characters up to {info.Name} first." : "Walk one of your characters up to the clerk first.");
         return null;
     }
@@ -1653,6 +1724,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             new Dictionary<CharacterId, ClerkInfo>(_clerks), standings)
         {
             HandIn = _handInView,
+            HallReps = _clerks.Values.Where(c => c.Faction == Halls.HallsPhase.FactionId).Select(c => c.Site).Distinct()
+                .ToDictionary(s => s, s => (IReadOnlyList<RepTown>)RepTownsFor(world, s)),
             Member = _s.Member || !RadiantQuestsMod.Settings.Trials,
             TrialDue = TrialDue() is { } due ? due.Kind == 1 ? "Entry trial: an easy fight to join the guild." : $"Rank trial for rank {Ranks.Name(due.Rank)}: a fair fight of that rank." : "",
             RewardsDue = [.. _s.RewardsDue],
@@ -1660,6 +1733,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             TargetFactions = TargetFactionSet(),
             Recipients = new Dictionary<CharacterId, int>(_recipients),
             Store = _storeClerk != CharacterId.None && _clerks.TryGetValue(_storeClerk, out var storeClerk) ? StoreViewOf(world, storeClerk) : null,
+            TalkTexts = _talkTexts,
+            TalkStamp = _talkStamp,
         });
     }
 
@@ -1667,6 +1742,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     {
         _s.Hash(ref hasher);
         HashDefeats(ref hasher);
+        hasher.Add(_tookIt);
+        hasher.Add(_talkRank);
     }
 
     static readonly JsonSerializerOptions s_json = new() { IncludeFields = true };

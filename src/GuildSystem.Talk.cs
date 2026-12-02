@@ -1,0 +1,171 @@
+// Radiant Quests for Meitou. GPLv3 or later.
+// The guild's own conversations (dialogue framework prototype, 2026-12-02; his roadmap: everything through Kenshi's dialogue). The secretary's
+// tree is data (test\MakeData\Talk.cs); this file answers its codes (TalkIds):
+//   - "offer k open" (a condition, read only: it also runs for the interface): the clerk's board, as it stands, has a k-th offer for you;
+//   - "open work" (an effect, as "What work do you have?" is said): the board is put up and the offers' texts published for the reply buttons;
+//   - "take offer k" (an effect, as the reply is chosen): the same take as the guild window's (Accept: every rule and message of it).
+// Robustness: a world without this system, a clerk that isn't one, a missing board: the condition says no and the effect does nothing (logged).
+// The guild window stays reachable from the conversation (GuildUi's reply), so a broken line never locks a quest.
+using System.Runtime.CompilerServices;
+using Meitou.Simulation;
+using RadiantQuests.Talk;
+
+namespace RadiantQuests;
+
+public sealed partial class GuildSystem
+{
+    /// <summary>The guild of each running world (the dialogue codes get the world, not the system).</summary>
+    static readonly ConditionalWeakTable<World, GuildSystem> s_byWorld = new();
+
+    /// <summary>The guild running <paramref name="world"/>, or null.</summary>
+    static GuildSystem? Of(World world) => s_byWorld.TryGetValue(world, out var g) ? g : null;
+
+    /// <summary>Notes this system as <paramref name="world"/>'s (each tick's Inputs: cheap, and a reloaded world is a new one).</summary>
+    void BindTalk(World world)
+    {
+        if (!s_byWorld.TryGetValue(world, out var g) || !ReferenceEquals(g, this)) s_byWorld.AddOrUpdate(world, this);
+    }
+
+    /// <summary>The offers' texts for the conversation's reply buttons (display only) and a counter the interface watches.</summary>
+    IReadOnlyList<string> _talkTexts = [];
+    long _talkStamp;
+    /// <summary>Whether the last take from a conversation went through (picks the secretary's answer; set and read in the same step, hashed).</summary>
+    bool _tookIt;
+
+    /// <summary>The rank picked in the conversation ("Rank X work."), -1 none (hashed).</summary>
+    int _talkRank = -1;
+
+    /// <summary>Condition: the take just made went through.</summary>
+    public static bool TookIt(DialogueCheck check) => check.Matches(Of(check.World)?._tookIt == true);
+
+    /// <summary>
+    /// The clerk's general work of the rank picked, in board order, at most one per reply slot (the list scrolls): not taken, no trial (those
+    /// have their own lines). Reads the board as it stands (never makes one: conditions run for the interface too).
+    /// </summary>
+    List<Offer> TalkOffers(World world, ClerkInfo clerk) =>
+        [.. TalkBoard(world, clerk).Where(o => o.Rank == _talkRank).Take(TalkIds.Offers.Length)];
+
+    /// <summary>The clerk's board's open general work now (none when no board is up).</summary>
+    IEnumerable<Offer> TalkBoard(World world, ClerkInfo clerk)
+    {
+        var at = BoardClerk(clerk);
+        long period = Period(world);
+        if (_s.Boards.FirstOrDefault(b => b.Site == at.Site && b.Day == period) is not { } board) return [];
+        return board.Offers.Where(o => !o.Taken && o.Trial == 0);
+    }
+
+    /// <summary>Condition: the board has work of rank <c>tag</c> (so its reply shows).</summary>
+    public static bool RankOffered(DialogueCheck check)
+    {
+        if (Of(check.World) is not { } g || g.TalkClerk(check.Subject, check.Speaker) is not { } clerk) return check.Matches(false);
+        return check.Matches(g.TalkBoard(check.World, clerk).Any(o => o.Rank == check.Condition.Tag));
+    }
+
+    /// <summary>Condition: the rank picked is within your standing.</summary>
+    public static bool RankAllowed(DialogueCheck check) => check.Matches(Of(check.World) is { } g && g._talkRank >= 0 && g._talkRank <= g.Rank);
+
+    /// <summary>Condition: a trial of kind <c>tag</c> (1 entry, 2 rank) is due.</summary>
+    public static bool TrialDueKind(DialogueCheck check) =>
+        check.Matches(Of(check.World) is { } g && g.TrialDue() is { } due && due.Kind == check.Condition.Tag);
+
+    /// <summary>Condition: a trial is running.</summary>
+    public static bool TrialRunningNow(DialogueCheck check) => check.Matches(Of(check.World)?.TrialRunning == true);
+
+    /// <summary>Effect: a rank was picked ("Rank X work."): its offers' texts are published for the reply buttons.</summary>
+    public static void PickRank(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g) return;
+        try
+        {
+            g._talkRank = act.Effect.Value;
+            if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk) return;
+            g._talkTexts = [.. g.TalkOffers(act.World, clerk).Select(TalkText)];
+            g._talkStamp++;
+            g.Publish(act.World);
+        }
+        catch (Exception e) { RadiantQuestsMod.LogException("talk: pick rank", e); }
+    }
+
+    /// <summary>Effect: "I want to join the guild." / "Test me." - the trial due is given as the Trial button gives it.</summary>
+    public static void TakeTrialTalk(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g) return;
+        try
+        {
+            g._tookIt = false;
+            if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk) return;
+            g.TakeTrial(act.World, clerk.Id);
+            g._tookIt = g.TrialRunning;
+            g.Publish(act.World);
+        }
+        catch (Exception e) { RadiantQuestsMod.LogException("talk: take trial", e); }
+    }
+
+    /// <summary>Effect: "I want to give up my trial." - as the journal's Abandon (a trial costs nothing to give up).</summary>
+    public static void GiveUpTrialTalk(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g) return;
+        try
+        {
+            if (g._s.Quests.FirstOrDefault(q => q.Trial > 0) is { } trial) g.AbandonQuest(act.World, trial.Id);
+            g.Publish(act.World);
+        }
+        catch (Exception e) { RadiantQuestsMod.LogException("talk: give up trial", e); }
+    }
+
+    /// <summary>The clerk the conversation is with: the condition's subject (who = the NPC), else its speaker.</summary>
+    ClerkInfo? TalkClerk(CharacterId subject, CharacterId speaker) =>
+        _clerks.TryGetValue(subject, out var c) ? c : _clerks.TryGetValue(speaker, out var s) ? s : null;
+
+    /// <summary>Condition: the clerk has an offer for you in slot <c>tag</c>.</summary>
+    public static bool OfferOpen(DialogueCheck check)
+    {
+        if (Of(check.World) is not { } g || g.TalkClerk(check.Subject, check.Speaker) is not { } clerk) return check.Matches(false);
+        return check.Matches(check.Condition.Tag >= 0 && check.Condition.Tag < g.TalkOffers(check.World, clerk).Count);
+    }
+
+    /// <summary>Effect: "What work do you have?" - the clerk's board is put up and its offers' texts published.</summary>
+    public static void OpenWork(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g) return;
+        try
+        {
+            if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk)
+            {
+                RadiantQuestsMod.Log($"talk: {act.Speaker} is no guild clerk; no work shown");
+                return;
+            }
+            g.BoardFor(act.World, g.BoardClerk(clerk));
+            g._talkRank = -1;
+            g._talkTexts = [];
+            g._talkStamp++;
+            g.Publish(act.World);   // now: the conversation window pauses the game, so no tick publishes it
+        }
+        catch (Exception e) { RadiantQuestsMod.LogException("talk: open work", e); }
+    }
+
+    /// <summary>Effect: the reply in slot val0 was chosen - take that offer as the window's Take does.</summary>
+    public static void TakeOffer(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g) return;
+        try
+        {
+            g._tookIt = false;
+            if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk) return;
+            var offers = g.TalkOffers(act.World, clerk);
+            int k = act.Effect.Value;
+            if (k < 0 || k >= offers.Count)
+            {
+                RadiantQuestsMod.Log($"talk: offer slot {k} is gone (the board changed); nothing taken");
+                return;
+            }
+            g.Accept(act.World, new AcceptOffer(clerk.Id, g.BoardClerk(clerk).Site, offers[k].Slot) { Tick = act.World.Tick });
+            g._tookIt = offers[k].Taken;
+            g.Publish(act.World);
+        }
+        catch (Exception e) { RadiantQuestsMod.LogException("talk: take offer", e); }
+    }
+
+    /// <summary>An offer as a reply button says it (prototype wording: what, rank, pay; the guild's own voice comes later with him).</summary>
+    static string TalkText(Offer o) => $"{o.Describe()} ({Ranks.Name(o.Rank)}, {o.Cats:N0} cats, {o.Rep} rep)";
+}

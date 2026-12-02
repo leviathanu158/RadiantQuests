@@ -43,16 +43,21 @@ var file = new FcsFile
     Version = 1,
     Author = "RadiantQuests",
     Description = "Radiant Quests for Meitou (code mod): repeatable guild quests, rep and ranks. Holds the Guild Parcel item and the Adventurers' Guild hall.",
-    NextId = 8,
+    NextId = RadiantQuests.Talk.TalkIds.LastId + 1,
 };
 file.Records.Add(parcel);
 // The guild hall prototype (GuildHall.cs): the guild's faction, the hall's town and crews, and its level files beside the data file.
 var install = Meitou.Content.GameInstall.Open(args[0]);
 var db = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(install));
 file.Records.AddRange(GuildHall.Records(db));
+// The guild's own conversations (Talk.cs): the secretary's dialogue tree (dialogue framework prototype).
+file.Records.AddRange(Talk.Records());
 var dataDir = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
 if (Directory.Exists(Path.Combine(dataDir, "leveldata"))) Directory.Delete(Path.Combine(dataDir, "leveldata"), true);   // (0.18.16-0.18.21 shipped fixed halls)
-GuildHall.WritePlan(install, db, dataDir);
+// The halls' spot search (5-10 min): only when asked ("--halls", make-data.ps1 -Halls), after a change to the hall setups or the placing
+// rules; the data file alone (records, dialogue) takes seconds. data\halls.json is committed and kept as it is otherwise.
+if (args.Contains("--halls")) GuildHall.WritePlan(install, db, dataDir);
+else Console.WriteLine("hall spot search skipped (data/halls.json kept; run make-data.ps1 -Halls to remake it)");
 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(args[1]))!);
 FcsWriter.WriteFile(file, args[1]);
 // Read it back: the file must load as the game would.

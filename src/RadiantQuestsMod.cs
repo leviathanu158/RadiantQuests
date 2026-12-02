@@ -44,6 +44,19 @@ public sealed class RadiantQuestsMod : IMod, IModDataPhase
         Log($"catalog: {Catalog.Hunts.Count} animal kinds to hunt, {Catalog.Culls.Count} groups to cull, {Catalog.GuildFactions.Count} guild factions, {Catalog.Lairs.Count} lairs");
 
         c.AddSystem("guild", ctx => new GuildSystem(ctx.Data, ctx.Find<Meitou.Simulation.Population.PopulationSystem>()), SystemAnchor.End);
+        // The guild's own conversations (GuildSystem.Talk; the tree is in the data file). A code another mod holds would refuse the whole mod,
+        // so the codes sit in an unusual range (TalkIds).
+        c.AddDialogueCondition(Talk.TalkIds.OfferOpen, GuildSystem.OfferOpen);
+        c.AddDialogueCondition(Talk.TalkIds.TookIt, GuildSystem.TookIt);
+        c.AddDialogueEffect(Talk.TalkIds.OpenWork, GuildSystem.OpenWork);
+        c.AddDialogueEffect(Talk.TalkIds.TakeOffer, GuildSystem.TakeOffer);
+        c.AddDialogueCondition(Talk.TalkIds.RankOffered, GuildSystem.RankOffered);
+        c.AddDialogueCondition(Talk.TalkIds.RankAllowed, GuildSystem.RankAllowed);
+        c.AddDialogueCondition(Talk.TalkIds.TrialDueKind, GuildSystem.TrialDueKind);
+        c.AddDialogueCondition(Talk.TalkIds.TrialRunning, GuildSystem.TrialRunningNow);
+        c.AddDialogueEffect(Talk.TalkIds.PickRank, GuildSystem.PickRank);
+        c.AddDialogueEffect(Talk.TalkIds.TakeTrial, GuildSystem.TakeTrialTalk);
+        c.AddDialogueEffect(Talk.TalkIds.GiveUpTrial, GuildSystem.GiveUpTrialTalk);
         c.AddUi(new GuildUi());
         c.AddFrame(GuildUi.Frame);
         // The quest journal: G by default (free in Meitou's and the mods' keys), rebindable on the Controls page.

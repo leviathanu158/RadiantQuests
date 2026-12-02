@@ -80,6 +80,8 @@ static class GuildHall
         var secretary = Copy(db, WaystationBar, SecretaryId, "Guild Hall Secretary");
         secretary.Strings["building name"] = "Adventurers' Guild";
         Set(secretary, "faction", FactionId);
+        // The guild's own conversation (Talk.cs) on the secretary (the squad leader: SQUAD_TEMPLATE "dialog leader" comes before the character's own).
+        Set(secretary, "dialog leader", RadiantQuests.Talk.TalkIds.Package);
 
         var quartermaster = Copy(db, MechanicalShop, QuartermasterId, "Guild Quartermaster");
         quartermaster.Strings["building name"] = "Guild Quartermaster";
