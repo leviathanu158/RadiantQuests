@@ -121,12 +121,24 @@ static class HallStyles
     {
         string path = Path.Combine(dir, HallPlan.FileName);
         if (HallPlan.Load(path) is not { } plan) { Console.WriteLine($"{path} missing: run with --halls"); return; }
+        var (styleLayouts, styles) = Build(install, db);
+        var layouts = plan.Layouts.Where(l => l.Name is "Walled compound" or "Open camp").Concat(styleLayouts).ToList();
+        UpdatePlanWith(install, db, path, plan, layouts, styles);
+    }
+
+    /// <summary>The styles' normal hall setups (the spot search tries them beside the first hall's, so spots that suit them are found too).</summary>
+    public static List<HallLayout> SearchLayouts(GameInstall install, GameDatabase db) =>
+        [.. Build(install, db).Layouts.Where(l => l.Name.EndsWith(" hall", StringComparison.Ordinal) && !l.Name.EndsWith(" big hall", StringComparison.Ordinal))];
+
+    /// <summary>The styles' setups (normal and big halls, outposts) and the styles.</summary>
+    static (List<HallLayout> Layouts, List<HallStyle> Styles) Build(GameInstall install, GameDatabase db)
+    {
         string kenshiRoot = Path.GetDirectoryName(install.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
         var feet = new Dictionary<string, List<Vector2>>();
         List<Vector2> Foot(string b) => feet.TryGetValue(b, out var f) ? f : feet[b] = HallSites.FootprintOf(db, kenshiRoot, b);
         float Radius(string b) => Foot(b).Count == 0 ? 150 : Foot(b).Max(p => p.Length());
 
-        var layouts = plan.Layouts.Where(l => l.Name is "Walled compound" or "Open camp").ToList();
+        var layouts = new List<HallLayout>();
         var styles = new List<HallStyle>();
         for (int s = 0; s < s_styles.Length; s++)
         {
@@ -157,6 +169,11 @@ static class HallStyles
             layouts.Add(new(postName, false, post));
             styles.Add(new HallStyle(st.Name, Id(s, StyleRole.Town), Id(s, StyleRole.BigTown), [.. names, $"{st.Name} big hall"], Id(s, StyleRole.OutpostTown), postName));
         }
+        return (layouts, styles);
+    }
+
+    static void UpdatePlanWith(GameInstall install, GameDatabase db, string path, HallPlan plan, List<HallLayout> layouts, List<HallStyle> styles)
+    {
 
         // Which style each faction builds in: the signature houses within 1500 of its towns, the most counted (at least 3), base game only.
         var level = Meitou.Data.World.WorldLevelData.LoadBaseGame(install);

@@ -276,7 +276,7 @@ public sealed class HallPlacer
     {
         var at = spot.Centre;
         if (_towns.Any(t => Vector2.Distance(t, at) < HallRules.TownClearance)) return ("a town near", null);
-        if (BuildingNear(at)) return ("another building in the way", null);
+        if (BuildingNear(at, HallRules.ClearanceOf(layout))) return ("another building in the way", null);
         var roads = _roads.Where(r => Vector2.DistanceSquared(r, at) < 1500f * 1500f).ToList();
         var (placed, why, _) = HallRules.Fit((x, z) => _ground.BuildingGroundAt(x, z), at, layout, spot.Yaw, roads);
         return placed is null ? (why, null) : (null, placed);
@@ -306,16 +306,15 @@ public sealed class HallPlacer
         var at = spot.Centre;
         if (halls.Any(h => Vector2.Distance(h.Centre, at) < HallRules.HallSpacing)) return ("near another hall", null);
         if (_towns.Any(t => Vector2.Distance(t, at) < HallRules.TownClearance)) return ("a town near", null);
-        if (BuildingNear(at)) return ("another building in the way", null);
+        if (BuildingNear(at, HallRules.ClearanceOf(layout))) return ("another building in the way", null);
         var roads = _roads.Where(r => Vector2.DistanceSquared(r, at) < 1500f * 1500f).ToList();
         var (placed, why, _) = HallRules.Fit((x, z) => _ground.BuildingGroundAt(x, z), at, layout, spot.Yaw, roads);
         return placed is null ? (why, null) : (null, placed);
     }
 
-    /// <summary>Whether any level building of any layer stands within <see cref="HallRules.BuildingClearance"/> of <paramref name="at"/>.</summary>
-    bool BuildingNear(Vector2 at)
+    /// <summary>Whether any level building of any layer stands within <paramref name="r"/> of <paramref name="at"/> (HallRules.ClearanceOf).</summary>
+    bool BuildingNear(Vector2 at, float r)
     {
-        float r = HallRules.BuildingClearance;
         var zones = new HashSet<(int, int)>();
         foreach (var dx in new[] { -r, 0, r })
             foreach (var dz in new[] { -r, 0, r })

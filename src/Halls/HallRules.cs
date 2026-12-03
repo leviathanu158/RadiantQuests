@@ -76,6 +76,14 @@ public static class HallRules
     /// <summary>How far round a hall's centre no other mod's building may stand (the compound's ~450 and a margin).</summary>
     public const float BuildingClearance = 650;
 
+    /// <summary>
+    /// How far round its centre a setup must be clear of other buildings (his question, 2026-12-02: the open styles and big camps spread
+    /// wider than the compound the 650 was sized for): its farthest house edge (offset + footprint + nudge) and a 200 margin, at least
+    /// BuildingClearance.
+    /// </summary>
+    public static float ClearanceOf(HallLayout layout) =>
+        MathF.Max(BuildingClearance, layout.Pieces.Max(p => p.Offset.Length() + (p.Footprint.Count > 0 ? p.Footprint.Max(f => f.Length()) : 0) + p.Nudge) + 200);
+
     /// <summary>The most of the time a region's weather may be harmful (acid, burning; any gas: never).</summary>
     public const double MostHarmfulWeather = 0.10;
 

@@ -149,7 +149,8 @@ static class GuildHall
     public static void WritePlan(GameInstall install, GameDatabase db, string dir)
     {
         string kenshiRoot = Path.GetDirectoryName(install.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
-        var plan = HallSites.Plan(install, db, Layouts(install, db, kenshiRoot));
+        // The first hall's setups and the styles' normal halls (his question, 2026-12-02: spots chosen for the styles too).
+        var plan = HallSites.Plan(install, db, [.. Layouts(install, db, kenshiRoot), .. HallStyles.SearchLayouts(install, db)]);
         string path = Path.Combine(dir, HallPlan.FileName);
         plan.Save(path);
         Console.WriteLine($"wrote {path}: {plan.Regions.Count} regions, {plan.Regions.Sum(r => r.Spots.Count)} spots");
