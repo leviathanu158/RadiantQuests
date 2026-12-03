@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-02, version 0.24.1)
+RADIANT QUESTS - HANDOVER (updated 2026-12-02 late, version 0.24.1)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -17,7 +17,8 @@ WHAT THIS IS
 
 WHERE THINGS ARE (current; section 3 below is partly out of date)
 - Repo: C:\KenshiDev\Radiant Quests (its own git repo, branch main; commit only here, never in the outer C:\KenshiDev repo, which is
-  his other mod Manual Combat). Git is "C:\Program Files\Git\cmd\git.exe". Nothing has been pushed; he says when.
+  his other mod Manual Combat; check `git rev-parse --show-toplevel` before every commit). Git is "C:\Program Files\Git\cmd\git.exe".
+  Nothing has been pushed (main is ~30 commits ahead of origin); he says when.
 - Meitou install: C:\Kenshi_Meitou, game version folder versions\0.25.1-nightly.20261201 (log.txt there). Saves: C:\Kenshi_Meitou\save
   (test save: Newrqtest, Border Zone hall area). Meitou source matching his build: C:\KenshiRef\MeitouClient (read-only; ALWAYS read
   it before using or reflecting into any Meitou API - the API changes between nightlies).
@@ -58,18 +59,46 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-02)
-- Done today (0.20.x-0.23.0): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker), staff job names,
-  quartermaster store by talking, quests reach 30000 with a rolled distance and a travel bonus, groups get local homes, rumours give a
-  heading, general quests hand in at any guild clerk, hall map item in shops, courier delivery without a conversation, 15 outposts,
-  5 hall styles and big halls. See the STATE entries below.
-- NOT checked by eye yet (he checks UI himself): the hall map in a shop and reading it; the right-click delivery walk; how the new hall
-  styles and outposts look; the job names on the new styles' staff (code done in 0.23.0, not seen in game).
-- NEXT (agreed order): (1) his look at 0.23.x/0.24.0 halls/outposts (sticky halls done in 0.24.0); (2) basement halls when the mod list has buildings with basements
-  (Building Variety: Ancient Keep 2 floors down, Ancient Tower 1; vanilla has none; his choice: optional, used only when found);
-  (3) hand-made halls at a few good spots, falling back to the normal choice if a spot is taken; (4) talking to townsfolk through
-  dialogue; (5) the guild faction's rules; (6) guild HQ; (7) dark guild; later regional voices, a physical quest board, cage master
-  cells (low priority: leave as is while it works). Shelved by him: physical quest contracts.
+WHERE WE ARE (2026-12-02, version 0.24.1, last commit 828e6fe; nothing pushed)
+- Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
+  staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
+  groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
+  without a conversation (right-click, handed over on arrival); 15 outposts; 5 hall styles + big halls; sticky halls (picks kept across
+  mod list changes); HALLS ONLY: town barmen are no guild clerks any more (halls/outposts give general work and take hand-ins, faction
+  reps give faction work). Vanilla test run passed (save "mostly vanilla save").
+- Small engine notes: the hall setups' clear area is sized per setup (HallRules.ClearanceOf); the offline spot search
+  (make-data.ps1 -Halls) takes ~45 min; make-data.ps1 -Preview prints his list's halls without starting the game.
+- NOT checked by eye yet (he checks UI himself): the hall map in a shop and reading it; the right-click delivery walk; how the hall
+  styles and outposts look in game; the 0.24.1 "home never a guild site" fix (built + mod-check only).
+
+OPEN ISSUE - FIX FIRST (his report, 2026-12-02, he approved nothing yet but clearly wants it fixed):
+- FACTION REPS. He did NOT want reps touched by "halls only". What 0.24.1 changed: before, a town where ScanReps found no rep had its
+  barman give that faction's work as a stand-in; now the barman gives nothing, so ONLY rep-less towns lost faction work. Reps themselves
+  are unchanged. He also dislikes the Hub's rep being a "Hungry bandit": ScanReps does require a real member (the character's and its
+  squad's faction = the town owner, living in the town), so it IS a Holy Nation Outlaws member built from the bandit character record,
+  but a generic grunt makes a poor rep. Proposed (tell him, then do it): (1) better picks: HQ people first, then members with a real
+  personal name over generic ones named after their record ("Hungry bandit", "Guard"), then leaders of the faction's own resident
+  squads; (2) measure on his big list and on vanilla which faction towns get no rep and why; (3) for towns still without one, take the
+  best faction member living there, so faction work is only missing where the faction truly has nobody in town. Code: GuildSystem.cs
+  ScanReps (reps are found per site from the town's barman entry in _clerks; BoardClerk maps a rep to its town barman's board, which is
+  why barmen stay inside the mod even though GuildView.Clerks hides them).
+
+NEXT after that (agreed order): (1) his look at the 0.23.x/0.24.x halls and outposts; (2) basement halls when the mod list has buildings
+  with basements (Building Variety: Ancient Keep 2 floors down, Ancient Tower 1; vanilla has none; his choice: optional, used only when
+  found; scan tool: test\MakeData --scan-buildings [--full]); (3) hand-made halls at a few good spots, falling back to the normal choice
+  if a spot is taken; (4) talking to townsfolk through dialogue (The Wasteland Remembers also adds townsfolk talk and "Heard any news?":
+  sit beside it, don't compete); (5) the guild faction's rules; (6) guild HQ; (7) dark guild; later regional voices, a physical quest
+  board, cage master cells (low priority: leave as is while it works). Shelved by him: physical quest contracts.
+- Smaller notes: the quartermaster shows as "Ronin Construction Trader (Guild Quartermaster)" on vanilla (the shop crew's character name;
+  cosmetic); an install or Workshop update replaces the mod folder and with it the hall picks (re-picked, same list = same halls);
+  maybe keep the picks outside the mod folder later.
+
+HIS SETUP NOW
+- He switches between his big mod list and a "mostly vanilla" list (base game, animation mods, Manual Combat, PZA mods, Radiant
+  Quests). Check Kenshi\data\mods.cfg before a test; never change it without asking (test\manual-combat.ps1 only restores a backup it
+  made itself). In his big list MeitouMoonscript must stay ABOVE LivingWasteland (The Wasteland Remembers), or traders lose "trade".
+- Saves in C:\Kenshi_Meitou\save: Newrqtest (big list, Border Zone hall area), "mostly vanilla save" (vanilla list, near the Hub),
+  quicksave (Squin). Never save over his saves in tests.
 
 ==========================================================================================
 1. THE USER AND HOW TO WORK
@@ -110,7 +139,7 @@ WHERE WE ARE (2026-12-02)
 - gameVersion ">=0.22.2", no upper cap.
 
 ==========================================================================================
-3. PATHS
+3. PATHS (OLD, from 2026-11-22: Meitou version, save folder and test save changed; section 0 has the current ones)
 ==========================================================================================
 - Project: C:\KenshiDev\Radiant Quests (src\*.cs, RadiantQuests.csproj, meitou.json, overrides.json, build.bat/build.ps1, DESIGN.md,
   README.md, test\). build.ps1 $wantVersion = 0.22.2-nightly.20261122 (update when he moves to a newer Meitou).
@@ -124,7 +153,7 @@ WHERE WE ARE (2026-12-02)
 - Control dir C:\Kenshi_Meitou\ctl ; env RADIANTQUESTS_TEST_DIR enables the mod's file test channel (rq.cmd / rq.out).
 
 ==========================================================================================
-4. TESTING (works well - use it)
+4. TESTING (works well - use it; quick.ps1 -Save <name> is the usual entry now, saves are in C:\Kenshi_Meitou\save)
 ==========================================================================================
 - test\scenario.ps1 : starts rqtest with control dir + test channel, runs ~22 PASS/FAIL checks (board, families, accept while paused,
   target groups/spawns, real knockout by Su of a spawned target-faction member, group quest, hand-in, abandon, fail, faction tab,
