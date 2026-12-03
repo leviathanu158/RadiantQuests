@@ -27,7 +27,7 @@ public static class HallsPhase
     const string StampName = "radiantquests-halls.stamp";
 
     /// <summary>Bump when the placing rules change, so every player's halls are chosen again.</summary>
-    const int RulesVersion = 3;   // 2: outposts; 3: styles and size tiers
+    const int RulesVersion = 4;   // 2: outposts; 3: styles and size tiers; 4: sticky picks
 
     /// <summary>Chooses and writes the halls; never throws (a failure keeps what was there and logs why).</summary>
     public static void Run(ModDataContext context)
@@ -57,7 +57,8 @@ public static class HallsPhase
                 return;
             }
 
-            var (halls, report) = HallPlacer.Choose(plan, context.Data, install, folder);
+            string picksPath = Path.Combine(folder, HallPick.FileName);
+            var (halls, report) = HallPlacer.Choose(plan, context.Data, install, folder, HallPick.Load(picksPath));
             var files = HallLevelFiles.Build(halls, FactionId);
             Directory.CreateDirectory(folder);
             int written = 0;
@@ -78,6 +79,7 @@ public static class HallsPhase
                 bool level = name.EndsWith(".zone", StringComparison.OrdinalIgnoreCase) || name.Equals("leveldata.level", StringComparison.OrdinalIgnoreCase);
                 if (level && !files.ContainsKey(name)) { File.Delete(old); removed++; }
             }
+            HallPick.Save(picksPath, halls.Select(h => h.ToPick()));
             File.WriteAllText(stampPath, stamp);
             foreach (var line in report) context.Log("guild halls: " + line);
             context.Log($"guild halls: {report.Count(r => r.Contains(" style, ", StringComparison.Ordinal))} halls and {report.Count(r => r.Contains(" outpost at ", StringComparison.Ordinal))} outposts placed for this mod list in {watch.ElapsedMilliseconds} ms ({written} files written, {removed} removed)");

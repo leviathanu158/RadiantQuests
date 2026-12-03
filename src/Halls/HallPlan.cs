@@ -18,6 +18,30 @@ public sealed record HallSpot(float X, float Z, int Yaw, string Layout, float Ro
 public sealed record HallRegion(string Id, string Name, List<HallSpot> Spots);
 
 /// <summary>
+/// A hall or outpost placed last time (sticky halls, his OK 2026-12-02): its number (the town's and its buildings' ids follow it, and a save's
+/// town state with them), the region, the spot and turn, the setup, the TOWN record and the style. Kept beside the level files.
+/// </summary>
+public sealed record HallPick(int Number, bool Outpost, string Region, float X, float Z, int Yaw, string Layout, string TownId, string Style)
+{
+    /// <summary>The picks file's name in the level folder.</summary>
+    public const string FileName = "radiantquests-halls.picks.json";
+
+    public static List<HallPick> Load(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<List<HallPick>>(File.ReadAllText(path)) ?? [] : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    public static void Save(string path, IEnumerable<HallPick> picks) => File.WriteAllText(path, JsonSerializer.Serialize(picks.ToList()));
+}
+
+/// <summary>
 /// A hall style (his design, 2026-12-02): the TOWN records of its normal and big hall, its setups, and its outpost's TOWN and setup.
 /// </summary>
 public sealed record HallStyle(string Name, string TownId, string BigTownId, List<string> Layouts, string OutpostTownId, string OutpostLayout);

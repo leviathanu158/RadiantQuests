@@ -173,6 +173,21 @@ static class GuildHall
             Path.Combine(kenshiRoot, "mods", "RadiantQuests", "leveldata"));
         foreach (var line in report) Console.WriteLine("  in game: " + line);
         Console.WriteLine($"  in game with this mod list: {halls.Count} halls and outposts");
+        if (!Environment.GetCommandLineArgs().Contains("--sticky-test")) return;
+
+        // Sticky halls: again from the picks (all kept, same numbers); then with one hall's spot spoiled (moved into the sea far off).
+        var picks = halls.Select(h => h.ToPick()).ToList();
+        string Key(HallToWrite h) => $"#{h.Number} {h.Region} {h.Centre.X:0},{h.Centre.Y:0} {h.Layout} {h.TownId}";
+        var (again, report2) = HallPlacer.Choose(HallPlan.Load(Path.Combine(dir, HallPlan.FileName))!, modded, install,
+            Path.Combine(kenshiRoot, "mods", "RadiantQuests", "leveldata"), picks);
+        Console.WriteLine($"  sticky, same list: {again.Count(h => halls.Any(o => Key(o) == Key(h)))} of {halls.Count} identical; "
+            + $"{report2.Count(r => r.Contains(" kept at ", StringComparison.Ordinal))} kept");
+        var spoiled = picks.Select(p => p.Number == 2 ? p with { Layout = "gone" } : p).ToList();
+        var (third, report3) = HallPlacer.Choose(HallPlan.Load(Path.Combine(dir, HallPlan.FileName))!, modded, install,
+            Path.Combine(kenshiRoot, "mods", "RadiantQuests", "leveldata"), spoiled);
+        foreach (var line in report3.Where(r => !r.Contains(" kept at ", StringComparison.Ordinal))) Console.WriteLine("  sticky, #2 moved: " + line);
+        Console.WriteLine($"  sticky, #2 moved: {third.Count(h => halls.Any(o => Key(o) == Key(h)))} of {halls.Count} identical; numbers "
+            + string.Join(",", third.Select(h => h.Number).Order()));
     }
 
     static Quaternion BaseRotation(GameInstall install, string instanceId)

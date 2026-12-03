@@ -9,7 +9,19 @@ using Meitou.Data.Fcs;
 namespace RadiantQuests.Halls;
 
 /// <summary>A hall (or outpost) to write: its centre, the ground there, its placed pieces, and its TOWN record.</summary>
-public sealed record HallToWrite(Vector2 Centre, float Ground, List<PlacedPiece> Pieces, string TownId = HallRules.HallTownId);
+public sealed record HallToWrite(Vector2 Centre, float Ground, List<PlacedPiece> Pieces, string TownId = HallRules.HallTownId)
+{
+    /// <summary>Its number: the town is "n-RadiantQuests-INGAME", its buildings n*1000+i (kept from the last time when it stays).</summary>
+    public int Number { get; init; }
+    public string Region { get; init; } = "";
+    public int Yaw { get; init; }
+    public string Layout { get; init; } = "";
+    public string Style { get; init; } = "";
+    public bool Outpost { get; init; }
+
+    /// <summary>The pick to remember.</summary>
+    public HallPick ToPick() => new(Number, Outpost, Region, Centre.X, Centre.Y, Yaw, Layout, TownId, Style);
+}
 
 public static class HallLevelFiles
 {
@@ -29,7 +41,8 @@ public static class HallLevelFiles
         var zones = new SortedDictionary<(int, int), (FcsRecord List, FcsFile File)>();
         for (int h = 0; h < halls.Count; h++)
         {
-            string town = $"{h + 1}-RadiantQuests-INGAME";
+            int number = halls[h].Number > 0 ? halls[h].Number : h + 1;
+            string town = $"{number}-RadiantQuests-INGAME";
             list.Instances.Add(TownEntry(town, halls[h].TownId, halls[h]));
             level.Records.Add(TownState(town, halls[h]));
             for (int i = 0; i < halls[h].Pieces.Count; i++)
@@ -42,7 +55,7 @@ public static class HallLevelFiles
                     zones[zone] = z = (buildings, File([buildings]));
                     files[$"zone.{zone.Item1}.{zone.Item2}.zone"] = z.File;
                 }
-                int n = (h + 1) * 1000 + i + 1;
+                int n = number * 1000 + i + 1;
                 z.List.Instances.Add(BuildingEntry(n, piece));
                 z.File.Records.Add(BuildingState(n, piece, zone, factionId));
             }

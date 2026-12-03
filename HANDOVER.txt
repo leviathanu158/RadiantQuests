@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-02, version 0.23.1)
+RADIANT QUESTS - HANDOVER (updated 2026-12-02, version 0.24.0)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -65,7 +65,7 @@ WHERE WE ARE (2026-12-02)
   5 hall styles and big halls. See the STATE entries below.
 - NOT checked by eye yet (he checks UI himself): the hall map in a shop and reading it; the right-click delivery walk; how the new hall
   styles and outposts look; the job names on the new styles' staff (code done in 0.23.0, not seen in game).
-- NEXT (agreed order): (0) sticky halls (see STATE 0.23.1); (1) his look at 0.23.x halls/outposts; (2) basement halls when the mod list has buildings with basements
+- NEXT (agreed order): (1) his look at 0.23.x/0.24.0 halls/outposts (sticky halls done in 0.24.0); (2) basement halls when the mod list has buildings with basements
   (Building Variety: Ancient Keep 2 floors down, Ancient Tower 1; vanilla has none; his choice: optional, used only when found);
   (3) hand-made halls at a few good spots, falling back to the normal choice if a spot is taken; (4) talking to townsfolk through
   dialogue; (5) the guild faction's rules; (6) guild HQ; (7) dark guild; later regional voices, a physical quest board, cage master
@@ -330,6 +330,17 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.24.0 (2026-12-02, his OK: sticky halls):
+- HallsPhase saves every placed hall/outpost to <mod folder>\leveldataadiantquests-halls.picks.json (HallPick: number, outpost?,
+  region, X, Z, turn, setup, TOWN record, style). Next time the mod list changes, HallPlacer.KeepPrevious keeps each old pick exactly
+  (same number, spot, turn, setup, town) while its region still takes one and the spot passes every check (towns, other buildings within
+  the setup's clear area, the ground); a spoiled one is reported ("can't stay ... picked again") and only its region is picked again.
+  New ones take the lowest free number (town "n-RadiantQuests-INGAME", buildings n*1000+i), so a save's town state stays with its hall.
+  Big halls: a new hall is big when fewer than BigHalls halls sit in busier regions and fewer than BigHalls are big. RulesVersion 4.
+- Tested offline (make-data.ps1 -Preview, plus MakeData --sticky-test): same list -> 30 of 30 identical, all kept; hall #2's setup
+  made invalid -> only The Great Desert re-picked, it got #2 back, the other 29 unchanged. In game: picks file written (30), halls and
+  outposts housed. mod-check PASS. Note: an install (build.ps1) deletes the installed leveldata, picks included (a fresh pick then).
+
 STATE 0.23.1 (2026-12-02, his questions on placement):
 - Clear area per setup: HallRules.ClearanceOf(layout) = farthest house edge (offset + footprint + nudge) + 200, at least 650 (the open
   styles and big camps spread wider than the compound the old 650 was sized for); used for halls and outposts (HallPlacer.BuildingNear).

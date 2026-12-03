@@ -47,12 +47,13 @@ public sealed class HallPlacer
     /// The halls for the player's world: the install's level layers (all but <paramref name="ownLevels"/>, the folder this mod writes its
     /// halls into, so last time's halls never block this time's), its heightmap, weather and regions.
     /// </summary>
-    public static (List<HallToWrite> Halls, List<string> Report) Choose(HallPlan plan, GameDatabase db, GameInstall install, string ownLevels)
+    public static (List<HallToWrite> Halls, List<string> Report) Choose(HallPlan plan, GameDatabase db, GameInstall install, string ownLevels,
+        IReadOnlyList<HallPick>? previous = null)
     {
         using var ground = TerrainHeightmap.Open(install);
         var placer = new HallPlacer(db, ground);
         placer.ReadLayers(install, ownLevels);
-        var halls = placer.Pick(plan, BiomeMap.Create(db, WeatherAreas.Load(install)), WeatherData.Load(db));
+        var halls = placer.Pick(plan, BiomeMap.Create(db, WeatherAreas.Load(install)), WeatherData.Load(db), previous ?? []);
         return (halls, placer.Report);
     }
 
@@ -137,22 +138,29 @@ public sealed class HallPlacer
     /// (his design, 2026-12-02: halls that look like their region), a style already used MostSameStyle times last; the first BigHalls halls
     /// (the busiest regions) are big. A style's own setups are tried at every turn, the plan's setup of the spot at its own.
     /// </summary>
-    List<HallToWrite> Pick(HallPlan plan, BiomeMap map, WeatherData weather)
+    List<HallToWrite> Pick(HallPlan plan, BiomeMap map, WeatherData weather, IReadOnlyList<HallPick> previous)
     {
         var layouts = plan.Layouts.ToDictionary(l => l.Name, StringComparer.Ordinal);
         var styles = plan.Styles is { Count: > 0 } st ? st
             : [new HallStyle("Traders", HallRules.HallTownId, HallRules.HallTownId, ["Walled compound", "Open camp"], HallRules.OutpostTownId, HallRules.OutpostLayout)];
+        var (halls, keptPosts) = KeepPrevious(plan, map, weather, layouts, previous);
         var used = new Dictionary<string, int>(StringComparer.Ordinal);
-        var halls = new List<HallToWrite>();
+        foreach (var h in halls) used[h.Style] = used.GetValueOrDefault(h.Style) + 1;
+        var bigTowns = styles.Where(s => s.BigTownId != s.TownId).Select(s => s.BigTownId).ToHashSet(StringComparer.Ordinal);
+        var order = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < plan.Regions.Count; i++) order.TryAdd(plan.Regions[i].Id, i);
         foreach (var region in plan.Regions)
         {
             if (halls.Count >= HallRules.MostHalls) break;
+            if (halls.Any(h => h.Region == region.Id)) continue;   // its hall stays as it was
             if (RegionRefusal(region, map, weather) is { } refused)
             {
                 Report.Add($"{region.Name}: no hall ({refused})");
                 continue;
             }
-            bool big = halls.Count < HallRules.BigHalls;
+            // Big: among the BigHalls busiest regions with a hall (kept ones count where their region stands), while fewer than BigHalls are big.
+            int busier = halls.Count(h => order.GetValueOrDefault(h.Region, int.MaxValue) < order[region.Id]);
+            bool big = busier < HallRules.BigHalls && halls.Count(h => bigTowns.Contains(h.TownId)) < HallRules.BigHalls;
             var reasons = new Dictionary<string, int>();
             HallToWrite? chosen = null;
             string chosenName = "";
@@ -179,7 +187,8 @@ public sealed class HallPlacer
                         {
                             var (reason, placed) = Try(spot with { Yaw = yaw }, layout, halls);
                             if (reason is not null) { reasons[reason] = reasons.GetValueOrDefault(reason) + 1; continue; }
-                            chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), placed!, town);
+                            chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), placed!, town)
+                                { Region = region.Id, Yaw = yaw, Layout = name, Style = style.Name };
                             chosenName = $"{style.Name} style, {name}{(big ? ", big" : "")} [votes: {LastVotes}]";
                             used[style.Name] = used.GetValueOrDefault(style.Name) + 1;
                             break;
@@ -201,8 +210,57 @@ public sealed class HallPlacer
             }
             halls.Add(chosen);
         }
+        halls.AddRange(keptPosts);
         PickOutposts(plan, map, weather, layouts, styles, halls);
+        // Numbers: a kept one keeps its own; a new one takes the lowest free (so a save's town state stays with its hall).
+        var taken = halls.Where(h => h.Number > 0).Select(h => h.Number).ToHashSet();
+        int next = 1;
+        for (int i = 0; i < halls.Count; i++)
+        {
+            if (halls[i].Number > 0) continue;
+            while (taken.Contains(next)) next++;
+            halls[i] = halls[i] with { Number = next };
+            taken.Add(next);
+        }
         return halls;
+    }
+
+    /// <summary>
+    /// Sticky halls (his OK, 2026-12-02): last time's halls and outposts, each kept exactly as it was (number, spot, turn, setup, town) while
+    /// its region still takes one and its spot still passes every check (towns, other buildings, the ground); a spoiled one is dropped and
+    /// its region picked again. So a mod list change moves only what it breaks.
+    /// </summary>
+    (List<HallToWrite> Halls, List<HallToWrite> Outposts) KeepPrevious(HallPlan plan, BiomeMap map, WeatherData weather,
+        Dictionary<string, HallLayout> layouts, IReadOnlyList<HallPick> previous)
+    {
+        var halls = new List<HallToWrite>();
+        var posts = new List<HallToWrite>();
+        var regions = plan.Regions.GroupBy(r => r.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var p in previous.Where(p => p.Number > 0).OrderBy(p => p.Number))
+        {
+            string what = p.Outpost ? "outpost" : "hall";
+            if (!regions.TryGetValue(p.Region, out var region)) { Report.Add($"the {what} at {p.X:0},{p.Z:0}: its region is gone; picked again"); continue; }
+            if (RegionRefusal(region, map, weather) is { } refused) { Report.Add($"{region.Name}: the {what} there goes ({refused})"); continue; }
+            if (!layouts.TryGetValue(p.Layout, out var layout) || _db.Find(p.TownId) is null)
+            {
+                Report.Add($"{region.Name}: the {what} there is picked again (its setup or town record is gone)");
+                continue;
+            }
+            if ((p.Outpost ? posts : halls).Count >= (p.Outpost ? HallRules.MostOutposts : HallRules.MostHalls)) continue;
+            if (halls.Concat(posts).Any(h => h.Region == p.Region && h.Outpost == p.Outpost)) continue;
+            var spot = new HallSpot(p.X, p.Z, p.Yaw, p.Layout, 0);
+            var (reason, placed) = p.Outpost ? TryOutpost(spot, layout) : Try(spot, layout, halls);
+            if (reason is not null)
+            {
+                Report.Add($"{region.Name}: the {what} there can't stay ({reason}); picked again");
+                continue;
+            }
+            var kept = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(p.X, p.Z), placed!, p.TownId)
+                { Number = p.Number, Region = p.Region, Yaw = p.Yaw, Layout = p.Layout, Style = p.Style, Outpost = p.Outpost };
+            (p.Outpost ? posts : halls).Add(kept);
+            Report.Add($"{region.Name}: {p.Style} {what} kept at {p.X:0},{p.Z:0} (#{p.Number})");
+        }
+        return (halls, posts);
     }
 
     /// <summary>A big hall's setup (its name says so).</summary>
@@ -238,11 +296,13 @@ public sealed class HallPlacer
     void PickOutposts(HallPlan plan, BiomeMap map, WeatherData weather, Dictionary<string, HallLayout> layouts, List<HallStyle> styles,
         List<HallToWrite> halls)
     {
-        int placed = 0;
+        int placed = halls.Count(h => h.Outpost);
         var used = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var h in halls.Where(h => h.Outpost)) used[h.Style] = used.GetValueOrDefault(h.Style) + 1;
         foreach (var region in plan.Regions)
         {
             if (placed >= HallRules.MostOutposts) break;
+            if (halls.Any(h => h.Outpost && h.Region == region.Id)) continue;   // its outpost stays as it was
             if (RegionRefusal(region, map, weather) is not null) continue;
             HallToWrite? chosen = null;
             string look = "";
@@ -254,9 +314,11 @@ public sealed class HallPlacer
                     if (!layouts.TryGetValue(style.OutpostLayout, out var layout)) continue;
                     for (int turn = 0; turn < 360 && chosen is null; turn += 45)
                     {
-                        var (reason, pieces) = TryOutpost(spot with { Yaw = (spot.Yaw + turn) % 360 }, layout);
+                        int yaw = (spot.Yaw + turn) % 360;
+                        var (reason, pieces) = TryOutpost(spot with { Yaw = yaw }, layout);
                         if (reason is not null) continue;
-                        chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), pieces!, style.OutpostTownId);
+                        chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), pieces!, style.OutpostTownId)
+                            { Region = region.Id, Yaw = yaw, Layout = style.OutpostLayout, Style = style.Name, Outpost = true };
                         look = style.Name;
                     }
                     if (chosen is not null) break;
