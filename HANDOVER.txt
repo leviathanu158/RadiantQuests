@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-02 late, version 0.24.1)
+RADIANT QUESTS - HANDOVER (updated 2026-12-02 late, version 0.24.2)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -18,7 +18,7 @@ WHAT THIS IS
 WHERE THINGS ARE (current; section 3 below is partly out of date)
 - Repo: C:\KenshiDev\Radiant Quests (its own git repo, branch main; commit only here, never in the outer C:\KenshiDev repo, which is
   his other mod Manual Combat; check `git rev-parse --show-toplevel` before every commit). Git is "C:\Program Files\Git\cmd\git.exe".
-  Nothing has been pushed (main is ~30 commits ahead of origin); he says when.
+  Pushed to origin (github.com/leviathanu158/RadiantQuests) on 2026-12-02 at his request; push only when he asks.
 - Meitou install: C:\Kenshi_Meitou, game version folder versions\0.25.1-nightly.20261201 (log.txt there). Saves: C:\Kenshi_Meitou\save
   (test save: Newrqtest, Border Zone hall area). Meitou source matching his build: C:\KenshiRef\MeitouClient (read-only; ALWAYS read
   it before using or reflecting into any Meitou API - the API changes between nightlies).
@@ -59,7 +59,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-02, version 0.24.1, last commit 828e6fe; nothing pushed)
+WHERE WE ARE (2026-12-02, version 0.24.2; everything pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -129,7 +129,7 @@ HIS SETUP NOW
   * Public Meitou mod API only; the one internal hook (paused commands) is optional and logs if missing.
   * Mod-specific tweaks only via the override file (entries for missing mods are skipped).
 - Modular: feature switches on the settings page.
-- Never copy code from other mods (Guild & Quests, Quest Log) - inspiration only. Declared incompatible with GuildQuests in meitou.json.
+- Never copy code from other mods (Guild & Quests, Quest Log) - inspiration only. NOT declared incompatible with GuildQuests any more (his rule, 2026-12-02, 0.24.2: both may run if a player wants; untested together).
 - Mod must never generate important/unique NPCs. Spawns: only ordinary groups, only in regions they naturally spawn in, within a cap.
 - Always read the Meitou source that matches his installed version before using an API (reference checkout C:\KenshiRef\MeitouClient is
   at commit 00d62467 = nightly 0.22.2-nightly.20261122; git checkout the new commit when he updates; the commit hash is in

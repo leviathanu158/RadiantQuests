@@ -1,12 +1,11 @@
 {
   // Radiant Quests for Meitou: repeatable guild quests for cats and rep, with ranks D to S.
   "id": "radiantquests",
-  "version": "0.24.1",
+  "version": "0.24.2",
   "apiVersion": 2,
   "assemblies": ["RadiantQuests.dll"],
   "entry": "RadiantQuests.RadiantQuestsMod",
-  // Another guild/quest-board mod: the two would hand out overlapping boards and rewards, so Meitou refuses to run them together.
-  "incompatible": ["GuildQuests"],
+  // (No hard incompatibility: his rule, 2026-12-02 - Guild & Quests may run beside it if a player wants both.)
   // Built against Meitou 0.22.2-nightly.20261122. No upper limit.
   "gameVersion": ">=0.22.2"
 }
