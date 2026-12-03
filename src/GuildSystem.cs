@@ -600,6 +600,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     public const int MostParty = 10;
 
     /// <summary>The town's representative now, or null (then its clerk gives the faction's work).</summary>
+    /// <summary>A town's barman (or its trader or headquarters' man, as the clerk scan finds them): a courier's fallback recipient.</summary>
+    public ClerkInfo? TownKeeper(int site) =>
+        _clerks.Values.Where(c => !c.Rep && c.Site == site && c.Faction != Halls.HallsPhase.FactionId).OrderBy(c => c.Id.Slot).FirstOrDefault();
+
     ClerkInfo? RepAt(int site) => _clerks.Values.Where(c => c.Rep && c.Site == site).OrderBy(c => c.Id.Slot).FirstOrDefault();
 
     /// <summary>
@@ -1411,14 +1415,15 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     {
         var npc = _recipients.Where(kv => kv.Value == q.Id).Select(kv => kv.Key).FirstOrDefault();
         if (npc == CharacterId.None || Access.At(world, npc) is not { } at) return false;
+        string who = q.Recipient.Length > 0 ? q.Recipient : (world.Characters.NameOf(npc) ?? "").Trim() is { Length: > 0 } n ? n : "the barman";
         if (!Access.TakeCarried(world, at, ClerkReachUnits, ItemCatalog.ParcelRecord, 1, q.Tag))
         {
-            if (!quiet) RadiantQuestsMod.Toast($"The one carrying the parcel must be next to {q.Recipient}.");
+            if (!quiet) RadiantQuestsMod.Toast($"The one carrying the parcel must be next to {who}.");
             return false;
         }
         q.DeliverAsked = false;
         SetRecipient(q.Id, CharacterId.None);
-        RadiantQuestsMod.Toast($"{q.Recipient} takes the guild parcel.");
+        RadiantQuestsMod.Toast($"{who} takes the guild parcel.");
         Finish(world, q, Cat.FactionNames.GetValueOrDefault(q.GiverFaction, q.GiverFaction));
         _dirty = true;
         return true;
@@ -1599,7 +1604,10 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                 is not { } spot) continue;
             // Its home is the place nearest where it stands, not the quest's town (his report, 2026-12-02: far-off squads wander round
             // their home, so every brought-in group walked to the guild's town and ended "just outside town"). An ambush keeps the town.
-            int home = ahead is null && Access.SitesNear(spot, HomeReach).OrderBy(s => Vector2.Distance(s.At, spot)).ThenBy(s => s.Index).FirstOrDefault() is { } near
+            // (Never a guild hall or outpost, nor the quest's own town: a group homed there walks to it - his vanilla test, 2026-12-02.)
+            int home = ahead is null && Access.SitesNear(spot, HomeReach)
+                    .Where(s => s.Index != q.Site && s.Index < _data.Sites.Count && _data.Sites[s.Index].Town.Faction != Halls.HallsPhase.FactionId)
+                    .OrderBy(s => Vector2.Distance(s.At, spot)).ThenBy(s => s.Index).FirstOrDefault() is { } near
                 ? near.Index : q.Site;
             var (size, key) = Access.Spawn(world, faction, template, home, spot, q.Tag, cap ? want : 0);
             if (size <= 0) continue;
@@ -1779,7 +1787,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                 { Served = _s.Served.GetValueOrDefault(f), MissionOpen = MissionOpen(f), MissionLockedHours = Math.Max(0, _s.MissionLock.GetValueOrDefault(f) - world.GameHours) };
         }
         Volatile.Write(ref s_view, new GuildView(world.Tick, world.GameHours, _s.Lifetime, _s.Balance, rank, _set.NextRankAt(rank), quests, boards,
-            new Dictionary<CharacterId, ClerkInfo>(_clerks), standings)
+            // (Halls only, his rule 2026-12-01, built 2026-12-02: a town's barman is kept inside the mod as its faction rep's board-keeper and a
+            // courier's fallback recipient, but is no guild clerk to the player: no menu row, no guild line, no board.)
+            _clerks.Where(kv => kv.Value.Rep || kv.Value.Faction == Halls.HallsPhase.FactionId).ToDictionary(kv => kv.Key, kv => kv.Value), standings)
         {
             HandIn = _handInView,
             HallReps = _clerks.Values.Where(c => c.Faction == Halls.HallsPhase.FactionId).Select(c => c.Site).Distinct()

@@ -98,7 +98,7 @@ static class Talk
         Does(rankTrial, TalkIds.ActTakeTrial);
         records.Add(Condition(TalkIds.CondRankTrialDue, "RQ rank trial due", TalkIds.TrialDueKind, tag: 2));
         When(Line(TalkIds.TrialYes, "RQ trial yes", Me, "Then prove it. Do this one right and the guild will know your name."), TalkIds.CondTookIt, 1);
-        When(Line(TalkIds.TrialNo, "RQ trial no", Me, "I've nothing to test you with today. Ask at another hall, or a town's guild clerk."),
+        When(Line(TalkIds.TrialNo, "RQ trial no", Me, "I've nothing to test you with today. Ask at another hall or outpost."),
             TalkIds.CondRefused, 0);
         var giveUp = Line(TalkIds.GiveUpReply, "RQ give up trial", Target, "I want to give up my trial.", TalkIds.GiveUpAnswer);
         When(giveUp, TalkIds.CondTrialRunning);

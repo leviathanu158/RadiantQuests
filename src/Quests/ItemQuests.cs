@@ -555,7 +555,8 @@ public sealed class CourierQuest : IQuestType
         if (!p.Yours) markers.Add(p.At);   // dropped or taken by others: no fail (his rule), it is marked to win back
         // Done by being near the town only when the clerk takes it; a named recipient's job is done only by handing it to them (his report,
         // 2026-11-29: it showed done when the recipient wandered near, then undone, and his marker vanished).
-        q.Have = q.Recipient.Length == 0 && p.Yours && Vector2.Distance(p.At, dest.At) <= Math.Max(1500, dest.Radius + 500) ? 1 : 0;
+        // (Done near the town only in the last failsafe: no named recipient and no barman there; then any guild hall takes the parcel.)
+        q.Have = q.Recipient.Length == 0 && guild.TownKeeper(q.DestSite) is null && p.Yours && Vector2.Distance(p.At, dest.At) <= Math.Max(1500, dest.Radius + 500) ? 1 : 0;
         if (p.Yours) Ambush(world, guild, q, p.Holder, p.At, dest.At);
         return TrackResult.Going;
     }
@@ -688,7 +689,17 @@ public sealed class CourierQuest : IQuestType
     /// </summary>
     static Vector2? Recipient(World world, GuildSystem guild, Quest q, WorldAccess.TaggedItem p, SiteInfo dest)
     {
-        if (q.Recipient.Length == 0) { guild.SetRecipient(q.Id, CharacterId.None); return null; }
+        // No named recipient (none could be placed): the town's barman takes it, handed over as to a recipient (right-click, no talk).
+        if (q.Recipient.Length == 0)
+        {
+            if (guild.TownKeeper(q.DestSite) is { } keeper)
+            {
+                guild.SetRecipient(q.Id, keeper.Id);
+                return new Vector2(keeper.Position.X, keeper.Position.Z);
+            }
+            guild.SetRecipient(q.Id, CharacterId.None);
+            return null;
+        }
         var g = guild.GroupByKey(world, q, q.RecipientKey);
         PersonFacts? who = g is null ? null
             : guild.Access.Members(world, g.Id).Where(m => !m.Down && !m.Taken).Select(m => (PersonFacts?)m).FirstOrDefault();
@@ -706,7 +717,7 @@ public sealed class CourierQuest : IQuestType
         {
             if (q.RecipientSpawns >= MostRecipients)
             {
-                Notices.Post($"{q.Recipient} can't take the parcel. Hand it to the guild clerk in {dest.Name.Trim()} instead.");
+                Notices.Post($"{q.Recipient} can't take the parcel. Hand it to the barman in {dest.Name.Trim()} instead.");
                 q.Recipient = "";
                 return null;
             }
@@ -722,7 +733,7 @@ public sealed class CourierQuest : IQuestType
         // (Failsafe: a placed person who keeps vanishing - his test, a town's own kind of squad the game took back - stops after three tries.)
         if (q.RecipientSpawns >= MostRecipients)
         {
-            Notices.Post($"{q.Recipient} isn't in {dest.Name.Trim()}. Hand the parcel to the guild clerk there instead.");
+            Notices.Post($"{q.Recipient} isn't in {dest.Name.Trim()}. Hand the parcel to the barman there instead.");
             q.Recipient = "";
             return null;
         }
@@ -732,7 +743,7 @@ public sealed class CourierQuest : IQuestType
         if (size <= 0 || key == 0)
         {
             RadiantQuestsMod.Log($"quest #{q.Id}: the recipient couldn't be placed ({q.RecipientTemplate}); the clerk takes the parcel");
-            Notices.Post($"{q.Recipient} isn't in {dest.Name.Trim()}. Hand the parcel to the guild clerk there instead.");
+            Notices.Post($"{q.Recipient} isn't in {dest.Name.Trim()}. Hand the parcel to the barman there instead.");
             q.Recipient = "";
             return null;
         }
@@ -743,8 +754,8 @@ public sealed class CourierQuest : IQuestType
 
     public bool HandIn(World world, GuildSystem guild, Quest q, ClerkInfo clerk)
     {
-        // (The destination's guild clerk always takes it too: a failsafe when the recipient can't be found.)
-        if (clerk.Site != q.DestSite)
+        // (Halls only: a hall takes it only in the last failsafe, no named recipient and no barman at the destination.)
+        if (q.Recipient.Length > 0 || guild.TownKeeper(q.DestSite) is not null)
         {
             RadiantQuestsMod.Toast($"This parcel is for {q.TargetName}.");
             return false;

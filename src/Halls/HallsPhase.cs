@@ -82,7 +82,7 @@ public static class HallsPhase
             HallPick.Save(picksPath, halls.Select(h => h.ToPick()));
             File.WriteAllText(stampPath, stamp);
             foreach (var line in report) context.Log("guild halls: " + line);
-            context.Log($"guild halls: {report.Count(r => r.Contains(" style, ", StringComparison.Ordinal))} halls and {report.Count(r => r.Contains(" outpost at ", StringComparison.Ordinal))} outposts placed for this mod list in {watch.ElapsedMilliseconds} ms ({written} files written, {removed} removed)");
+            context.Log($"guild halls: {halls.Count(h => !h.Outpost)} halls and {halls.Count(h => h.Outpost)} outposts ({report.Count(r => r.Contains(" kept at ", StringComparison.Ordinal))} kept from last time) for this mod list in {watch.ElapsedMilliseconds} ms ({written} files written, {removed} removed)");
         }
         catch (Exception e)
         {

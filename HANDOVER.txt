@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-02, version 0.24.0)
+RADIANT QUESTS - HANDOVER (updated 2026-12-02, version 0.24.1)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -330,6 +330,29 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.24.1 (2026-12-02, his vanilla test run on save "mostly vanilla save", his list: base game, animation mods, Manual Combat, PZA mods):
+- HALLS ONLY, finally built (his round-1 rule "the faction-bar clerks go", reminded 2026-12-02): a town's barman is no guild clerk to the
+  player any more. The published GuildView.Clerks holds only hall/outpost clerks (guild faction) and faction reps; the barmen stay in
+  _clerks inside the mod (each rep's board is its town barman's board: BoardClerk) and as a courier's fallback recipient. A barman now
+  gets the townsfolk row ("Ask about guild work") instead of "Adventurers' Guild". General work, trials, hand-ins: halls and outposts.
+  Faction work: reps only (a town without a rep has no faction work now).
+- Courier fallback: no named recipient (none could be placed) -> GuildSystem.TownKeeper(destination) (its barman, else trader/HQ man)
+  becomes the recipient: right-click "Deliver the guild parcel", handed over on arrival. Only with no barman either: done near the town
+  and handed in at any hall. Texts say "the barman" now; TrialNo: "Ask at another hall or outpost."
+- Spawned groups' home is never a guild hall/outpost or the quest's own town (vanilla test: a turtle got the hall as home). NOT re-run in
+  game after this fix (build + mod-check only).
+- Hall log line counts halls/outposts properly ("N halls and M outposts (K kept from last time)").
+- VERIFIED on vanilla: no mod errors, nothing turned off; catalog 21 animals / 26 groups / 15 guild factions / 107 lairs; hall map sold by
+  7 vendor lists; sticky halls on the list change kept all 30 (0 files written); after the install a fresh pick: 15 + 15. At the Border
+  Zone hall (Storm, big): hunt, defeat, wipe-out, courier, supply, capture all taken, targets spawned/marked, rumours; clerk dialogue
+  (join / work -> ranks E, D, C, A); staff names "Hiroto (Guild Clerk)", "Ronin Construction Trader (Guild Quartermaster)" (cosmetic: the
+  vanilla shop crew's character name). The Hub: only the Holy Nation Outlaws rep listed (a "Hungry bandit": the rep picker's choice, look
+  at it later). mod-check PASS on "mostly vanilla save".
+- FOUND (not ours): his trader bug was The Wasteland Remembers (LivingWasteland.mod, Workshop 3839368189): its dialogue takes over
+  traders' talk but its code didn't load (MeitouMoonscript must load ABOVE it); fixed in his mods.cfg (backup in the session scratchpad).
+- NOTE for later: an install (and a Workshop update) replaces the mod folder, so the picks file in <mod folder>\leveldata goes too; halls
+  are then re-picked (same list = same halls, deterministic). Consider keeping the picks outside the mod folder.
+
 STATE 0.24.0 (2026-12-02, his OK: sticky halls):
 - HallsPhase saves every placed hall/outpost to <mod folder>\leveldata\radiantquests-halls.picks.json (HallPick: number, outpost?,
   region, X, Z, turn, setup, TOWN record, style). Next time the mod list changes, HallPlacer.KeepPrevious keeps each old pick exactly
