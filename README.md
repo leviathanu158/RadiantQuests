@@ -1,25 +1,31 @@
 # Radiant Quests for Meitou (v0.24.1)
 
-Repeatable guild work for Kenshi on **Meitou** (the open-source Kenshi engine). Talk to a bartender, choose *Adventurers' Guild*, take a
-job, do it, and get paid in cats and guild rep. Rep raises your guild rank from E to SS, and higher ranks open harder, better-paid work.
+Repeatable guild work for Kenshi on **Meitou** (the open-source Kenshi engine). The **Adventurers' Guild** is a faction of its own with
+halls and outposts across the map. Talk to a guild clerk, take a job, do it, and get paid in cats and guild rep. Rep raises your guild rank
+from E to SS, and higher ranks open harder, better-paid work.
 
-Everything is built from **your own load order**: the factions, animals, camps, items and towns of any mod you run take part, with no
-patch needed.
+Everything is built from **your own load order**: the factions, animals, camps, items, towns and even the map of any mod you run take
+part, with no patch needed.
 
 ## Requirements
 
-- **Meitou 0.22.2 or newer** (tested on 0.23.0). This is a Meitou code mod; it does nothing in the original Kenshi.exe.
+- **Meitou 0.22.2 or newer** (tested on 0.25.1). This is a Meitou code mod; it does nothing in the original Kenshi.exe.
 - Tick **RadiantQuests** in the Meitou launcher's mod list.
 - It does not run together with Guild & Quests.
 
 ## Getting started
 
-- Right click the bartender in a town owned by one of the guild factions (most towns) and choose **Adventurers' Guild**, or pick
-  *I'm looking for guild work* while talking to them. One of your characters must stand near the bartender to take or hand in work.
-- Each rank, E to SS, has its own board of work. Boards change every day; *New quests* replaces the untaken ones for a little rep.
-- From guild rank C, the town's own faction gives work too (its tab at the clerk): against its enemies, for its own points and
-  better relations.
-- Press **G** for the guild journal: every quest you hold, what you have heard about it, and the time left.
+- **Guild halls and outposts.** When the game starts, the mod places up to 15 guild halls and 15 smaller outposts on your map, chosen
+  from your own world and mod list (safe ground, away from towns, never in deadly weather). Halls take the look of their region (five
+  styles), the busiest regions get bigger halls, and once placed they stay put even when you change your mod list. Find them by
+  exploring, or buy the *Map of the Adventurers' Guild* where maps are sold.
+- **Talk to the Guild Clerk** at a hall or outpost: ask for work, pick a rank, pick a job. With others of yours standing by, the clerk asks
+  whether it's just you or the lot of you, and you choose who goes. Join the guild and take rank trials through the clerk too.
+- The **Guild Quartermaster** at a hall runs the rep store; the **Guild Cage Master** keeps the cages.
+- **Faction work:** from guild rank C, factions' own representatives in their towns give work against their enemies, for their own
+  points and better relations.
+- General quests can be handed in at any guild hall or outpost. Press **G** for the guild journal.
+- Town bartenders are plain Kenshi bartenders again; ask townsfolk ("Ask about guild work") for rumours.
 
 ## Quests
 
@@ -37,12 +43,12 @@ patch needed.
 | **Recover** | A stolen item lies in a hostile camp. Get it back any way you like. |
 
 Difficulty comes from the game data (stats, armour, how many you face), on one scale from Very Easy to Very Hard within each rank, and
-the pay follows it. Item work pays from the goods' real shop price. Quests are handed in where you took them.
+the pay follows it, with a small bonus for far-off targets. Item work pays from the goods' real shop price.
 
 ## Finding your targets
 
 Fight quests start with a **rumour** told from where you are: *"The Dust Bandits were last seen roaming north-east of here, a short
-walk out."* Their targets show on the map only once you get close. If you lose them:
+walk out, heading west."* Their targets show on the map only once you get close. If you lose them:
 
 - the clerk sells better and fresher rumours, again and again;
 - townsfolk may know something: right-click a person and choose "Ask about guild work" (the row shows only on people willing to talk about it today, and not everyone has heard anything),
