@@ -17,13 +17,17 @@ namespace RadiantQuests.Halls;
 public static class HallsPhase
 {
     /// <summary>The hall's TOWN and the guild's FACTION in the mod's data file (test\MakeData\GuildHall.cs).</summary>
-    public const string TownId = "5-RadiantQuests.mod", FactionId = "2-RadiantQuests.mod";
+    public const string TownId = HallRules.HallTownId, FactionId = "2-RadiantQuests.mod";
+
+    /// <summary>The guild outpost's TOWN, its clerk's and guards' SQUAD_TEMPLATEs (his design, 2026-12-02: a clerk and a couple of guards in
+    /// the gaps between halls; general work and hand-ins, no store or cages).</summary>
+    public const string OutpostTownId = HallRules.OutpostTownId, OutpostClerkId = HallRules.OutpostClerkId, OutpostGuardsId = HallRules.OutpostGuardsId;
 
     /// <summary>The stamp file in the level folder: what the halls there were chosen from.</summary>
     const string StampName = "radiantquests-halls.stamp";
 
     /// <summary>Bump when the placing rules change, so every player's halls are chosen again.</summary>
-    const int RulesVersion = 1;
+    const int RulesVersion = 3;   // 2: outposts; 3: styles and size tiers
 
     /// <summary>Chooses and writes the halls; never throws (a failure keeps what was there and logs why).</summary>
     public static void Run(ModDataContext context)
@@ -54,7 +58,7 @@ public static class HallsPhase
             }
 
             var (halls, report) = HallPlacer.Choose(plan, context.Data, install, folder);
-            var files = HallLevelFiles.Build(halls, TownId, FactionId);
+            var files = HallLevelFiles.Build(halls, FactionId);
             Directory.CreateDirectory(folder);
             int written = 0;
             foreach (var (name, file) in files)
@@ -76,7 +80,7 @@ public static class HallsPhase
             }
             File.WriteAllText(stampPath, stamp);
             foreach (var line in report) context.Log("guild halls: " + line);
-            context.Log($"guild halls: {halls.Count} placed for this mod list in {watch.ElapsedMilliseconds} ms ({written} files written, {removed} removed)");
+            context.Log($"guild halls: {report.Count(r => r.Contains(" style, ", StringComparison.Ordinal))} halls and {report.Count(r => r.Contains(" outpost at ", StringComparison.Ordinal))} outposts placed for this mod list in {watch.ElapsedMilliseconds} ms ({written} files written, {removed} removed)");
         }
         catch (Exception e)
         {

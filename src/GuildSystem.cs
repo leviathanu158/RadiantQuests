@@ -440,12 +440,26 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     /// </summary>
     /// <summary>The guild hall's staff by their SQUAD_TEMPLATE (test\MakeData\GuildHall.cs), and the job shown after their name (his request,
     /// 2026-12-02: the clerk, cage master and quartermaster must be easy to tell apart).</summary>
-    static readonly Dictionary<string, string> s_hallJobs = new(StringComparer.Ordinal)
+    static readonly Dictionary<string, string> s_hallJobs = HallJobs();
+
+    /// <summary>The first hall's crews, and every hall style's clerk, quartermaster and outpost clerk (Halls.HallRules.StyleRecord).</summary>
+    static Dictionary<string, string> HallJobs()
     {
-        ["3-RadiantQuests.mod"] = "Guild Clerk",
-        ["4-RadiantQuests.mod"] = "Guild Quartermaster",
-        ["6-RadiantQuests.mod"] = "Guild Cage Master",
-    };
+        var jobs = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["3-RadiantQuests.mod"] = "Guild Clerk",
+            [Halls.HallsPhase.OutpostClerkId] = "Guild Clerk",
+            ["4-RadiantQuests.mod"] = "Guild Quartermaster",
+            ["6-RadiantQuests.mod"] = "Guild Cage Master",
+        };
+        for (int s = 1; s <= 9; s++)
+        {
+            jobs[Halls.HallRules.StyleRecord(s, Halls.StyleRole.Clerk)] = "Guild Clerk";
+            jobs[Halls.HallRules.StyleRecord(s, Halls.StyleRole.Store)] = "Guild Quartermaster";
+            jobs[Halls.HallRules.StyleRecord(s, Halls.StyleRole.OutpostClerk)] = "Guild Clerk";
+        }
+        return jobs;
+    }
 
     /// <summary>Puts each hall staff leader's job after their name, once (the name is kept in the save).</summary>
     void NameHallStaff(World world)

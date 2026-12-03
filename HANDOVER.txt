@@ -1,6 +1,75 @@
-RADIANT QUESTS - HANDOVER FOR CLAUDE (updated 2026-12-02, version 0.20.0)
-Read this first in a new session. Also read DESIGN.md (full design), README.md (player-facing features) and NEXT.md (older plan notes).
-KEEP THIS FILE CURRENT (his standing request): update it with every design decision, finding and version bump, editing sections in place.
+RADIANT QUESTS - HANDOVER (updated 2026-12-02, version 0.23.0)
+For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
+sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
+design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
+
+==========================================================================================
+0. START HERE (written 2026-12-02 for a hand-over to a new assistant)
+==========================================================================================
+WHAT THIS IS
+- Radiant Quests: a C# code mod for MeitouClient (the open-source .NET re-implementation of Kenshi, github.com/VlcekM/MeitouClient).
+  An "Adventurers' Guild" of its own faction gives endless generated quests (hunts, defeat N, wipe out a group, capture alive, clear a
+  camp, big raids with allied soldiers, item quests: supply/find/gear/courier/recover), guild rep and ranks E..SS with trials, a rep
+  store, rumours that say where targets are, and guild halls/outposts it places on the map by itself.
+- The user (Leviathanu) has NO coding knowledge. The assistant writes all code, builds, tests in game through the test channels, and
+  reports in plain, short words. He makes every design decision (ask him real choices; otherwise pick a sensible default and say so).
+  He tests the interface (windows, looks) himself; the assistant tests behaviour.
+
+WHERE THINGS ARE (current; section 3 below is partly out of date)
+- Repo: C:\KenshiDev\Radiant Quests (its own git repo, branch main; commit only here, never in the outer C:\KenshiDev repo, which is
+  his other mod Manual Combat). Git is "C:\Program Files\Git\cmd\git.exe". Nothing has been pushed; he says when.
+- Meitou install: C:\Kenshi_Meitou, game version folder versions\0.25.1-nightly.20261201 (log.txt there). Saves: C:\Kenshi_Meitou\save
+  (test save: Newrqtest, Border Zone hall area). Meitou source matching his build: C:\KenshiRef\MeitouClient (read-only; ALWAYS read
+  it before using or reflecting into any Meitou API - the API changes between nightlies).
+- Kenshi: C:\Steam Games\steamapps\common\Kenshi; the mod installs to Kenshi\mods\RadiantQuests (build.ps1 does it).
+- Build: build.ps1 (finds the .NET SDK, the Meitou dlls by $wantVersion; -NoInstall to skip installing). Data file: test\make-data.ps1
+  (runs test\MakeData, writes data\RadiantQuests.mod and updates data\halls.json; -Halls = the slow offline spot search, 5-10 min;
+  -Preview = print which halls/outposts his mod list gets, no game needed).
+- Determinism check (must PASS before a commit): in C:\Kenshi_Meitou with MEITOU_DATA_DIR=C:\Kenshi_Meitou:
+  versions\0.25.1-nightly.20261201\meitou-tools.exe mod-check "C:\Kenshi_Meitou\save\Newrqtest"
+- In-game tests: test\quick.ps1 -Save Newrqtest -KeepOpen <rq commands> starts the game with the agent channel (ctl\cmd/ctl\out:
+  observe, tp, select, camera, screenshot, ui-tree, ui-click, look talk, quit...) and the mod's test channel (ctl\rq.cmd/rq.out via
+  test\rq.ps1: clerks, open N, take <kind> <rank>, quests, targets, rumour N, recipients, deliver N [arrive], skip N (moves only the
+  mod's timers, NOT world time: to pass game hours run real time at speed)). A load takes 4-5 minutes; the window must stay visible.
+  After a test: quit the game and run test\manual-combat.ps1 -On (quick.ps1 switches his Manual Combat mod off while testing).
+  Helper functions used in sessions (A = agent command, Rq, Go <seconds> [speed], Mark/Since on the log) were in scratchpad scripts;
+  rebuild them from test\quick.ps1 / agent.ps1 / rq.ps1 if needed.
+
+HOW THE CODE IS BUILT (patterns to keep)
+- Determinism (future multiplayer): every world change happens in the simulation tick (SimCommands from the interface, applied in
+  GuildSystem.Inputs; serial steps for spawning/removal); ALL mod state lives in GuildState/Quest/Offer (Quests.cs), is saved as JSON in
+  the save (IModSaveData) and HASHED (IStateHashed: every new field gets h.Add(...)). Randomness only from Dice seeded by world seed +
+  stable ids. The interface reads a published GuildView, never the world.
+- WorldAccess.cs is the ONE place that touches Meitou's world (groups, people, spawn, regions, relations, money, items). Every Meitou
+  call is guarded: a failure logs once and turns that area off; the rest keeps running.
+- Data-driven only: no faction, animal, mod or record named in code; everything is read from the merged game data (Catalog.cs,
+  ItemCatalog.cs). Base-game record ids appear only in the offline data maker (test\MakeData) for the hall buildings.
+- Quest types are plug-ins (Quests\QuestType.cs: Candidates / Accept / Track / HandIn ...), all measured on one difficulty scale
+  (Difficulty.cs: score -> rank E..SS, pay).
+- Data phase (IModDataPhase): EditData = Halls\HallsPhase (chooses halls/outposts from his mod list and WRITES them as level files in
+  <mod folder>\leveldata; a stamp skips the work when nothing changed); EditLateData = Halls\HallMap (the hall map item).
+- Dialogue: real Kenshi dialogue records in RadiantQuests.mod (test\MakeData\Talk.cs) whose conditions/effects are our own codes
+  (Talk\TalkIds.cs, registered in RadiantQuestsMod.cs, handled in GuildSystem.Talk.cs). Codes 47301+; a code clash refuses the mod.
+- Record ids in RadiantQuests.mod: 1 parcel, 2 faction, 3-7 first hall's crews and town, 8-92 dialogue, 93-95 first outpost,
+  100-199 hall styles (HallRules.StyleRecord). Never reuse an id.
+- Edits were made with small Python scripts doing exact find/replace (assert the text is found once), files written with newline=''.
+- Hard-won lessons: meitou.json must have no BOM; Windows PowerShell 5.1 Set-Content writes a BOM; never use $t and $T together in
+  PowerShell scripts (case-insensitive); the test "skip" doesn't move world time; spawned groups need a home near where they stand (a
+  home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
+  (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
+
+WHERE WE ARE (2026-12-02)
+- Done today (0.20.x-0.23.0): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker), staff job names,
+  quartermaster store by talking, quests reach 30000 with a rolled distance and a travel bonus, groups get local homes, rumours give a
+  heading, general quests hand in at any guild clerk, hall map item in shops, courier delivery without a conversation, 15 outposts,
+  5 hall styles and big halls. See the STATE entries below.
+- NOT checked by eye yet (he checks UI himself): the hall map in a shop and reading it; the right-click delivery walk; how the new hall
+  styles and outposts look; the job names on the new styles' staff (code done in 0.23.0, not seen in game).
+- NEXT (agreed order): (1) his look at 0.23.0 halls/outposts; (2) basement halls when the mod list has buildings with basements
+  (Building Variety: Ancient Keep 2 floors down, Ancient Tower 1; vanilla has none; his choice: optional, used only when found);
+  (3) hand-made halls at a few good spots, falling back to the normal choice if a spot is taken; (4) talking to townsfolk through
+  dialogue; (5) the guild faction's rules; (6) guild HQ; (7) dark guild; later regional voices, a physical quest board, cage master
+  cells (low priority: leave as is while it works). Shelved by him: physical quest contracts.
 
 ==========================================================================================
 1. THE USER AND HOW TO WORK
@@ -261,6 +330,26 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.23.0 (2026-12-02, his design: outposts in the gaps, halls that look like their region, size tiers, few repeats):
+- OUTPOSTS: after the 15 halls, up to 15 outposts (HallRules.MostOutposts), regions in plan order, spots at least OutpostGap 25000 from
+  every hall and outpost, every 45-degree turn; a clerk (the secretary's crew and dialogue) and 2 guards in two houses; general work and
+  hand-ins (they count as halls: guild faction). Window title = the town's name. Preview with his list: 15 halls + 15 outposts.
+- STYLES (test\MakeData\HallStyles.cs; halls.json Styles/FactionStyles/RegionStyles; HallPlacer.StylesFor): Traders (the first hall:
+  walled compound / open camp), Storm (Storm House, Longhouse barracks), Swamp (Swamp Dome, Swamp Store, Swamp House), Shek
+  (Snailhouse, Y-House, Bughouse), Dome (Outpost s-I/s-III/s-II). Cages always a Small Shack (only "Cages" layout). No cannibal style
+  (his call; tents have no interiors). Each style has its own outpost look (5 looks). Style at a spot: the region's own style (what
+  most of its towns are built from, +10) plus the 6 nearest towns' faction votes; a style used 3 times (MostSameStyle) goes last.
+  His word: not strict, the guild is its own faction; open camps a bit larger than the compound are fine (he likes the variety).
+- SIZE TIER: the first 5 halls (busiest regions) use the BIG town (two guard crews) and the style's big camp (a second barracks);
+  the walled compound is still tried first for Traders.
+- Records 100-199 (StyleRecord(style, role)); s_hallJobs covers every style's clerk/quartermaster/outpost clerk; the hall map lists
+  every TOWN of the guild faction. HallsPhase.RulesVersion 3.
+- VERIFIED IN GAME (before the last small fixes): the Border Zone Storm hall (big) housed all crews in 5 of 5 houses; outposts 2 of 2
+  houses (3 squads, 17-18 people). Screenshots taken but poorly framed: he checks the look. mod-check PASS.
+- Preview result with his list: Border Zone Storm (big), Great Desert Storm (big), The Swamp Swamp, Shun Dome (big), Okran's Pride
+  Storm (big), Bonefields Dome, Outlands Traders walled, Stobe's Garden Dome, Stenn Desert Traders open, Arm of Okran Traders open, Dreg
+  Shek, Cannibal Plains Swamp, Stobe's Gamble Swamp, Greyshelf Dome, Royal Valley Shek; outposts 3 of each look.
+
 STATE 0.22.0 (2026-12-02, his go: the hall map and deliveries without a conversation):
 - Hall map (src\Halls\HallMap.cs, IModDataPhase.EditLateData): a MAP_ITEM "Map of the Adventurers' Guild Halls" (id
   RadiantQuests-hall-map, not numeric so it never meets MakeData ids). Made from his own data, no record named: its fields copied from the

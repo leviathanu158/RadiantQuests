@@ -31,15 +31,20 @@ public static class HallMap
         pool = [.. pool.OrderBy(m => m.GetInt("value")).ThenBy(m => m.StringId, StringComparer.Ordinal)];
         var model = pool[pool.Count / 2];
 
-        var map = context.Add(MapId, FcsRecordType.MapItem, "Map of the Adventurers' Guild Halls");
+        var map = context.Add(MapId, FcsRecordType.MapItem, "Map of the Adventurers' Guild");
         foreach (var (k, v) in model.Ints) map.Ints[k] = v;
         foreach (var (k, v) in model.Floats) map.Floats[k] = v;
         foreach (var (k, v) in model.Bools) map.Bools[k] = v;
         foreach (var (k, v) in model.Strings) map.Strings[k] = v;
         foreach (var (k, v) in model.Filenames) map.Filenames[k] = v;
-        map.Strings["description"] = "A guild-drawn map marking the Adventurers' Guild halls across the land. Right-click it to learn where they stand.";
+        map.Strings["description"] = "A guild-drawn map marking the Adventurers' Guild halls and outposts across the land. Right-click it to learn where they stand.";
         map.Ints["unlock count"] = 0;   // all of them
-        map.References["towns"] = [new FcsReference(HallsPhase.TownId, 0, 1, 0)];   // every placed hall (v0 0: all), weight 1
+        // Every placed hall and outpost (v0 0: all), weight 1.
+        // (Every TOWN of the guild's faction: each hall style and size and each outpost look is a town record of its own.)
+        map.References["towns"] = [.. data.OfType(FcsRecordType.Town)
+            .Where(t => t.GetReferences("faction").Any(f => f.TargetStringId == HallsPhase.FactionId))
+            .OrderBy(t => t.StringId, StringComparer.Ordinal)
+            .Select(t => new FcsReference(t.StringId, 0, 1, 0))];
 
         // Sold where maps are sold: each such list gets it at the mean weight of its own maps.
         int added = 0;

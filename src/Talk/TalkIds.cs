@@ -55,8 +55,8 @@ public static class TalkIds
         ChooseWho = "89-RadiantQuests.mod", ActPickOffer = "90-RadiantQuests.mod", ActTakeChosen = "91-RadiantQuests.mod",
         ActPartyPick = "92-RadiantQuests.mod";
 
-    /// <summary>The last record id used (the data file's NextId is this + 1).</summary>
-    public const int LastId = 92;
+    /// <summary>The last record id used (the data file's NextId is this + 1). 93-95: the guild outpost (Halls.HallsPhase.Outpost*).</summary>
+    public const int LastId = 95;
 
     /// <summary>
     /// Dialogue codes (Meitou: a code another mod already holds refuses this mod as a whole, so they sit in an unusual range).

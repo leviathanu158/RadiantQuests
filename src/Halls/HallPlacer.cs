@@ -25,9 +25,14 @@ public sealed class HallPlacer
     readonly TerrainHeightmap _ground;
     readonly List<(string Name, string Directory)> _layers = [];
     readonly List<Vector2> _towns = [];
+    /// <summary>Every town's place and faction (its TOWN record's), for the styles' votes.</summary>
+    readonly List<(Vector2 At, string Faction)> _townFactions = [];
     readonly List<Vector2> _nestMarkers = [];
     readonly List<Vector2> _roads = [];
     readonly Dictionary<(int, int), List<Vector2>> _zoneBuildings = [];
+
+    /// <summary>The last spot's style votes (for the log).</summary>
+    string LastVotes = "";
 
     /// <summary>What was decided, for the log.</summary>
     public List<string> Report { get; } = [];
@@ -96,7 +101,11 @@ public sealed class HallPlacer
                 {
                     var at = new Vector2(town.Position.X, town.Position.Z);
                     if (_db.Find(town.Target) is { } t && t.Ints.TryGetValue("type", out var type) && type == NestMarkerType) _nestMarkers.Add(at);
-                    else _towns.Add(at);
+                    else
+                    {
+                        _towns.Add(at);
+                        if (_db.Find(town.Target)?.GetReferences("faction").FirstOrDefault().TargetStringId is { Length: > 0 } f) _townFactions.Add((at, f));
+                    }
                 }
             }
             else if (record.RecordType == FcsRecordType.Road)
@@ -123,10 +132,17 @@ public sealed class HallPlacer
         return found;
     }
 
-    /// <summary>The halls: regions in plan order, each region's spots in order, the first that passes.</summary>
+    /// <summary>
+    /// The halls: regions in plan order, each region's spots in order, the first that passes. Each spot tries the styles its towns vote for
+    /// (his design, 2026-12-02: halls that look like their region), a style already used MostSameStyle times last; the first BigHalls halls
+    /// (the busiest regions) are big. A style's own setups are tried at every turn, the plan's setup of the spot at its own.
+    /// </summary>
     List<HallToWrite> Pick(HallPlan plan, BiomeMap map, WeatherData weather)
     {
         var layouts = plan.Layouts.ToDictionary(l => l.Name, StringComparer.Ordinal);
+        var styles = plan.Styles is { Count: > 0 } st ? st
+            : [new HallStyle("Traders", HallRules.HallTownId, HallRules.HallTownId, ["Walled compound", "Open camp"], HallRules.OutpostTownId, HallRules.OutpostLayout)];
+        var used = new Dictionary<string, int>(StringComparer.Ordinal);
         var halls = new List<HallToWrite>();
         foreach (var region in plan.Regions)
         {
@@ -136,20 +152,45 @@ public sealed class HallPlacer
                 Report.Add($"{region.Name}: no hall ({refused})");
                 continue;
             }
+            bool big = halls.Count < HallRules.BigHalls;
             var reasons = new Dictionary<string, int>();
             HallToWrite? chosen = null;
+            string chosenName = "";
             foreach (var spot in region.Spots)
             {
-                if (!layouts.TryGetValue(spot.Layout, out var layout)) continue;
-                var (reason, placed) = Try(spot, layout, halls);
-                if (reason is not null)
+                foreach (var style in StylesFor(plan, styles, spot.Centre, used, region.Id))
                 {
-                    reasons[reason] = reasons.GetValueOrDefault(reason) + 1;
-                    continue;
+                    // A big hall tries its style's big camp first, then its other setups (in a setup without room for more, the big town's
+                    // second barracks crew simply finds no house); a normal hall never takes a big setup.
+                    // (The walled compound first whatever the size: walls are the nicer look where they fit.)
+                    var names = style.Layouts.Where(n => n == "Walled compound")
+                        .Concat(style.Layouts.Where(n => n != "Walled compound" && IsBig(n) == big))
+                        .Concat(big ? style.Layouts.Where(n => n != "Walled compound" && !IsBig(n)) : Enumerable.Empty<string>());
+                    foreach (var name in names)
+                    {
+                        if (!layouts.TryGetValue(name, out var layout)) continue;
+                        string town = big ? style.BigTownId : style.TownId;
+                        // The plan's own setup of the spot at its own turn (found offline); the first style's other plan setup not here (its
+                        // spots are the other setup's); a style's own setups at every turn.
+                        int[] turns = name == spot.Layout ? [spot.Yaw]
+                            : name is "Walled compound" or "Open camp" ? []
+                            : [.. Enumerable.Range(0, 8).Select(i => (spot.Yaw + i * 45) % 360)];
+                        foreach (int yaw in turns)
+                        {
+                            var (reason, placed) = Try(spot with { Yaw = yaw }, layout, halls);
+                            if (reason is not null) { reasons[reason] = reasons.GetValueOrDefault(reason) + 1; continue; }
+                            chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), placed!, town);
+                            chosenName = $"{style.Name} style, {name}{(big ? ", big" : "")} [votes: {LastVotes}]";
+                            used[style.Name] = used.GetValueOrDefault(style.Name) + 1;
+                            break;
+                        }
+                        if (chosen is not null) break;
+                    }
+                    if (chosen is not null) break;
                 }
-                chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), placed!);
-                Report.Add($"{region.Name}: {spot.Layout} at {spot.X:0},{spot.Z:0}"
-                    + (reasons.Count > 0 ? $" (better spots passed over: {string.Join(", ", reasons.Select(r => $"{r.Key} {r.Value}"))})" : ""));
+                if (chosen is null) continue;
+                Report.Add($"{region.Name}: {chosenName} at {spot.X:0},{spot.Z:0}"
+                    + (reasons.Count > 0 ? $" (passed over: {string.Join(", ", reasons.Select(r => $"{r.Key} {r.Value}"))})" : ""));
                 break;
             }
             if (chosen is null)
@@ -160,7 +201,85 @@ public sealed class HallPlacer
             }
             halls.Add(chosen);
         }
+        PickOutposts(plan, map, weather, layouts, styles, halls);
         return halls;
+    }
+
+    /// <summary>A big hall's setup (its name says so).</summary>
+    static bool IsBig(string layout) => layout.EndsWith(" big hall", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The styles to try at a spot: by the votes of the towns within StyleReach (their faction's style, nearer towns weigh more), the first
+    /// style (the fallback) after the voted ones, every style used MostSameStyle times or more after the rest (his rule: few repeats).
+    /// </summary>
+    IEnumerable<HallStyle> StylesFor(HallPlan plan, List<HallStyle> styles, Vector2 at, Dictionary<string, int> used, string regionId)
+    {
+        // The nearest towns decide (the 6 nearest with a known style, nearer weighing far more), so a hall looks like the place it stands in.
+        var votes = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (d, name) in _townFactions.Select(t => (D: Vector2.Distance(t.At, at), Name: plan.FactionStyles?.GetValueOrDefault(t.Faction)))
+                     .Where(t => t.D <= HallRules.StyleReach && t.Name is not null).OrderBy(t => t.D).Take(6))
+            votes[name!] = votes.GetValueOrDefault(name!) + 1 / (1 + (d / 8000) * (d / 8000));
+        // The region's own style (what most of its towns are built from) above the towns' votes.
+        if (plan.RegionStyles?.GetValueOrDefault(regionId) is { } regional) votes[regional] = votes.GetValueOrDefault(regional) + 10;
+        LastVotes = string.Join(" ", votes.OrderByDescending(v => v.Value).Select(v => $"{v.Key} {v.Value:0.00}"));
+        return styles.Select((s, i) => (Style: s, Order: i))
+            .OrderBy(x => used.GetValueOrDefault(x.Style.Name) >= HallRules.MostSameStyle ? 1 : 0)
+            .ThenByDescending(x => votes.GetValueOrDefault(x.Style.Name))
+            .ThenBy(x => x.Order)
+            .Select(x => x.Style)
+            .ToList();
+    }
+
+    /// <summary>
+    /// The outposts (his design, 2026-12-02: fill the gaps, as many as the halls for now, at least four looks): regions in plan order (busiest
+    /// first) whose spots lie OutpostGap from every hall and outpost, each region's spots in order; the look of the style the towns round it
+    /// vote for (a look used MostSameStyle times last), every turn of 45 degrees; the first that fits.
+    /// </summary>
+    void PickOutposts(HallPlan plan, BiomeMap map, WeatherData weather, Dictionary<string, HallLayout> layouts, List<HallStyle> styles,
+        List<HallToWrite> halls)
+    {
+        int placed = 0;
+        var used = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var region in plan.Regions)
+        {
+            if (placed >= HallRules.MostOutposts) break;
+            if (RegionRefusal(region, map, weather) is not null) continue;
+            HallToWrite? chosen = null;
+            string look = "";
+            foreach (var spot in region.Spots)
+            {
+                if (halls.Any(h => Vector2.Distance(h.Centre, spot.Centre) < HallRules.OutpostGap)) continue;
+                foreach (var style in StylesFor(plan, styles, spot.Centre, used, region.Id))
+                {
+                    if (!layouts.TryGetValue(style.OutpostLayout, out var layout)) continue;
+                    for (int turn = 0; turn < 360 && chosen is null; turn += 45)
+                    {
+                        var (reason, pieces) = TryOutpost(spot with { Yaw = (spot.Yaw + turn) % 360 }, layout);
+                        if (reason is not null) continue;
+                        chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), pieces!, style.OutpostTownId);
+                        look = style.Name;
+                    }
+                    if (chosen is not null) break;
+                }
+                if (chosen is not null) break;
+            }
+            if (chosen is null) continue;
+            halls.Add(chosen);
+            used[look] = used.GetValueOrDefault(look) + 1;
+            placed++;
+            Report.Add($"{region.Name}: {look} outpost at {chosen.Centre.X:0},{chosen.Centre.Y:0}");
+        }
+    }
+
+    /// <summary>An outpost at a spot: its placed pieces, or why not (a town near, a building in the way, the ground).</summary>
+    (string? Reason, List<PlacedPiece>? Placed) TryOutpost(HallSpot spot, HallLayout layout)
+    {
+        var at = spot.Centre;
+        if (_towns.Any(t => Vector2.Distance(t, at) < HallRules.TownClearance)) return ("a town near", null);
+        if (BuildingNear(at)) return ("another building in the way", null);
+        var roads = _roads.Where(r => Vector2.DistanceSquared(r, at) < 1500f * 1500f).ToList();
+        var (placed, why, _) = HallRules.Fit((x, z) => _ground.BuildingGroundAt(x, z), at, layout, spot.Yaw, roads);
+        return placed is null ? (why, null) : (null, placed);
     }
 
     /// <summary>Why a region gets no hall (harmful weather, overrun), or null.</summary>

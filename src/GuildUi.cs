@@ -756,7 +756,7 @@ public sealed class GuildUi : IUiExtension
         float s = win.Scale, line = Math.Max(30, 30 * s), small = 24 * s;
         var w = Frame("rq-window", "guild", win,
             clerk?.Rep == true ? $"{clerk.FactionName} contracts  -  {clerk.Name}{(clerk.TownName.Length > 0 ? ", " + clerk.TownName : "")}"
-                : AtHall(clerk) ? "Adventurers' Guild Hall"   // (his report, 2026-12-02: "Adventurers' Guild - Adventurers' Guild, Adventurers' Guild Hall")
+                : AtHall(clerk) ? (clerk!.TownName.Trim() is { Length: > 0 } hallName ? hallName : "Adventurers' Guild Hall")   // (a hall or an outpost: his report, 2026-12-02)
                 : $"Adventurers' Guild  -  {clerk?.FactionName}{(clerk is { TownName.Length: > 0 } ? ", " + clerk.TownName : "")}", _close, out var body);
 
         string next = view.NextRankAt < 0 ? "top rank" : $"next rank at {view.NextRankAt}";

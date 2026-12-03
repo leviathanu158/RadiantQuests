@@ -8,8 +8,8 @@ using Meitou.Data.Fcs;
 
 namespace RadiantQuests.Halls;
 
-/// <summary>A hall to write: its centre, the ground there, and its placed pieces.</summary>
-public sealed record HallToWrite(Vector2 Centre, float Ground, List<PlacedPiece> Pieces);
+/// <summary>A hall (or outpost) to write: its centre, the ground there, its placed pieces, and its TOWN record.</summary>
+public sealed record HallToWrite(Vector2 Centre, float Ground, List<PlacedPiece> Pieces, string TownId = HallRules.HallTownId);
 
 public static class HallLevelFiles
 {
@@ -17,10 +17,10 @@ public static class HallLevelFiles
     public static (int X, int Z) ZoneOf(Vector2 p) => ((int)Math.Floor(p.X / 4608) + 32, (int)Math.Floor(p.Y / 4608) + 32);
 
     /// <summary>
-    /// The level files for <paramref name="halls"/>, each a town <paramref name="townId"/> whose buildings belong to <paramref name="factionId"/>:
+    /// The level files for <paramref name="halls"/>, each a town of its own record whose buildings belong to <paramref name="factionId"/>:
     /// by file name (<c>leveldata.level</c>, <c>zone.X.Y.zone</c>).
     /// </summary>
-    public static SortedDictionary<string, FcsFile> Build(IReadOnlyList<HallToWrite> halls, string townId, string factionId)
+    public static SortedDictionary<string, FcsFile> Build(IReadOnlyList<HallToWrite> halls, string factionId)
     {
         var files = new SortedDictionary<string, FcsFile>(StringComparer.Ordinal);
         var list = new FcsRecord { RecordType = FcsRecordType.GamestateTownInstanceList, Name = "0", StringId = "0-townlist" };
@@ -30,7 +30,7 @@ public static class HallLevelFiles
         for (int h = 0; h < halls.Count; h++)
         {
             string town = $"{h + 1}-RadiantQuests-INGAME";
-            list.Instances.Add(TownEntry(town, townId, halls[h]));
+            list.Instances.Add(TownEntry(town, halls[h].TownId, halls[h]));
             level.Records.Add(TownState(town, halls[h]));
             for (int i = 0; i < halls[h].Pieces.Count; i++)
             {

@@ -117,7 +117,28 @@ static class GuildHall
         if (town.References.TryGetValue("bar squads", out var bar))
             town.References["bar squads"] = [.. bar.Where(r => db.Find(r.TargetStringId)?.Name.Trim() is "Drifter squad bar" or "Recruits list" or "Mercenary guild")];
         town.Bools["residents override"] = true;
-        return [faction, secretary, quartermaster, cageKeeper, guards, town];
+
+        // The outpost (his design, 2026-12-02): the clerk (the secretary's crew and conversation) and two guards, in two small shacks.
+        var outClerk = Copy(db, WaystationBar, HallRules.OutpostClerkId, "Guild Outpost Clerk");
+        foreach (var (k, v) in secretary.Strings) outClerk.Strings[k] = v;
+        foreach (var list in secretary.References.Keys) outClerk.References[list] = [.. secretary.References[list]];
+        outClerk.Strings["building name"] = "Guild Outpost";
+        outClerk.Strings["layout interior"] = "Residential Small";
+        outClerk.Strings["layout exterior"] = "";
+        outClerk.References["building"] = [new FcsReference(CageShack, 0, 0, 0)];
+        var outGuards = Copy(db, FlotsamGuards, HallRules.OutpostGuardsId, "Guild Outpost Guards");
+        foreach (var (k, v) in guards.Strings) outGuards.Strings[k] = v;
+        foreach (var list in guards.References.Keys) outGuards.References[list] = [.. guards.References[list]];
+        outGuards.Strings["building name"] = "Guild Outpost Barracks";
+        outGuards.References["squad"] = [new FcsReference(NinjaGuard, 2, 0, 0)];
+        var outpost = Copy(db, Waystation, HallRules.OutpostTownId, "Adventurers' Guild Outpost");
+        foreach (var (k, v) in town.Strings) outpost.Strings[k] = v;
+        foreach (var (k, v) in town.Bools) outpost.Bools[k] = v;
+        foreach (var list in town.References.Keys) outpost.References[list] = [.. town.References[list]];
+        outpost.Strings["unexplored name"] = "Adventurers' Guild Outpost";
+        outpost.References["residents"] = [new FcsReference(HallRules.OutpostClerkId, 1, 1, 0), new FcsReference(HallRules.OutpostGuardsId, 1, 2, 0)];
+        outpost.References.Remove("bar squads");   // a clerk's post, not a bar: no drifters drinking
+        return [faction, secretary, quartermaster, cageKeeper, guards, town, outClerk, outGuards, outpost];
     }
 
     /// <summary>Writes leveldata.level and the zone file into <paramref name="dir"/>.</summary>
@@ -140,6 +161,17 @@ static class GuildHall
         long ms = watch.ElapsedMilliseconds;
         foreach (var line in report) Console.WriteLine("  in game: " + line);
         Console.WriteLine($"  in game with this mod list: {halls.Count} halls, chosen in {ms} ms");
+    }
+
+    /// <summary>The halls and outposts this install's mod list gets in game (the game's own check), printed; nothing written.</summary>
+    public static void Preview(GameInstall install, string dir)
+    {
+        string kenshiRoot = Path.GetDirectoryName(install.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
+        var modded = GameDatabase.Load(LoadOrder.FromInstall(install));
+        var (halls, report) = HallPlacer.Choose(HallPlan.Load(Path.Combine(dir, HallPlan.FileName))!, modded, install,
+            Path.Combine(kenshiRoot, "mods", "RadiantQuests", "leveldata"));
+        foreach (var line in report) Console.WriteLine("  in game: " + line);
+        Console.WriteLine($"  in game with this mod list: {halls.Count} halls and outposts");
     }
 
     static Quaternion BaseRotation(GameInstall install, string instanceId)

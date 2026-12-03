@@ -28,6 +28,9 @@ public sealed record HallPiece(string Target, Vector2 Offset, Quaternion Rotatio
 /// <summary>A hall setup: its pieces round the centre; walled ones are preferred where they fit.</summary>
 public sealed record HallLayout(string Name, bool Walled, List<HallPiece> Pieces);
 
+/// <summary>The records of a hall style, by role (see HallRules.StyleRecord).</summary>
+public enum StyleRole { Town, BigTown, Clerk, Store, Cages, Guards, OutpostTown, OutpostClerk, OutpostGuards }
+
 /// <summary>A placed piece: the BUILDING, its world X and Z, its height above its ground, its turn, its name.</summary>
 public sealed record PlacedPiece(string Target, Vector2 At, float Y, Quaternion Rotation, string Name);
 
@@ -38,6 +41,34 @@ public static class HallRules
 
     /// <summary>The most halls on the map (a guild HQ may come on top later).</summary>
     public const int MostHalls = 15;
+
+    /// <summary>
+    /// The outposts (his design, 2026-12-02: a clerk and a couple of guards filling the gaps; as many as the halls for now, more maybe later):
+    /// at most MostOutposts, each at least OutpostGap from every hall and outpost. The plan's layout of this name is theirs.
+    /// </summary>
+    public const int MostOutposts = 15;
+    public const float OutpostGap = 25000;
+    public const string OutpostLayout = "Outpost";
+
+    /// <summary>
+    /// Hall styles (his design, 2026-12-02: halls that look like their region, a few size tiers, few repeats): style <c>s</c>'s records sit at
+    /// ids 100 + 10 s + role (style 0, the first hall, keeps its old ids for what it had). LastRecordId: the highest id this can give.
+    /// </summary>
+    public static string StyleRecord(int style, StyleRole role) => $"{100 + style * 10 + (int)role}-RadiantQuests.mod";
+    public const int LastRecordId = 199;
+
+    /// <summary>The busiest regions' halls are big (more guards, and an extra house where the setup has room).</summary>
+    public const int BigHalls = 5;
+
+    /// <summary>A style (or outpost look) used this often is passed over while another fits (his rule: not too many repeats).</summary>
+    public const int MostSameStyle = 3;
+
+    /// <summary>How far round a spot towns vote for its style.</summary>
+    public const float StyleReach = 40000;
+
+    /// <summary>The hall's and the outpost's TOWN records, and the outpost's clerk and guards (shared by the mod and the data maker).</summary>
+    public const string HallTownId = "5-RadiantQuests.mod", OutpostTownId = "95-RadiantQuests.mod", OutpostClerkId = "93-RadiantQuests.mod",
+        OutpostGuardsId = "94-RadiantQuests.mod";
 
     /// <summary>The least distance from a hall's centre to any town (buildings belong to the nearest town by position).</summary>
     public const float TownClearance = 3000;

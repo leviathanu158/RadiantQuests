@@ -43,13 +43,86 @@ var file = new FcsFile
     Version = 1,
     Author = "RadiantQuests",
     Description = "Radiant Quests for Meitou (code mod): repeatable guild quests, rep and ranks. Holds the Guild Parcel item and the Adventurers' Guild hall.",
-    NextId = RadiantQuests.Talk.TalkIds.LastId + 1,
+    NextId = Math.Max(RadiantQuests.Talk.TalkIds.LastId, RadiantQuests.Halls.HallRules.LastRecordId) + 1,
 };
 file.Records.Add(parcel);
+// "--scan-buildings": every base-game building's floors (a basement shows as a floor below 0), for choosing hall templates. Prints, writes nothing.
+if (args.Contains("--scan-buildings"))
+{
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    var bdb = Meitou.Data.GameDatabase.Load(args.Contains("--full") ? Meitou.Data.LoadOrder.FromInstall(inst) : Meitou.Data.LoadOrder.BaseGame(inst));
+    var coll = new Meitou.Data.World.InteriorCollisions(inst);
+    int n = 0;
+    foreach (var b in bdb.OfType(FcsRecordType.Building).OrderBy(r => r.Name, StringComparer.Ordinal))
+    {
+        try
+        {
+            var f = Meitou.Data.World.FloorSurfaces.For(bdb, b, b.StringId, System.Numerics.Vector3.Zero, System.Numerics.Quaternion.Identity,
+                System.Numerics.Matrix4x4.Identity, coll);
+            float reach = Meitou.Data.World.FloorSurfaces.Reach(bdb, b, coll);
+            n++;
+            if (f.BottomFloor < 0 || args.Contains("--all"))
+                Console.WriteLine($"{(f.BottomFloor < 0 ? "BASEMENT" : "        ")} floors {f.BottomFloor}..{f.TopFloor} reach {reach:0} | {b.Name} ({b.StringId}) by {b.DefinedBy}");
+        }
+        catch (Exception e) { Console.WriteLine($"  ? {b.Name}: {e.GetType().Name}"); }
+    }
+    Console.WriteLine($"{n} buildings read");
+    return 0;
+}
+// "--town-styles": which houses each faction's towns are built from (base level data), for the halls' regional styles. Prints only.
+if (args.Contains("--town-styles"))
+{
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    var sdb = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(inst));
+    var level = Meitou.Data.World.WorldLevelData.LoadBaseGame(inst);
+    var towns = level.Towns().Select(t => (At: new System.Numerics.Vector2(t.Position.X, t.Position.Z), Rec: sdb.Find(t.TownId))).Where(t => t.Rec is not null).ToList();
+    var tally = new Dictionary<string, Dictionary<string, int>>();
+    foreach (var b in level.Buildings())
+    {
+        if (sdb.Find(b.BuildingId) is not { } rec) continue;
+        var at = new System.Numerics.Vector2(b.Position.X, b.Position.Z);
+        var near = towns.OrderBy(t => System.Numerics.Vector2.Distance(t.At, at)).First();
+        if (System.Numerics.Vector2.Distance(near.At, at) > 1500) continue;
+        string f = near.Rec!.GetReferences("faction").FirstOrDefault().TargetStringId is { } fid && sdb.Find(fid) is { } fr ? fr.Name : "?";
+        var d = tally.TryGetValue(f, out var x) ? x : tally[f] = [];
+        d[rec.Name] = d.GetValueOrDefault(rec.Name) + 1;
+    }
+    foreach (var (f, d) in tally.OrderByDescending(kv => kv.Value.Values.Sum()).Take(16))
+        Console.WriteLine($"{f}: " + string.Join(", ", d.Where(kv => !System.Text.RegularExpressions.Regex.IsMatch(kv.Key, "Wall|Gate|Door|Turret|Barrel|Box|Chest|Torch|Bed|Stool|Shelf|Counter|Sitting|Lamp|Light|Rack|Crate|Carpet|Fan|Stand|Dummy|Pole|Cage|Basket|Junk|Pile|Fire|Stove|Pit|Display|Cabinet|Tank|Ramp|Stairs|Support|Beam|Chimney|Partition|Awning|Shade|Banner|banner|Safe|Trophy|Throne|Net|Rod|Oven|Sink|Locker"))
+            .OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key} x{kv.Value}")));
+    return 0;
+}
+// "--layouts": the interior layouts each house offers (interiors.level), for picking hall buildings. Prints only.
+if (args.Contains("--layouts"))
+{
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    var ldb = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(inst));
+    var level = Meitou.Data.World.WorldLevelData.LoadBaseGame(inst, includeInteriors: true);
+    var by = new Dictionary<string, List<string>>();
+    foreach (var r in level.Interiors!.OfType(FcsRecordType.InstanceCollection))
+    {
+        string b = r.GetString("associated building");
+        if (b.Length == 0 || r.GetBool("is exterior")) continue;
+        (by.TryGetValue(b, out var l) ? l : by[b] = []).Add(r.Name);
+    }
+    string[] want = ["L-House", "Storm House", "Small Shack", "Longhouse", "Swamp House", "Swamp Shack", "Swamp Store", "Swamp Dome", "Bughouse", "Y-House",
+        "Snailhouse", "Stationhouse", "Outpost s-", "Medium Tent", "Small Tent", "Flat Shelter", "Scrap Tent", "Cannibal Shack", "Tallhouse", "Stephouse",
+        "Double House", "Raised House", "Saloon", "Old House", "Ash Dome", "Hive Commune Hut", "Watchtower", "Metal Warehouse", "Cannibal Storage"];
+    foreach (var b in ldb.OfType(FcsRecordType.Building).Where(b => want.Any(w => b.Name.StartsWith(w, StringComparison.Ordinal))).OrderBy(b => b.Name))
+    {
+        var shares = b.GetReferences("shares interiors with").Select(x => x.TargetStringId).Prepend(b.StringId);
+        var names = shares.SelectMany(id => by.GetValueOrDefault(id) ?? []).Distinct().OrderBy(x => x);
+        Console.WriteLine($"{b.Name} ({b.StringId}): " + string.Join(", ", names));
+    }
+    return 0;
+}
 // The guild hall prototype (GuildHall.cs): the guild's faction, the hall's town and crews, and its level files beside the data file.
 var install = Meitou.Content.GameInstall.Open(args[0]);
 var db = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(install));
-file.Records.AddRange(GuildHall.Records(db));
+var hallRecords = GuildHall.Records(db);
+file.Records.AddRange(hallRecords);
+// The halls' styles (HallStyles.cs): each style's crews, hall towns and outpost, made from the first hall's records.
+file.Records.AddRange(HallStyles.Records(hallRecords.ToDictionary(r => r.StringId)));
 // The guild's own conversations (Talk.cs): the secretary's dialogue tree (dialogue framework prototype).
 file.Records.AddRange(Talk.Records());
 var dataDir = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
@@ -58,6 +131,8 @@ if (Directory.Exists(Path.Combine(dataDir, "leveldata"))) Directory.Delete(Path.
 // rules; the data file alone (records, dialogue) takes seconds. data\halls.json is committed and kept as it is otherwise.
 if (args.Contains("--halls")) GuildHall.WritePlan(install, db, dataDir);
 else Console.WriteLine("hall spot search skipped (data/halls.json kept; run make-data.ps1 -Halls to remake it)");
+HallStyles.UpdatePlan(install, db, dataDir);
+if (args.Contains("--preview-halls")) GuildHall.Preview(install, dataDir);
 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(args[1]))!);
 FcsWriter.WriteFile(file, args[1]);
 // Read it back: the file must load as the game would.

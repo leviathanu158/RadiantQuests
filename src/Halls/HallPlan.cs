@@ -17,8 +17,17 @@ public sealed record HallSpot(float X, float Z, int Yaw, string Layout, float Ro
 /// <summary>A region's candidate spots, best first: its BIOME_GROUP id and name.</summary>
 public sealed record HallRegion(string Id, string Name, List<HallSpot> Spots);
 
-/// <summary>The plan: the setups, and the regions in the order they get halls (busiest first).</summary>
-public sealed record HallPlan(List<HallLayout> Layouts, List<HallRegion> Regions)
+/// <summary>
+/// A hall style (his design, 2026-12-02): the TOWN records of its normal and big hall, its setups, and its outpost's TOWN and setup.
+/// </summary>
+public sealed record HallStyle(string Name, string TownId, string BigTownId, List<string> Layouts, string OutpostTownId, string OutpostLayout);
+
+/// <summary>
+/// The plan: the setups, the regions in the order they get halls (busiest first), the styles (the first is the fallback), which style each
+/// faction's towns are built in and which style each region's towns are mostly built in (made from the game's own towns by the data maker).
+/// </summary>
+public sealed record HallPlan(List<HallLayout> Layouts, List<HallRegion> Regions, List<HallStyle>? Styles = null,
+    Dictionary<string, string>? FactionStyles = null, Dictionary<string, string>? RegionStyles = null)
 {
     /// <summary>The plan's file name beside the mod's dll.</summary>
     public const string FileName = "halls.json";
