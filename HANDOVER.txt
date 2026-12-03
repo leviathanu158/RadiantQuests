@@ -261,6 +261,15 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.21.1 (2026-12-02, his rule: the clerk's FIRST rumour has the heading too, so far-off targets are less frustrating to find):
+- Heading now comes from where the group is walking to: GroupInfo.Going = Meitou Platoon.Point (patrol's next point) or the site of
+  Platoon.Target (the town it travels to); else the last hour's move (Trail). Every FightRumour level and villager quality 2+ add it.
+- A group just brought in has no way chosen for a few seconds: the first rumour is then told without one and Quest.HeadingPending
+  (hashed) re-tells the same line WITH the heading as soon as it is known (replaces the line in q.Rumour and the log; FightNews).
+  "Staying put" only from a real hour without moving.
+- Verified in game: taken quests' first rumours "..., a short walk out, heading south-west."; one without, a moment later "..., a good
+  walk off, heading south-east." mod-check PASS.
+
 STATE 0.21.0 (2026-12-02, his rules: quests reach further, any hall takes general work, rumours say where targets head):
 - Quest area (TargetRange) default 15000 -> 30000 (he had no saved value). The survey at the Border Zone hall now finds 49 real groups (was 0).
 - Distance (his rule: close to random, real groups first even if far): Offer.Far / Quest.Far. A real group's distance; for targets

@@ -19,7 +19,11 @@ namespace RadiantQuests;
 /// <param name="Strength">What their ages do to their fighter strength: the square root of the mean of age^1.5, so a fight's score (strength
 /// squared) is the SUM of each animal's age^1.5 share - adding a pup never makes a herd easier; 1 as above.</param>
 public sealed record GroupInfo(int Id, ulong Key, string TemplateId, int Faction, string? FactionId, Vector2 At, int Size, int Standing, string Tag,
-    bool ModSpawned, float Age = 1, float Strength = 1);
+    bool ModSpawned, float Age = 1, float Strength = 1)
+{
+    /// <summary>Where it is walking to (Meitou's squad: its patrol's next point, else the town it travels to; null: it waits).</summary>
+    public Vector2? Going { get; init; }
+}
 
 /// <summary>What the mod needs to know about one person.</summary>
 public readonly record struct PersonFacts(CharacterId Id, ulong Lasting, int Faction, string Record, bool Down, bool Taken, string? GroupTag,
@@ -113,7 +117,11 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
                 else if (firstStanding is { } fs) at = fs;
             }
             list.Add(new GroupInfo(p.Id, p.Key, p.TemplateId, p.Faction, p.Faction >= 0 ? data.FactionId(p.Faction) : null, at, Math.Max(1, p.Size),
-                standing, p.ModTag, p.ModSpawned, animals > 0 ? ages / animals : 1, animals > 0 ? MathF.Sqrt(strength / animals) : 1));
+                standing, p.ModTag, p.ModSpawned, animals > 0 ? ages / animals : 1, animals > 0 ? MathF.Sqrt(strength / animals) : 1)
+            {
+                Going = p.Point ?? (p.Target >= 0 && p.Target < data.Sites.Count
+                    ? new Vector2(data.Sites[p.Target].Position.X, data.Sites[p.Target].Position.Z) : null),
+            });
         }
         return list;
     });

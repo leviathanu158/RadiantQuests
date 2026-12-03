@@ -258,6 +258,9 @@ public sealed class Quest
     public float TrailX, TrailZ, MoveX, MoveZ;
     public double TrailHours = -1;
     public bool HasMove;
+    /// <summary>Fight quests: the rumour shown has no heading yet (a group just brought in hasn't picked its way): it is told again with
+    /// one as soon as the way is known.</summary>
+    public bool HeadingPending;
     /// <summary>Courier: when the ambush stole the parcel (game hours; below 0: not stolen). Won back within the hour, or it fails.</summary>
     public double StolenSince = -1;
     /// <summary>Gear quests: the worth of the best matching item your characters carry (the journal's "your best").</summary>
@@ -522,6 +525,7 @@ public sealed class Quest
         h.Add(MoveZ);
         h.Add(TrailHours);
         h.Add(HasMove);
+        h.Add(HeadingPending);
         h.Add(StolenSince);
         h.Add(Best);
         h.Add(ForceAmbush);

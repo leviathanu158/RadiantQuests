@@ -312,9 +312,9 @@ public sealed partial class GuildSystem
         string homes = q.Hunted && BeastHomes([q.TargetId], here) is { Count: > 0 } hs ? $" They live in {Join(hs)}." : "";
         return level switch
         {
-            0 => $"{Who(q)} {verb} roaming {where}.{homes}",
-            1 => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Heading(q)}.{homes}",
-            _ => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Landmark(at, q.Site)}{Heading(q)}.{homes}",
+            0 => $"{Who(q)} {verb} roaming {where}{Heading(world, q, at)}.{homes}",
+            1 => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Heading(world, q, at)}.{homes}",
+            _ => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Landmark(at, q.Site)}{Heading(world, q, at)}.{homes}",
         };
     }
 
@@ -339,9 +339,9 @@ public sealed partial class GuildSystem
         {
             0 => $"{Who(q)} {verb} roaming {way} of here, {far}, I think.",
             1 => $"I heard {WhoInLine(q)} {(CountQuest.IsLoner(q) || q.Kind == CaptureQuest.KindId ? "is" : "are")} somewhere out {way}.",
-            2 => $"{Who(q)} {verb} roaming {way} of here, {far}.",
-            3 => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}{Heading(q)}.",
-            _ => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}{Landmark(at, q.Site)}{Heading(q)}.",
+            2 => $"{Who(q)} {verb} roaming {way} of here, {far}{Heading(world, q, at)}.",
+            3 => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}{Heading(world, q, at)}.",
+            _ => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}{Landmark(at, q.Site)}{Heading(world, q, at)}.",
         };
     }
 
@@ -356,8 +356,25 @@ public sealed partial class GuildSystem
         (q.TrailX, q.TrailZ, q.TrailHours) = (mid.X, mid.Y, world.GameHours);
     }
 
-    /// <summary>", heading west" (their last hour's move), ", staying put" (hardly moved), or "" (not known yet). For the better rumours.</summary>
-    static string Heading(Quest q)
+    /// <summary>
+    /// ", heading west" or ", staying put" for the targets at <paramref name="at"/> (his rule, 2026-12-02: every fair rumour has it, the first
+    /// one at the clerk too, so far-off targets can be found): where the group there is walking to (Meitou's squad: patrol point or the town it
+    /// travels to), else its last hour's move; "" when neither is known.
+    /// </summary>
+    string Heading(World world, Quest q, Vector2 at)
+    {
+        if (Access.Groups(world).Where(g => g.Standing > 0 && Vector2.Distance(g.At, at) <= 600).OrderBy(g => Vector2.Distance(g.At, at)).ThenBy(g => g.Id)
+                .FirstOrDefault() is { } group)
+        {
+            // (No way chosen yet - a group just brought in picks one within seconds - falls to the last hour's move: "staying put" only once
+            // it really stood an hour.)
+            if (group.Going is { } going && Vector2.Distance(going, group.At) >= HeadingMove * 2) return $", heading {Way(going, group.At)}";
+        }
+        return TrailHeading(q);
+    }
+
+    /// <summary>", heading west" (their last hour's move), ", staying put" (hardly moved), or "" (not known yet).</summary>
+    static string TrailHeading(Quest q)
     {
         if (!q.HasMove) return "";
         var move = new Vector2(q.MoveX, q.MoveZ);
@@ -421,6 +438,23 @@ public sealed partial class GuildSystem
             // (A hunted part's first word is the best one, the place they are near: his rule, 2026-11-30; they may move on, so ask again.)
             Heard(q, FightRumour(world, q, q.Hunted ? MostRumour : 0, new Vector2(q.AnchorX, q.AnchorZ)), Day(world));
             RevealNamed(world);
+            q.HeadingPending = !q.Rumour.Contains(", heading ", StringComparison.Ordinal) && !q.Rumour.Contains(", staying put", StringComparison.Ordinal);
+        }
+        // The clerk's word without a heading (the group hadn't picked its way yet): told again with it as soon as it is known (his rule,
+        // 2026-12-02: the first rumour has the heading, so far-off targets can be found). The same line, replaced, not a new one.
+        else if (q.HeadingPending && markers.Count > 0)
+        {
+            var anchor = new Vector2(q.AnchorX, q.AnchorZ);
+            var at = markers.OrderBy(m => Vector2.Distance(m, anchor)).First();
+            if (Heading(world, q, at).Length > 0)
+            {
+                q.HeadingPending = false;
+                string old = q.Rumour, line = FightRumour(world, q, q.Hunted ? MostRumour : q.RumourLevel, anchor);
+                _named.Clear();   // (the same place as before: nothing new to reveal)
+                q.Rumour = line;
+                int i = q.RumourLog.FindLastIndex(l => l.EndsWith(old, StringComparison.Ordinal));
+                if (i >= 0) q.RumourLog[i] = q.RumourLog[i][..^old.Length] + line;
+            }
         }
         var near = markers.FirstOrDefault(m => Access.YoursNearPoint(world, m, SightReach));
         if (near == default) return;
