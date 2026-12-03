@@ -313,8 +313,8 @@ public sealed partial class GuildSystem
         return level switch
         {
             0 => $"{Who(q)} {verb} roaming {where}.{homes}",
-            1 => $"{Who(q)} {verb} roaming {where}{InRegion(at)}.{homes}",
-            _ => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Landmark(at, q.Site)}.{homes}",
+            1 => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Heading(q)}.{homes}",
+            _ => $"{Who(q)} {verb} roaming {where}{InRegion(at)}{Landmark(at, q.Site)}{Heading(q)}.{homes}",
         };
     }
 
@@ -340,10 +340,34 @@ public sealed partial class GuildSystem
             0 => $"{Who(q)} {verb} roaming {way} of here, {far}, I think.",
             1 => $"I heard {WhoInLine(q)} {(CountQuest.IsLoner(q) || q.Kind == CaptureQuest.KindId ? "is" : "are")} somewhere out {way}.",
             2 => $"{Who(q)} {verb} roaming {way} of here, {far}.",
-            3 => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}.",
-            _ => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}{Landmark(at, q.Site)}.",
+            3 => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}{Heading(q)}.",
+            _ => $"{Who(q)} {verb} roaming {way} of here, {far}{InRegion(at)}{Landmark(at, q.Site)}{Heading(q)}.",
         };
     }
+
+    /// <summary>
+    /// Fight quests (each look): the targets' middle sampled once a game hour; the move between two samples is the way they're heading.
+    /// </summary>
+    void Trail(World world, Quest q, List<Vector2> markers)
+    {
+        if (q.TrailHours >= 0 && world.GameHours - q.TrailHours < 1) return;
+        var mid = markers.Aggregate(Vector2.Zero, (a, m) => a + m) / markers.Count;
+        if (q.TrailHours >= 0) (q.MoveX, q.MoveZ, q.HasMove) = (mid.X - q.TrailX, mid.Y - q.TrailZ, true);
+        (q.TrailX, q.TrailZ, q.TrailHours) = (mid.X, mid.Y, world.GameHours);
+    }
+
+    /// <summary>", heading west" (their last hour's move), ", staying put" (hardly moved), or "" (not known yet). For the better rumours.</summary>
+    static string Heading(Quest q)
+    {
+        if (!q.HasMove) return "";
+        var move = new Vector2(q.MoveX, q.MoveZ);
+        if (move.Length() < HeadingMove) return ", staying put";
+        var now = new Vector2(q.TrailX, q.TrailZ);
+        return $", heading {Way(now, now - move)}";
+    }
+
+    /// <summary>How far targets must have moved in an hour to be "heading" somewhere.</summary>
+    const float HeadingMove = 500;
 
     static readonly string[] s_ways = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
     static readonly string[] s_fars = ["just outside town", "a short walk out", "a good walk off", "a long trek away", "far out in the wastes"];

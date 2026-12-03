@@ -710,6 +710,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             Carrier = offer.Carrier,
             MinWorth = offer.MinWorth,
             Trial = offer.Trial,
+            Far = offer.Far,
         };
         // Squad contracts (his design, 2026-11-30): "Alone" only with exactly one of yours at the clerk; "Squad" takes the characters you
         // chose (selected, standing by the clerk, 2 to 10) and makes the job bigger (more enemies, bigger ambushes): cats per head, rep +25%
@@ -771,8 +772,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         if (ClerkInReach(world, h.Clerk, repOk: true) is not { } clerk) return;
         if (WrongContact(clerk, !q.General) is { } wrong) { RadiantQuestsMod.Toast(wrong); return; }
-        // Handed in where it was taken (his rule, 2026-11-24); a courier's parcel at its destination (its type checks).
-        if (q.Kind != ItemQuestKinds.Courier && clerk.Site != q.Site)
+        // General work at any guild clerk (his rule, 2026-12-02: any hall or outpost); faction work where it was taken (his rule,
+        // 2026-11-24); a courier's parcel at its destination (its type checks).
+        if (!q.General && q.Kind != ItemQuestKinds.Courier && clerk.Site != q.Site)
         {
             RadiantQuestsMod.Toast($"Hand this one in at {TownName(q.Site)}, where you took it.");
             return;
@@ -1267,6 +1269,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             TrackResult result;
             using (Perf.Time("track " + q.Kind)) result = type.Track(world, this, q, markers);
             _markers[q.Id] = markers;
+            if (IsFight(q) && markers.Count > 0) Trail(world, q, markers);
             using (Perf.Time("track fight news")) FightNews(world, q, markers);
             using (Perf.Time("track stock")) StockNews(world, q);
             if (result == TrackResult.CallOff)
@@ -1553,18 +1556,25 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             int faction = Access.SpawnFaction(template);
             if (faction < 0 || faction == _data.PlayerFaction || Array.BinarySearch(_guildFactions, faction) >= 0) continue;
             var regions = isStray ? Cat.WildRegions : Cat.TemplateRegions.GetValueOrDefault(template);
-            if (regions is null || (ahead is { } dir ? AheadSpot(world, survey.At, dir, regions, dice) : RingSpot(world, survey.At, regions, dice))
+            if (regions is null || (ahead is { } dir ? AheadSpot(world, survey.At, dir, regions, dice) : RingSpot(world, survey.At, regions, dice, isStray ? 0 : q.Far))
                 is not { } spot) continue;
-            var (size, key) = Access.Spawn(world, faction, template, q.Site, spot, q.Tag, cap ? want : 0);
+            // Its home is the place nearest where it stands, not the quest's town (his report, 2026-12-02: far-off squads wander round
+            // their home, so every brought-in group walked to the guild's town and ended "just outside town"). An ambush keeps the town.
+            int home = ahead is null && Access.SitesNear(spot, HomeReach).OrderBy(s => Vector2.Distance(s.At, spot)).ThenBy(s => s.Index).FirstOrDefault() is { } near
+                ? near.Index : q.Site;
+            var (size, key) = Access.Spawn(world, faction, template, home, spot, q.Tag, cap ? want : 0);
             if (size <= 0) continue;
             q.Spawned = true;
             q.Spawns++;
             _s.SpawnChecks[key] = new SpawnCheck { Template = template, Quest = q.Id, Hours = world.GameHours };
-            RadiantQuestsMod.Detail($"quest #{q.Id}: spawned {template} ({_data.FactionId(faction)}) at {spot.X:0},{spot.Y:0}, {size} strong (wanted {want})");
+            RadiantQuestsMod.Detail($"quest #{q.Id}: spawned {template} ({_data.FactionId(faction)}) at {spot.X:0},{spot.Y:0} (home site {home}), {size} strong (wanted {want})");
             return (size, key);
         }
         return null;
     }
+
+    /// <summary>How far a brought-in group's home (the nearest place) may be from where it stands.</summary>
+    const float HomeReach = 40000;
 
     /// <summary>
     /// A spot for a group (his rules, 2026-11-23), on rings out from <paramref name="at"/>, as near as can be (seeded order): in one of
@@ -1572,7 +1582,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     /// still marked on the map at once), and good ground (WorldAccess.SpotProblem: dry, not steep, reachable from the town's side). Null when
     /// there is none out to the furthest-spawn setting.
     /// </summary>
-    Vector2? RingSpot(World world, Vector2 at, IReadOnlySet<string> regions, Dice dice)
+    Vector2? RingSpot(World world, Vector2 at, IReadOnlySet<string> regions, Dice dice, float far = 0)
     {
         if (regions.Count == 0) return null;
         float range = _set.TargetRange, limit = Math.Max(range, _set.SpawnLimit);
@@ -1580,7 +1590,15 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         string lastProblem = "";
         // Never on top of another group the mod brought in (his test, 2026-11-24: five quests' spawns landed on one spot and fought each other).
         var others = Access.Groups(world).Where(g => g.ModSpawned && g.Tag.StartsWith("radiantquests:", StringComparison.Ordinal)).Select(g => g.At).ToList();
-        for (float r = range * 0.3f; r <= limit; r += Math.Max(1000, range * 0.1f))
+        // Rings from the rolled distance outward and inward, nearest to it first (his rule, 2026-12-02); without one, from 0.3 of the area out.
+        var rings = new List<float>();
+        if (far > 0)
+        {
+            for (float r = 1500; r <= limit; r += 1500) rings.Add(r);
+            rings = [.. rings.OrderBy(r => Math.Abs(r - far)).ThenBy(r => r)];
+        }
+        else for (float r = range * 0.3f; r <= limit; r += Math.Max(1000, range * 0.1f)) rings.Add(r);
+        foreach (float r in rings)
         {
             double start = dice.Double() * Math.PI * 2;
             for (int i = 0; i < 16; i++)

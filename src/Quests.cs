@@ -123,6 +123,11 @@ public sealed class Offer
     public int MinWorth;
     /// <summary>Its time limit in game hours (0: the usual; below 0: none).</summary>
     public double Hours;
+    /// <summary>
+    /// How far out its targets are (world units; 0 unknown): a real group's distance, or for targets brought in a distance rolled when the
+    /// board is made (his rule, 2026-12-02: close to random across the quest area), so the pay's travel bonus is known before you take it.
+    /// </summary>
+    public float Far;
 
     public void SetAt(System.Numerics.Vector2 at)
     {
@@ -246,6 +251,13 @@ public sealed class Quest
     public long AmbushOrdered;
     /// <summary>Courier: where the ambush last knew the courier to be (a sneaking courier unseen is searched for there).</summary>
     public float SeenX, SeenZ;
+    /// <summary>Fight quests: how far out its brought-in targets go (from the offer; 0: the nearest good spot).</summary>
+    public float Far;
+    /// <summary>Fight quests: where the targets were at the last hourly sample (TrailHours below 0: none yet) and how they moved since the
+    /// one before (a rumour's "heading west").</summary>
+    public float TrailX, TrailZ, MoveX, MoveZ;
+    public double TrailHours = -1;
+    public bool HasMove;
     /// <summary>Courier: when the ambush stole the parcel (game hours; below 0: not stolen). Won back within the hour, or it fails.</summary>
     public double StolenSince = -1;
     /// <summary>Gear quests: the worth of the best matching item your characters carry (the journal's "your best").</summary>
@@ -503,6 +515,13 @@ public sealed class Quest
         h.Add(AmbushOrdered);
         h.Add(SeenX);
         h.Add(SeenZ);
+        h.Add(Far);
+        h.Add(TrailX);
+        h.Add(TrailZ);
+        h.Add(MoveX);
+        h.Add(MoveZ);
+        h.Add(TrailHours);
+        h.Add(HasMove);
         h.Add(StolenSince);
         h.Add(Best);
         h.Add(ForceAmbush);
@@ -706,6 +725,7 @@ public sealed class GuildState
                 h.Add(o.RandomMission);
                 h.Add(o.Outmatched);
                 h.Add(o.Hours);
+                h.Add(o.Far);
             }
         }
     }

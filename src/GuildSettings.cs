@@ -111,7 +111,7 @@ public sealed class GuildSettings
     [Setting("Quest area", Min = 5000, Max = 60000, Step = 1000, SubGroup = "Targets",
         Hint = "How far around a town its quests reach (world units; about 10 per metre): a town only offers work against what lives within "
             + "this distance or naturally spawns in its surrounding regions, and that's where its targets are marked and spawned.")]
-    public int TargetRange { get; set; } = 15000;
+    public int TargetRange { get; set; } = 30000;
 
     [Setting("Board refresh (days)", Min = 1, Max = 7, Step = 1, SubGroup = "Boards",
         Hint = "How long a town's board lasts. Taken quests stay taken: once a rank is cleared, nothing new comes until the board refreshes.")]

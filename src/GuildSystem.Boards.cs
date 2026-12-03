@@ -69,11 +69,12 @@ public sealed partial class GuildSystem
         (o.Cats, o.Rep) = Difficulty.Pay(o.Score, o.Rank, dice.Double(), dice.Double());
         if (o.Kind == RaidQuest.KindId) { o.Cats = (long)Math.Round(o.Cats * RaidQuest.CatsPremium / 10) * 10; o.Rep = (int)Math.Round(o.Rep * RaidQuest.RepPremium);
                 if (o.Outmatched) o.Cats = (long)Math.Round(o.Cats * RaidQuest.OutmatchedPremium / 10) * 10; }
+        SetFar(o, survey, dice);
         var list = tab == Tab.Faction ? board.FactionOffers : board.Offers;
         o.Slot = list.Count;
         list.Add(o);
         _dirty = true;
-        RadiantQuestsMod.Log($"test offer [{o.Slot}]: {Ranks.Name(o.Rank)} {o.Describe()} {o.Cats}c (score {o.Score:0}, target {o.TargetId}, min worth {o.MinWorth}, hours {o.Hours})");
+        RadiantQuestsMod.Log($"test offer [{o.Slot}]: {Ranks.Name(o.Rank)} {o.Describe()} {o.Cats}c (score {o.Score:0}, target {o.TargetId}, min worth {o.MinWorth}, hours {o.Hours}, far {o.Far:0}{(o.HasAt ? " real" : "")})");
         if (take) Accept(world, new AcceptOffer(clerk, info.Site, o.Slot, tab == Tab.Faction, Squad: squad,
             Chosen: squad ? Access.YoursStanding(world, at, PartyReach) : null) { Tick = world.Tick }, test: true);   // (test channel: no membership needed)
     }
@@ -139,7 +140,7 @@ public sealed partial class GuildSystem
         board.Offers = MakeTab(world, survey, Tab.General, giver, board.GiverFaction, Rank, dice, used, generalPools, notGeneral, brought);
         RadiantQuestsMod.Detail($"board for {TownName(board.Site)} (period {board.Day}, reroll {board.Rerolls}): {survey.Groups.Count} groups near, "
             + $"{survey.Regions.Count} regions | " + string.Join("; ", board.Offers.Select(o => $"{Ranks.Name(o.Rank)} {o.Describe()}"
-                + $" [score {o.Score:0}{(Math.Abs(o.Age - 1) > 0.01 ? $", mean age {o.Age:0.00}" : "")}]"))
+                + $" [score {o.Score:0}{(o.Far > 0 ? $", far {o.Far:0}{(o.HasAt ? " real" : "")}" : "")}{(Math.Abs(o.Age - 1) > 0.01 ? $", mean age {o.Age:0.00}" : "")}]"))
             + " | faction: " + string.Join("; ", board.FactionOffers.Select(o => $"{Ranks.Name(o.Rank)} {o.Describe()}")));
     }
 
@@ -309,6 +310,10 @@ public sealed partial class GuildSystem
                 o.StartsWar = true;
                 o.Cats = (long)Math.Round(o.Cats * (1 + _set.WarBonus) / 10) * 10;
             }
+            // How far out (his rules, 2026-12-02): a real group where it is; targets brought in at a distance rolled now, close to random
+            // across the quest area (not the nearest spot: nearly everything was "just outside town"). Further pays a little more (at most
+            // +15% at the quest area's edge).
+            SetFar(o, survey, dice);
         }
         offers = [.. offers.OrderBy(o => o.Rank)];
         for (int i = 0; i < offers.Count; i++) offers[i].Slot = i;
@@ -374,6 +379,24 @@ public sealed partial class GuildSystem
 
     /// <summary>How near a group or camp must be to a quest's place to make it dangerous (the camp reach).</summary>
     const float DangerReach = 1500;
+
+    /// <summary>The nearest a brought-in target's rolled distance may be, and the most the travel bonus gives (at the quest area's edge).</summary>
+    const float MinFar = 3000;
+    const double TravelBonus = 0.15;
+
+    /// <summary>A fight offer's distance (a real group's, or rolled for targets brought in) and its travel bonus on the pay.</summary>
+    void SetFar(Offer o, Survey survey, Dice dice)
+    {
+        if (!FightKind(o.Kind)) return;
+        float range = Math.Max(1000, _set.TargetRange);
+        o.Far = o.HasAt ? Vector2.Distance(new Vector2(o.AtX, o.AtZ), survey.At) : (float)(MinFar + dice.Double() * Math.Max(0, range - MinFar));
+        double bonus = 1 + TravelBonus * Math.Clamp(o.Far / range, 0, 1);
+        o.Cats = (long)Math.Round(o.Cats * bonus / 10) * 10;
+        o.Rep = (int)Math.Round(o.Rep * bonus);
+    }
+
+    /// <summary>The quests whose targets are groups out in the world (hunts, culls, wipe-outs, captures).</summary>
+    static bool FightKind(string kind) => kind is Catalog.Hunt or Catalog.Cull or GroupQuest.KindId or CaptureQuest.KindId;
 
     /// <summary>A camp that would fight you: a wild nest, an outlaw camp, or one of a faction hostile to you.</summary>
     bool HostileCamp(Lair lair) => lair.Owner is null || Cat.Bandits.Contains(lair.Owner)
@@ -468,7 +491,7 @@ public sealed partial class GuildSystem
     {
         Kind = o.Kind, TargetId = o.TargetId, TargetName = o.TargetName, Rank = o.Rank, Need = o.Need, Group = o.Group, GroupSize = o.GroupSize,
         PlatoonKey = o.PlatoonKey, Score = o.Score, Stray = o.Stray, HasAt = o.HasAt, AtX = o.AtX, AtZ = o.AtZ, Dangerous = o.Dangerous,
-        Age = o.Age, Strays = o.Strays, DestSite = o.DestSite, Recipient = o.Recipient, RecipientTemplate = o.RecipientTemplate, Carrier = o.Carrier, MinWorth = o.MinWorth, Hours = o.Hours, Trial = o.Trial, Note = o.Note,
+        Age = o.Age, Strays = o.Strays, DestSite = o.DestSite, Recipient = o.Recipient, RecipientTemplate = o.RecipientTemplate, Carrier = o.Carrier, MinWorth = o.MinWorth, Hours = o.Hours, Trial = o.Trial, Note = o.Note, Far = o.Far,
         Occupy = o.Occupy, Enemy = o.Enemy, RandomMission = o.RandomMission, Outmatched = o.Outmatched,
     };
 

@@ -59,7 +59,7 @@ public sealed partial class GuildSystem
             HandInQuest(world, new HandIn(clerkId, questId) { Tick = world.Tick });
             return;
         }
-        if (clerk.Site != q.Site)
+        if (!q.General && clerk.Site != q.Site)
         {
             RadiantQuestsMod.Toast($"Hand this one in at {TownName(q.Site)}, where you took it.");
             return;
@@ -99,7 +99,7 @@ public sealed partial class GuildSystem
         int still = q.Need - q.Delivered;
         if (units < still)
         {
-            if (ClerkInReach(world, p.Clerk, repOk: true) is not { } clerk || clerk.Site != q.Site || WrongContact(clerk, !q.General) is not null) return;
+            if (ClerkInReach(world, p.Clerk, repOk: true) is not { } clerk || (!q.General && clerk.Site != q.Site) || WrongContact(clerk, !q.General) is not null) return;
             var taken = Access.TakePicked(world, picked, units);
             if (taken.Count == 0) return;
             q.Delivered += taken.Count;

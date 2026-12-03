@@ -898,8 +898,8 @@ public sealed class GuildUi : IUiExtension
         foreach (var q in view.Quests)
         {
             var row = Row($"rq-q{q.Id}", line, _row);
-            // Handed in where it was taken (his rule); a courier at its destination.
-            bool here = q.Kind == ItemQuestKinds.Courier || q.Site == s_site;
+            // General work at any guild clerk; faction work where it was taken; a courier at its destination.
+            bool here = q.Kind == ItemQuestKinds.Courier || q.General || q.Site == s_site;
             string state = q.Done ? (here ? "done, hand it in" : $"done, hand it in at {q.Town}") : $"{q.Have}/{q.Need}, {Left(q.HoursLeft)}"
                 + (here ? "" : $", taken in {q.Town}");
             float extra = (q.RumourCost > 0 ? 184 + 110 : 0) + (q.ExtendCost > 0 ? 150 : 0);

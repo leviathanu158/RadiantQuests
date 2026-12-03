@@ -261,6 +261,28 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.21.0 (2026-12-02, his rules: quests reach further, any hall takes general work, rumours say where targets head):
+- Quest area (TargetRange) default 15000 -> 30000 (he had no saved value). The survey at the Border Zone hall now finds 49 real groups (was 0).
+- Distance (his rule: close to random, real groups first even if far): Offer.Far / Quest.Far. A real group's distance; for targets
+  brought in, rolled when the board is made, uniform 3000 .. quest area (GuildSystem.SetFar, also on test offers). Travel bonus on cats
+  and rep: +15% x Far/area (at most +15%, his cap). RingSpot searches rings (1500 apart) nearest to Far first; strays (the 15% out-of-
+  region roll) keep the nearest-spot search. Regions unchanged (his rule): the AREA is where quests can come from; a brought-in group
+  still spawns only in its own kind's regions, outside them only on the stray roll.
+- FOUND AND FIXED: brought-in groups had the quest's town as their home, and Meitou's unloaded squads wander round their home, so they
+  all walked to the guild town ("just outside town" within an hour). Now home = the place nearest the spawn spot (HomeReach 40000;
+  courier ambushes keep the town). Verified: three groups headed SW, NE, SE; a 16600-out group stayed "a good walk off" after 2 hours.
+- Heading (his idea, for weak rumours): Quest.TrailX/Z/Hours, MoveX/Z, HasMove (hashed): the targets' middle sampled once a game hour
+  (GuildSystem.Trail from Track); FightRumour level 1+ and villager quality 3+ add ", heading west" or ", staying put" (moved < 500).
+  Verified in game after real game time ("heading east", "heading south-east"). NOTE: the test channel's "skip" only moves the mod's
+  timers, not world time; run real time (Go 180 4) to test anything that needs game hours.
+- General quests hand in at ANY guild clerk (hall, outpost later, town guild clerk); faction work where it was taken; couriers at their
+  destination (HandInQuest, HandInPicked partial, GuildUi "here"). NOT tested in game yet.
+- Shelved (his call): physical contracts. Agreed next: hall map item (MAP_ITEM revealing the hall town record, sold where Kenshi's own
+  maps are sold, data-driven); courier handover without a conversation (right-click "Deliver", the carrier walks over, works on
+  sleepers); then hall templates (vanilla buildings; some with basements if vanilla has any, else maybe Building Variety as a
+  requirement, his "rather not but fine") and clerk-only OUTPOSTS where no hall is near. Cage master: low priority, leave as is.
+  Rep range at halls: already within RepReach 45000 (he wanted "within a range": it is).
+
 STATE 0.20.3 (2026-12-02, his design: squad or solo asked only when it matters; who goes is chosen EVERY time):
 - Each offer slot has two replies with the same live text: the solo one (condition SquadPossible 0: taken at once, as before) and the
   squad one (SquadPossible 1 = the quest type takes squads AND 2+ of yours stand within PartyReach 700 of the clerk). The squad one asks
