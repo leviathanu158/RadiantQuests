@@ -178,6 +178,8 @@ public sealed class Quest
     public int GroupSize;
     /// <summary>Your side landed a blow on the group (else, if others wipe it out, the quest is called off).</summary>
     public bool Hit;
+    /// <summary>Courier: "Deliver the guild parcel" was asked: handed over as soon as the carrier is next to the recipient (no talk needed).</summary>
+    public bool DeliverAsked;
     public bool StartsWar;
     /// <summary>The relation with the giver it adds when handed in (Faction quests); -1 for a quest from before 0.7.3 (the rank's low end).</summary>
     public int Relation = -1;
@@ -463,6 +465,7 @@ public sealed class Quest
         h.Add(Group);
         h.Add(GroupSize);
         h.Add(Hit);
+        h.Add(DeliverAsked);
         h.Add(StartsWar);
         h.Add(AcceptedTick);
         h.Add(Refills);
@@ -834,7 +837,11 @@ public sealed record HandInPicked(CharacterId Clerk, int QuestId, IReadOnlyList<
 public sealed record AskTownsfolk(CharacterId Npc) : GuildCommand;
 
 /// <summary>Hand a courier quest's parcel to its recipient (the right-click row, when the talk starts).</summary>
-public sealed record DeliverParcel(int QuestId, CharacterId Npc) : GuildCommand;
+public sealed record DeliverParcel(int QuestId, CharacterId Npc) : GuildCommand
+{
+    /// <summary>Asked from the right-click row: the carrier is walking over; handed over on arrival (else at once, the test channel).</summary>
+    public bool OnArrival { get; init; }
+}
 
 /// <summary>Take the guild trial now due (the entry trial, or a rank trial) at this clerk.</summary>
 public sealed record TakeTrialCmd(CharacterId Clerk) : GuildCommand;

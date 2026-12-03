@@ -261,6 +261,21 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.22.0 (2026-12-02, his go: the hall map and deliveries without a conversation):
+- Hall map (src\Halls\HallMap.cs, IModDataPhase.EditLateData): a MAP_ITEM "Map of the Adventurers' Guild Halls" (id
+  RadiantQuests-hall-map, not numeric so it never meets MakeData ids). Made from his own data, no record named: its fields copied from the
+  median-priced map already on sale (his list: "Map to Strange Place", 500 cats); towns = the hall TOWN (5-RadiantQuests.mod, v0 0 = all
+  placed halls), unlock count 0 (all). Added to every VENDOR_LIST whose "maps" sells a map, at the mean weight of its maps (his data: 15
+  lists). Reading it is Meitou's own map item (right-click in the inventory). Log: "hall map: modelled on ... sold by N vendor list(s)".
+  NOT checked by eye: the item in a shop, its icon, reading it (he tests UI himself).
+- Courier hand-over without a conversation (fixes the old player report: a recipient asleep, or "X has nothing to say."): right-click
+  the recipient, "Deliver the guild parcel": the selected get a MoveOrder to them and DeliverParcel{OnArrival} sets Quest.DeliverAsked
+  (hashed); each look (Track, every 5 s) hands it over as soon as one of yours carrying the parcel is within ClerkReach of the recipient
+  (GuildSystem.TryDeliver). No TalkOrder, no dialogue; the old s_deliverTo reply path is gone. Test channel: "deliver <q> arrive".
+  Verified: asked 2200 away -> "Taking the guild parcel to Zert."; next to him -> "Zert takes the guild parcel.", quest done, paid.
+  The right-click walk itself (MoveOrder from the menu) not driven by the agent: his UI test.
+- mod-check PASS.
+
 STATE 0.21.1 (2026-12-02, his rule: the clerk's FIRST rumour has the heading too, so far-off targets are less frustrating to find):
 - Heading now comes from where the group is walking to: GroupInfo.Going = Meitou Platoon.Point (patrol's next point) or the site of
   Platoon.Target (the town it travels to); else the last hour's move (Trail). Every FightRumour level and villager quality 2+ add it.

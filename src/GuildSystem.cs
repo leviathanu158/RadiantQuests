@@ -1269,6 +1269,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             TrackResult result;
             using (Perf.Time("track " + q.Kind)) result = type.Track(world, this, q, markers);
             _markers[q.Id] = markers;
+            if (q.DeliverAsked) DeliverOnArrival(world, q);
             if (IsFight(q) && markers.Count > 0) Trail(world, q, markers);
             using (Perf.Time("track fight news")) FightNews(world, q, markers);
             using (Perf.Time("track stock")) StockNews(world, q);
@@ -1367,22 +1368,46 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     }
 
     /// <summary>
-    /// A courier's parcel handed to its recipient (his design, 2026-11-29: right-click them, your carrier walks over and hands it in when they
-    /// talk): the parcel must be with one of yours within reach of them.
+    /// A courier's parcel handed to its recipient (his rule, 2026-12-02: no conversation, so a sleeping or wordless recipient can't stop it):
+    /// right-click them, your carrier walks over, and the parcel is handed over as soon as one of yours carrying it is within reach.
     /// </summary>
     void Deliver(World world, DeliverParcel d)
     {
         if (_s.Quests.FirstOrDefault(x => x.Id == d.QuestId) is not { Kind: ItemQuestKinds.Courier } q) return;
-        if (!_recipients.TryGetValue(d.Npc, out int qid) || qid != q.Id || Access.At(world, d.Npc) is not { } at) return;
-        if (!Access.TakeCarried(world, at, ClerkReachUnits, ItemCatalog.ParcelRecord, 1, q.Tag))
+        if (!_recipients.TryGetValue(d.Npc, out int qid) || qid != q.Id) return;
+        if (d.OnArrival)
         {
-            RadiantQuestsMod.Toast($"{q.Recipient}: \"You have it? Then hand it over.\" (the one carrying the parcel must be close)");
+            q.DeliverAsked = true;
+            _dirty = true;
+            if (TryDeliver(world, q, quiet: true)) return;
+            RadiantQuestsMod.Toast($"Taking the guild parcel to {q.Recipient}.");
             return;
         }
+        TryDeliver(world, q, quiet: false);
+    }
+
+    /// <summary>The asked hand-over, each look: done once the carrier has reached the recipient.</summary>
+    void DeliverOnArrival(World world, Quest q)
+    {
+        if (q.DeliverAsked && q.Kind == ItemQuestKinds.Courier && !q.Done) TryDeliver(world, q, quiet: true);
+    }
+
+    /// <summary>Hands the parcel over when one of yours carrying it is within reach of the recipient (true: done).</summary>
+    bool TryDeliver(World world, Quest q, bool quiet)
+    {
+        var npc = _recipients.Where(kv => kv.Value == q.Id).Select(kv => kv.Key).FirstOrDefault();
+        if (npc == CharacterId.None || Access.At(world, npc) is not { } at) return false;
+        if (!Access.TakeCarried(world, at, ClerkReachUnits, ItemCatalog.ParcelRecord, 1, q.Tag))
+        {
+            if (!quiet) RadiantQuestsMod.Toast($"The one carrying the parcel must be next to {q.Recipient}.");
+            return false;
+        }
+        q.DeliverAsked = false;
         SetRecipient(q.Id, CharacterId.None);
         RadiantQuestsMod.Toast($"{q.Recipient} takes the guild parcel.");
         Finish(world, q, Cat.FactionNames.GetValueOrDefault(q.GiverFaction, q.GiverFaction));
         _dirty = true;
+        return true;
     }
 
     /// <summary>The world's slow step: the only serial step where groups may be removed (Meitou's rule).</summary>

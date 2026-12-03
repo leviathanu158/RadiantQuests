@@ -241,11 +241,12 @@ internal static class TestChannel
                     + string.Join(",", view.RewardsDue.Select(Ranks.Name)) + $" ({view.RewardChoices.Count} choices: "
                     + string.Join(" ", view.RewardChoices.Take(8).Select(c => c.Key)) + ")";
             case "deliver":
-                // deliver <quest id>: hand the parcel to its placed recipient (the right-click row's command, without the walk).
+                // deliver <quest id> [arrive]: hand the parcel to its placed recipient now, or (arrive) as the right-click row does: once the
+                // carrier is next to them (move them there yourself).
                 if (view is null) return "no view";
                 var rcp = view.Recipients.FirstOrDefault(kv => kv.Value == Arg(1));
                 if (rcp.Value != Arg(1)) return "no recipient placed for that quest";
-                Send(new DeliverParcel(Arg(1), rcp.Key) { Tick = tick });
+                Send(new DeliverParcel(Arg(1), rcp.Key) { Tick = tick, OnArrival = p.Length > 2 && p[2] == "arrive" });
                 return $"sent to {rcp.Key}";
             case "store":
                 // store: open the open clerk's store (rolls its stock) / store buy <slot> / store reserve <slot> / store crate <rank> /

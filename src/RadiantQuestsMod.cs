@@ -12,6 +12,9 @@ public sealed class RadiantQuestsMod : IMod, IModDataPhase
     /// <summary>The data phase: the guild halls are placed from the player's own world and mod list (Halls\HallsPhase).</summary>
     public void EditData(ModDataContext context) => Halls.HallsPhase.Run(context);
 
+    /// <summary>The late data pass: the guild hall map, sold wherever the game's own maps are (Halls\HallMap).</summary>
+    public void EditLateData(ModDataContext context) => Halls.HallMap.Run(context);
+
     static ModContext? s_ctx;
 
     /// <summary>The player's settings (the page writes them; the world copies what it needs each tick).</summary>
