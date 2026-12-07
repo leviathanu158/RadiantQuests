@@ -292,6 +292,9 @@ internal static class TestChannel
             case "giveq":
                 Send(new TestGiveItem(Arg(1), Math.Max(1, Arg(2))) { Tick = tick });
                 return "sent";
+            case "herds":
+                Send(new TestHerds(string.Join(" ", p.Skip(1))) { Tick = tick });
+                return "sent (see log: test herds)";
             case "courier":
                 Send(new TestCourier(Arg(1)) { Tick = tick });
                 return "sent (see log: test courier)";

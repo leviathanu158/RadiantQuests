@@ -148,6 +148,31 @@ if (args.Contains("--doors"))
     }
     return 0;
 }
+// "--modfile <path>": every record of one .mod file with its own fields (what a patch changes). Prints only.
+if (args.Contains("--modfile"))
+{
+    var mf = FcsReader.ReadFile(args[Array.IndexOf(args, "--modfile") + 1]);
+    foreach (var r in mf.Records)
+        Console.WriteLine($"{r.RecordType} {r.Name} ({r.StringId}): ints {string.Join(", ", r.Ints.Select(kv => kv.Key + "=" + kv.Value))} | floats {string.Join(", ", r.Floats.Select(kv => kv.Key + "=" + kv.Value))} | refs {string.Join(", ", r.References.Select(kv => kv.Key + ":" + string.Join("+", kv.Value.Select(x => x.TargetStringId + "(" + x.Value0 + "," + x.Value1 + ")"))))}");
+    return 0;
+}
+// "--animal <name>": the fields the hunt strength is read from, for every animal record whose name holds <name> (his full load order).
+if (args.Contains("--animal"))
+{
+    string want = args[Array.IndexOf(args, "--animal") + 1];
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    var adb = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.FromInstall(inst));
+    foreach (var r in adb.OfType(FcsRecordType.AnimalCharacter).Where(r => r.Name.Contains(want, StringComparison.OrdinalIgnoreCase)).OrderBy(r => r.Name))
+    {
+        string race = r.GetReferences("race").FirstOrDefault().TargetStringId ?? "";
+        string weapon = r.GetReferences("weapon").FirstOrDefault().TargetStringId ?? "";
+        var w = adb.Find(weapon);
+        Console.WriteLine($"{r.Name} ({r.StringId}, {r.DefinedBy}): combat stats {r.GetInt("combat stats")}, animal strength {r.GetInt("animal strength")}, HP mult {r.GetFloat("HP mult", 1)}, "
+            + $"race {adb.Find(race)?.Name} blood {adb.Find(race)?.GetFloat("max blood")}, weapon {w?.Name} cut {w?.GetFloat("cut damage multiplier", 1)} blunt {w?.GetFloat("blunt damage multiplier", 1)}, "
+            + $"modified by {string.Join("/", r.ModifiedBy.Take(4))}");
+    }
+    return 0;
+}
 // The guild hall prototype (GuildHall.cs): the guild's faction, the hall's town and crews, and its level files beside the data file.
 var install = Meitou.Content.GameInstall.Open(args[0]);
 var db = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(install));

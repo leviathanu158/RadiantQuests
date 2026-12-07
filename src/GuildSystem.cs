@@ -304,6 +304,20 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                             RadiantQuestsMod.Log($"test: gave {tg.Count} x {record} for quest #{gq.Id}");
                         }
                         break;
+                    case TestHerds th:
+                    {
+                        var me = Access.NearestYours(world, Vector2.Zero, float.MaxValue);
+                        var here = me == CharacterId.None ? null : Access.At(world, me);
+                        foreach (var g in Access.Groups(world).Where(g => here is { } h && Vector2.Distance(g.At, h) < 400000
+                                     && (g.TemplateId + " " + (_data.Db.Find(g.TemplateId)?.Name ?? "") + " " + (Cat.FactionNames.GetValueOrDefault(g.FactionId ?? "", ""))).Contains(th.Filter, StringComparison.OrdinalIgnoreCase))
+                                     .OrderBy(g => Vector2.Distance(g.At, here!.Value)).Take(8))
+                        {
+                            var ages = Access.Members(world, g.Id).Select(m => WorldAccess.AgeOf(world, m.Id)).ToList();
+                            RadiantQuestsMod.Log($"test herds: {_data.Db.Find(g.TemplateId)?.Name} ({g.TemplateId}) at {g.At.X:0},{g.At.Y:0} standing {g.Standing}/{g.Size}, mean age {g.Age:0.00}, strength {g.Strength:0.00}, "
+                                + $"loaded {ages.Count} ages: {string.Join(" ", ages.Select(a => a is { } v ? v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "-"))}");
+                        }
+                        break;
+                    }
                     case TestCourier tc:
                         if (_s.Quests.FirstOrDefault(x => x.Id == tc.QuestId) is { } cr)
                         {

@@ -900,6 +900,9 @@ public sealed record TestAmbush(int QuestId) : GuildCommand;
 /// <summary>Test channel only: logs a courier quest's parcel, courier and ambush.</summary>
 public sealed record TestCourier(int QuestId) : GuildCommand;
 
+/// <summary>Test channel: the groups near your squad whose template or faction name holds the filter, with each animal's age.</summary>
+public sealed record TestHerds(string Filter) : GuildCommand;
+
 /// <summary>Test channel only: gives the nearest of yours at the quest's clerk <paramref name="Count"/> of the quest's item (a group: its first member).</summary>
 public sealed record TestGiveItem(int QuestId, int Count) : GuildCommand;
 

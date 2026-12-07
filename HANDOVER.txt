@@ -363,6 +363,40 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+DECISIONS 2026-12-07 (his answers to the 0.24.4 questions; NOT built yet) - the next work, in his words where it matters:
+- #1 HAND-INS BY DIALOGUE: one clerk line per finished goods job ("About the 2 Strawflour...") opens the inventory pick window for THAT
+  job (it says which job); fight/courier jobs handed in together by one line.
+- #2 KEEP THE TALK OPEN + REMEMBERED SQUAD: after taking a job the clerk goes back to the job list. "All of us" offers two choices: the
+  remembered squad (last picked, used directly when they're all present) and "Let me choose" (the portrait picker).
+- #3 DONE in 0.24.4.
+- #4 GOATS - his view: the DANGER is wrong, not the count: "even 5 goats is too hard" for E next to "hunt a Starving Bandit Loner"; but
+  40 goats are easy for a strong fighter. He REJECTED an effort floor by count and wants count NOT to weigh more (the Levi ronin vs 80
+  cannibals rule stands). His caps: E 10, D 15, C 20, B 25(?), A and above no cap; a real group bigger than the cap must not be lost
+  (suggested: "Hunt 10 of the herd", any 10 count - not confirmed).
+  FINDINGS (test command "herds <name>", added 0.24.4+): the offer was "Wipe out a group of 28 Goat", score 77-142 (E). Animal ages are
+  fine (0.7-0.9). The goat's UNIT is tiny: 19 brought-in goats score 96, ~1.4-2.2 per goat (AnimalScore: combat stats 10, animal strength
+  10, blood 80, bite x1 -> 2.25), while a Starving Bandit loner scores ~17 (unit ~4). By the data a goat is about as strong as a starving
+  bandit (combat 10 vs skills ~10 with junk weapons), so the ANIMAL formula is on a lower scale than the PEOPLE formula: animals are
+  undervalued ~2x in unit (~4x in score). His list's "Goat is strong animal PATCH" only swaps the goat's bite weapon. Also the E band
+  is wide ("Defeat 5 Starving Bandits" scored 102 = E). NEXT: put animals and people on one scale (calibrate by matching stats, e.g. a
+  combat-10 animal ~ a skill-10 person), recheck what E covers, add his caps. Talk it through with him before building.
+- #5 COURIER PAY: tabled by him ("come back to it later"; short run 300-500 without an ambush is right, but an ambush job would pay more
+  than a courier even with +50%).
+- #6 GUILD BOUNTIES (his design): per CHARACTER, never punish the rest of the squad. Under 1,000: pay it off at a clerk. 1,000 and up:
+  "<name>'s punishment job" sized to that character's bounty, rerolled harder if the bounty grows; that character must help do it
+  (squadmates may help). Other jobs are NOT abandoned (others can still hand them in). Failing/giving up: guild rep penalty scaled to the
+  job's difficulty. Done = bounty cleared; a bounty cleared any other way (waiting) removes the job. Guild guards and guild bounty
+  hunters go after a character only above 5,000 - guards must NOT arrest/attack below that; ONLY the Adventurers' Guild's guards may be
+  changed (vanilla guards arrest any bounty: needs an override of the arrest rule for the guild faction only).
+- #7 DONE in 0.24.4 (domes sunk like vanilla).
+- #8 HALLS/OUTPOSTS: drop the regional styles. 5 hall styles x 3 = 15 halls and 3 outpost styles x 5 = 15 outposts, spread so the same
+  style isn't next to itself; walls wherever the ground allows (an unwalled version of the same style otherwise); halls have walls and
+  extras, outposts 2-3 buildings with a CLERK, QUARTERMASTER and CAGE MASTER (a small shack for the cage). Style themes don't matter as
+  long as they look interesting (not all buildings facing one way, no identical pairs); the original walled compound is the standard.
+- #9 ITEM COUNTS: cap 15 common, ~8 uncommon, ~3 rare, checked against what one shop's lists can stock.
+- FACTION REPS: a town with no suitable rep gets its BARTENDER as the rep (faction work only; general work stays at halls/outposts).
+- He is NOT near a usage limit (Claude wrongly said so on 2026-12-07; don't assume it).
+
 STATE 0.24.4 (2026-12-07, his feedback report of 9 problems + "Gemini found bugs, scrutinize the code"):
 - FIXED (#7) the Second Empire dome halls/outposts stood on their tall base with the entrance in the air: the base game sinks those
   buildings ~130-160 into the ground. HallPiece.Sink (from the base game's own placements' median height, offline in HallStyles.Build:
