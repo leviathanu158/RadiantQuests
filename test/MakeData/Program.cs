@@ -156,6 +156,15 @@ if (args.Contains("--modfile"))
         Console.WriteLine($"{r.RecordType} {r.Name} ({r.StringId}): ints {string.Join(", ", r.Ints.Select(kv => kv.Key + "=" + kv.Value))} | floats {string.Join(", ", r.Floats.Select(kv => kv.Key + "=" + kv.Value))} | refs {string.Join(", ", r.References.Select(kv => kv.Key + ":" + string.Join("+", kv.Value.Select(x => x.TargetStringId + "(" + x.Value0 + "," + x.Value1 + ")"))))}");
     return 0;
 }
+// "--races": every race's max blood (base game), to compare animals and people. Prints only.
+if (args.Contains("--races"))
+{
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    var rdb = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(inst));
+    foreach (var r in rdb.OfType(FcsRecordType.Race).OrderBy(r => r.GetFloat("max blood")))
+        Console.WriteLine($"{r.GetFloat("max blood"),6} {r.Name}");
+    return 0;
+}
 // "--animal <name>": the fields the hunt strength is read from, for every animal record whose name holds <name> (his full load order).
 if (args.Contains("--animal"))
 {

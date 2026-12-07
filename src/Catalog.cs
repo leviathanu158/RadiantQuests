@@ -95,6 +95,20 @@ public sealed class Catalog
     /// <summary>The most a hunt or defeat quest asks for (his rule, 2026-11-23): bigger crowds are "wipe out the group" work.</summary>
     public const int MostCount = 15;
 
+    /// <summary>
+    /// The most targets a quest of a rank may ask for (his caps, 2026-12-07): E 10, D 15, C 20, B 25, A and above any. A real group bigger
+    /// than that is still offered as "Hunt 10 of the herd" (any of them count); a wipe-out only where the whole group fits.
+    /// </summary>
+    public static int RankCap(int rank) => rank switch { 0 => 10, 1 => 15, 2 => 20, 3 => 25, _ => int.MaxValue };
+
+    /// <summary>
+    /// Animals on the people's scale (his calibration, 2026-12-07, from his play: 1 goat low E, 5 goats high E, 15 goats mid D, an adult
+    /// garru mid D, a bonedog D and 4 of them C or more, an adult swamp turtle high D/C, a beak thing about C): the raw animal strength was
+    /// far too steep (a goat ~1/8 of a starving bandit, a bonedog ~90 of them). A curve anchored at the garru lifts weak animals and eases
+    /// strong ones: 3.44 x raw^0.628. Age still scales a real herd afterwards (Strength), so young animals stay weaker.
+    /// </summary>
+    static double AnimalCurve(double raw) => 3.44 * Math.Pow(Math.Max(0, raw), 0.628);
+
     /// <summary>The rank (0 D .. 4 S) of a group of <paramref name="size"/> fighters of <paramref name="unit"/> strength.</summary>
     public int GroupRank(double unit, int size)
     {
@@ -792,7 +806,7 @@ public sealed class Catalog
             bite = Math.Clamp(Math.Max(weapon.GetFloat("cut damage multiplier", 1), weapon.GetFloat("blunt damage multiplier", 1)), 0.5, 5);
         double damage = Math.Max(1, (combat + power) / 2) * Math.Pow(bite, 0.25) * Math.Sqrt(MakeQuality(db, r));
         double toughness = Math.Pow(Blood(db, r, 150) * hp / 250.0, 0.3);
-        return Math.Max(0.1, Math.Pow(damage, 1.5) * toughness / 10);
+        return Math.Max(0.1, AnimalCurve(Math.Pow(damage, 1.5) * toughness / 10));
     }
 
     /// <summary>The race's max blood (its total health), or <paramref name="fallback"/> when the data has none.</summary>

@@ -195,6 +195,9 @@ public sealed class SupplyQuest : BringItemsQuest
 
     /// <summary>The most units one quest asks for, and the most kilograms (so a squad can carry it).</summary>
     const int MostUnits = 60, MostLoose = 12;
+
+    /// <summary>The most of one item an order asks for by how easy it is to buy (his caps, 2026-12-07).</summary>
+    static int RarityCap(ItemRarity r) => r switch { ItemRarity.Common => 15, ItemRarity.Uncommon => 8, _ => 3 };
     const float MostWeight = 100;
 
     /// <summary>
@@ -233,7 +236,8 @@ public sealed class SupplyQuest : BringItemsQuest
             double target = Difficulty.CatsAt(ItemQuestKinds.ScoreIn(rank, ctx.Dice), rank);
             int units = (int)Math.Round(target / (item.Price * over));
             // (Items that don't stack fill a square each: fewer of them.)
-            if (units < 1 || units > (item.Stack > 1 ? MostUnits : MostLoose) || units * item.Weight > MostWeight) continue;
+            // (His caps, 2026-12-07: no shop holds 31 cactus fruit - common goods at most 15, uncommon 8, rare 3.)
+            if (units < 1 || units > Math.Min(item.Stack > 1 ? MostUnits : MostLoose, RarityCap(item.Rarity)) || units * item.Weight > MostWeight) continue;
             double score = Difficulty.ScoreForCats(units * item.Price * over);
             // An animal part's quest is as hard as the hunt for it (his rule, 2026-11-30): the fight for enough of them counts too.
             // (At most 8 animals for one order: a hunt, not a cull; his test asked 59 horns, about 30 animals.)

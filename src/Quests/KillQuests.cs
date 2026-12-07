@@ -59,8 +59,10 @@ public abstract class CountQuest : IQuestType
             double realScore = 0;
             foreach (var g in ctx.Survey.Groups)
             {
-                if (g.Standing <= 0 || g.Standing > Catalog.MostCount || g.Tag.Length > 0 || g.ModSpawned || !Survey.KeysOf(Cat, g).Contains(key)) continue;
-                double score = Catalog.Fight(unit * Strength(t, g), g.Standing);
+                if (g.Standing <= 0 || g.Tag.Length > 0 || g.ModSpawned || !Survey.KeysOf(Cat, g).Contains(key)) continue;
+                // (A bigger group than the rank allows is offered for part of it: "Hunt 10 Goat" from a herd of 28, any 10 count.)
+                int counted = Math.Min(g.Standing, Math.Min(Catalog.MostCount, Catalog.RankCap(rank)));
+                double score = Catalog.Fight(unit * Strength(t, g), counted);
                 if (Difficulty.RankOf(score) != rank) continue;
                 real = g;
                 realScore = score;
@@ -68,7 +70,7 @@ public abstract class CountQuest : IQuestType
             }
             if (real is not null)
             {
-                var offer = new Offer { Kind = Kind, TargetId = t.Id, TargetName = t.Name.Trim(), Rank = rank, Need = Keep(real.Standing, set),
+                var offer = new Offer { Kind = Kind, TargetId = t.Id, TargetName = t.Name.Trim(), Rank = rank, Need = Keep(Math.Min(real.Standing, Math.Min(Catalog.MostCount, Catalog.RankCap(rank))), set),
                     GroupSize = real.Standing, PlatoonKey = real.Key, Score = realScore, Age = t.Kind == Catalog.Hunt ? real.Age : 1 };
                 offer.SetAt(real.At);
                 yield return new Candidate(offer, 3, true);
@@ -79,7 +81,7 @@ public abstract class CountQuest : IQuestType
             bool stray = !spawns && ctx.Survey.StandingOf(t) == 0 && set.SpawnTargets && set.StrayChance > 0 && Survey.SpawnsAnywhere(Cat, t);
             if (!spawns && !stray) continue;
             var templates = spawns ? ctx.Survey.LocalTemplates(Cat, t) : Survey.AnyTemplates(Cat, t);
-            var sizes = BroughtSizes(t, unit, rank, templates, 1, Catalog.MostCount);
+            var sizes = BroughtSizes(t, unit, rank, templates, 1, Math.Min(Catalog.MostCount, Catalog.RankCap(rank)));
             // Strays (his idea, 2026-11-23): at E and D, a few animals wandered off from a pack (2-4, smaller than any whole pack of theirs),
             // so pack animals too strong in a herd still give low-rank work. Needs Meitou's spawn cap (a part of a pack can't be made without it).
             var strays = rank <= 1 && WorldAccess.CanCap ? StraySizes(t, unit, rank, templates).Except(sizes).ToList() : [];
@@ -390,7 +392,7 @@ public sealed class GroupQuest : IQuestType
             Target? t = g.FactionId is { } f && byId.TryGetValue(Cat.Head(f), out var person) ? person : null;
             if (t is null && g.Standing > Catalog.MostCount)
                 t = animals.FirstOrDefault(a => Survey.KeysOf(Cat, g).Contains(Survey.Key(Catalog.Hunt, a.Id)));
-            if (t is null) continue;
+            if (t is null || g.Standing > Catalog.RankCap(rank)) continue;   // a wipe-out only where the whole group fits the rank's cap
             double score = Catalog.Fight(CountQuest.Unit(t) * (t.Kind == Catalog.Hunt ? g.Strength : 1), g.Standing);
             if (Difficulty.RankOf(score) != rank) continue;
             used.Add(t.Id);
@@ -410,7 +412,7 @@ public sealed class GroupQuest : IQuestType
             if (!spawns && !stray) continue;
             int min = t.Kind == Catalog.Hunt ? Catalog.MostCount + 1 : 3;
             var sizes = CountQuest.BroughtSizes(t, CountQuest.Unit(t), rank, spawns ? ctx.Survey.LocalTemplates(Cat, t) : Survey.AnyTemplates(Cat, t),
-                min, int.MaxValue);
+                min, Catalog.RankCap(rank));
             if (sizes.Count == 0) continue;
             int size = sizes[ctx.Dice.Int(0, sizes.Count - 1)];
             yield return new Candidate(new Offer

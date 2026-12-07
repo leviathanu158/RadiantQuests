@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-07, version 0.24.4)
+RADIANT QUESTS - HANDOVER (updated 2026-12-07, version 0.24.5)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-07, version 0.24.4 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-07, version 0.24.5 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -363,7 +363,19 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
-DECISIONS 2026-12-07 (his answers to the 0.24.4 questions; NOT built yet) - the next work, in his words where it matters:
+STATE 0.24.5 (2026-12-07, his calibration of animal danger + his count caps):
+- #4 ANIMALS ON THE PEOPLE'S SCALE: Catalog.AnimalCurve(raw) = 3.44 x raw^0.628 on AnimalScore (anchored at the garru). His targets
+  (fresh character) -> new scores: 1 goat 33 low E; 5 goats ~165 high E; 15 goats 491 mid D; adult garru 762 mid D; swamp turtle 1269
+  high D; bonedog 1280 D, 4 bonedogs ~5100 B; beak thing 1130 high D (he said "probably C, unsure"). People unchanged (starving bandit
+  loner 20 E, 5 starving bandits E = fine by him). AGE STAYS (his rule: a young alpha swamp turtle must not be E): real herds still
+  scale by Strength (age). Rank lines unchanged: E <200, D <1500, C <4000, B <15000, A <40000, S <140000.
+- COUNT CAPS (Catalog.RankCap): E 10, D 15, C 20, B 25, A+ none. Hunts/defeats count min(group, cap, MostCount 15): a bigger real group
+  is offered for part of it ("Hunt 10 Goat", any 10 count); wipe-outs only where the whole group fits the cap; brought-in sizes capped.
+- #9 ITEM COUNTS: supply orders at most 15 common, 8 uncommon, 3 rare (ItemQuests RarityCap). Seen: boards had "Bring 42 Cotton".
+- Checked: test\check-catalog.ps1 (offline table), in-game boards and 6 days of variety (Bring max 12, E fights up to 8), mod-check PASS.
+- His feedback: the "crash" he saw was the test script quitting the game (log: "console > quit"); no errors.
+
+DECISIONS 2026-12-07 (his answers to the 0.24.4 questions; #4 and #9 BUILT in 0.24.5, the rest not yet) - the next work, in his words where it matters:
 - #1 HAND-INS BY DIALOGUE: one clerk line per finished goods job ("About the 2 Strawflour...") opens the inventory pick window for THAT
   job (it says which job); fight/courier jobs handed in together by one line.
 - #2 KEEP THE TALK OPEN + REMEMBERED SQUAD: after taking a job the clerk goes back to the job list. "All of us" offers two choices: the
