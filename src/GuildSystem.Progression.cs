@@ -95,7 +95,7 @@ public sealed partial class GuildSystem
             (o.Cats, o.Rep) = Difficulty.Pay(o.Score, o.Rank, 0.5, 0.5);
             o.Slot = board.Offers.Count;
             board.Offers.Add(o);
-            bool last = tried.Count >= TrialTries || ReferenceEquals(pick, order[^1]);
+            bool last = tried.Count >= TrialTries || ReferenceEquals(pick.Offer, order[^1].Offer);
             RadiantQuestsMod.Held.Clear();
             RadiantQuestsMod.Quiet++;
             try { Accept(world, new AcceptOffer(clerkId, clerk.Site, o.Slot) { Tick = world.Tick }); }

@@ -1,5 +1,5 @@
 // Radiant Quests for Meitou. GPLv3 or later.
-// Repeatable guild quests: talk to a bartender of a faction (right click > Adventurers' Guild), take a quest from the board of your rank, do it,
+// Repeatable guild quests: talk to a Guild Clerk at a guild hall or outpost, take a quest of your rank, do it,
 // hand it in for cats and guild rep. Guild rep sets your rank (D to S) and is spent at the rep store (a later step).
 using System.Collections.Concurrent;
 using Meitou.Modding;
@@ -80,7 +80,7 @@ public sealed class RadiantQuestsMod : IMod, IModDataPhase
         catch (Exception e) { Log($"store tooltips: off ({e.GetType().Name}: {e.Message})"); }
         try { Log(ItemPictures.Patch(c.Harmony)); }
         catch (Exception e) { Log($"store pictures: off ({e.GetType().Name}: {e.Message})"); }
-        Log("ready: right click a faction's bartender and choose Adventurers' Guild");
+        Log("ready: talk to a Guild Clerk at a guild hall or outpost");
     }
 
     static readonly ConcurrentQueue<string> s_toasts = new();

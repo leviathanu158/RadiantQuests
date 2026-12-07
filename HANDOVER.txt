@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-02 late, version 0.24.2)
+RADIANT QUESTS - HANDOVER (updated 2026-12-07, version 0.24.3)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -19,7 +19,8 @@ WHERE THINGS ARE (current; section 3 below is partly out of date)
 - Repo: C:\KenshiDev\Radiant Quests (its own git repo, branch main; commit only here, never in the outer C:\KenshiDev repo, which is
   his other mod Manual Combat; check `git rev-parse --show-toplevel` before every commit). Git is "C:\Program Files\Git\cmd\git.exe".
   Pushed to origin (github.com/leviathanu158/RadiantQuests) on 2026-12-02 at his request; push only when he asks.
-- Meitou install: C:\Kenshi_Meitou, game version folder versions\0.25.1-nightly.20261201 (log.txt there). Saves: C:\Kenshi_Meitou\save
+- Meitou install: C:\Kenshi_Meitou, game version folder versions\0.27.1-nightly.20261207 (commit 6187b299a; log.txt there; build.ps1
+  $wantVersion = "0.27.1"; older folders 0.24.5 .. 0.26.3 also installed). Saves: C:\Kenshi_Meitou\save
   (test save: Newrqtest, Border Zone hall area). Meitou source matching his build: C:\KenshiRef\MeitouClient (read-only; ALWAYS read
   it before using or reflecting into any Meitou API - the API changes between nightlies).
 - Kenshi: C:\Steam Games\steamapps\common\Kenshi; the mod installs to Kenshi\mods\RadiantQuests (build.ps1 does it).
@@ -27,7 +28,7 @@ WHERE THINGS ARE (current; section 3 below is partly out of date)
   (runs test\MakeData, writes data\RadiantQuests.mod and updates data\halls.json; -Halls = the slow offline spot search, 5-10 min;
   -Preview = print which halls/outposts his mod list gets, no game needed).
 - Determinism check (must PASS before a commit): in C:\Kenshi_Meitou with MEITOU_DATA_DIR=C:\Kenshi_Meitou:
-  versions\0.25.1-nightly.20261201\meitou-tools.exe mod-check "C:\Kenshi_Meitou\save\Newrqtest"
+  versions\0.27.1-nightly.20261207\meitou-tools.exe mod-check "C:\Kenshi_Meitou\save\Newrqtest"
 - In-game tests: test\quick.ps1 -Save Newrqtest -KeepOpen <rq commands> starts the game with the agent channel (ctl\cmd/ctl\out:
   observe, tp, select, camera, screenshot, ui-tree, ui-click, look talk, quit...) and the mod's test channel (ctl\rq.cmd/rq.out via
   test\rq.ps1: clerks, open N, take <kind> <rank>, quests, targets, rumour N, recipients, deliver N [arrive], skip N (moves only the
@@ -59,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-02, version 0.24.2; everything pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-07, version 0.24.3 on Meitou 0.27.1; 0.24.2 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -359,6 +360,23 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.24.3 (2026-12-07, his request: make sure it works on the newest Meitou, 0.27.1-nightly.20261207, commit 6187b299a):
+- C:\KenshiRef\MeitouClient was already at that commit. build.ps1 $wantVersion 0.26.2 (changed outside this chat) -> 0.27.1.
+- Compiles clean against 0.27.1. Every name-based hook checked in the 0.27.1 source: World.ApplyPausedInterfaceCommands,
+  PlayerInterface (TooltipRuntime, UiPainter, ItemCells/ItemIcons, Steer(bool), Notice(string,bool,string?), ExecuteUiAction,
+  FaithfulScreens/IsOpen), UiHost.Control, TooltipRuntime.ItemLines, PopulationSystem.SpawnPlatoon 9-argument capped form,
+  IModDataPhase.EditData/EditLateData, AddDialogueCondition/Effect, AddDialogueReplies, AddCharacterMenuVerbs: all present.
+- In game (Newrqtest, his full list; he dropped The Wasteland Remembers and Moonscript): no mod errors, nothing turned off; 15 halls +
+  15 outposts placed, hall map sold by 15 lists, catalogs 112 animals / 28 groups / 32 guild factions / 173 lairs; at the Border Zone
+  outpost: defeat, courier and supply taken, bandits spawned (home site away from guild sites), clerk "Stone (Guild Clerk)" dialogue OK.
+  mod-check PASS on 0.27.1.
+- Fixed: the trial retry's "last try" check compared value-type Candidates with ReferenceEquals (always false; compiler warning CA2013):
+  with fewer picks than TrialTries the last try's messages were held back. Now compares the offers.
+- Fixed: the start-up line said "right click a faction's bartender"; now "talk to a Guild Clerk at a guild hall or outpost".
+- Seen, not fixed (edge case): a forced test hunt (test channel "take hunt 0") for Carrion Crawlers found no ring spot inside the
+  crawlers' regions ("320 outside the regions") and was refused cleanly. A real board could in principle offer a kind whose regions the
+  survey reaches but the spawn rings miss; check whether Boards should require a ring spot before offering a brought-in kind.
+
 STATE 0.24.1 (2026-12-02, his vanilla test run on save "mostly vanilla save", his list: base game, animation mods, Manual Combat, PZA mods):
 - HALLS ONLY, finally built (his round-1 rule "the faction-bar clerks go", reminded 2026-12-02): a town's barman is no guild clerk to the
   player any more. The published GuildView.Clerks holds only hall/outpost clerks (guild faction) and faction reps; the barmen stay in
