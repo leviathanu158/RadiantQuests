@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-07, version 0.24.3)
+RADIANT QUESTS - HANDOVER (updated 2026-12-07, version 0.24.4)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-07, version 0.24.3 on Meitou 0.27.1; 0.24.2 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-07, version 0.24.4 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -72,7 +72,10 @@ WHERE WE ARE (2026-12-07, version 0.24.3 on Meitou 0.27.1; 0.24.2 and before pus
 - NOT checked by eye yet (he checks UI himself): the hall map in a shop and reading it; the right-click delivery walk; how the hall
   styles and outposts look in game; the 0.24.1 "home never a guild site" fix (built + mod-check only).
 
-OPEN ISSUE - FIX FIRST (his report, 2026-12-02, he approved nothing yet but clearly wants it fixed):
+HIS FEEDBACK REPORT 2026-12-07 (C:\Users\there\Downloads\Problems identified for Radiant Quests.txt): see STATE 0.24.4 for what
+  is fixed and the questions he was asked; answers decide the next work.
+
+OPEN ISSUE (his report, 2026-12-02, he approved nothing yet but clearly wants it fixed):
 - FACTION REPS. He did NOT want reps touched by "halls only". What 0.24.1 changed: before, a town where ScanReps found no rep had its
   barman give that faction's work as a stand-in; now the barman gives nothing, so ONLY rep-less towns lost faction work. Reps themselves
   are unchanged. He also dislikes the Hub's rep being a "Hungry bandit": ScanReps does require a real member (the character's and its
@@ -360,6 +363,32 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+STATE 0.24.4 (2026-12-07, his feedback report of 9 problems + "Gemini found bugs, scrutinize the code"):
+- FIXED (#7) the Second Empire dome halls/outposts stood on their tall base with the entrance in the air: the base game sinks those
+  buildings ~130-160 into the ground. HallPiece.Sink (from the base game's own placements' median height, offline in HallStyles.Build:
+  Outpost s-I/s-III 158, s-II 129; others 0) is taken off the placed height (HallRules.Fit). Verified at Greyshelf: domes at ground level.
+  (No separate door/stair pieces exist for these houses: test\MakeData --doors.)
+- FIXED (#6, the cause) stealing at a guild hall gave a United Cities bounty: the guild's FACTION copied the Tech Hunters' "legal system"
+  (= United Cities). Removed; "offers bounties" true, so the guild books its own bounties. His wider bounty design is a question (below).
+- FIXED (#3) ranks above yours no longer show in the clerk's rank list (RankOffered: tag <= your rank). SS was missing only for lack of work.
+- Bug scan: state hash now includes Quest.TargetName and Offer.TargetName/HasAt/AtX/AtZ (were saved but not hashed). Other patterns
+  checked clean (no clocks/random/GetHashCode in the sim, First()/Min()/Average() guarded). The 0.24.3 trial last-try fix counts too.
+- Built, installed, mod-check PASS (Meitou 0.27.1).
+- ASKED HIM (answers pending), short form:
+  #1 hand-ins through dialogue: one "I've finished a job" line handing in every finished job; goods jobs open the pick window, or
+     take the goods automatically (never worn gear)?
+  #2 after taking a job the clerk goes back to the job list (keep the talk open); remembered squad: "All of us" takes last time's squad
+     when they're all here, with "Let me choose" to change it? (he earlier wanted the picker every time.)
+  #4 28 goats at E: cap counts per rank (E small herds), never more than one group holds, pay with a floor per head. Numbers?
+     (Cause: a real herd of 28 weak goats scores as E; the hunt asks for the whole herd.)
+  #5 courier pay: cause = the pay is the larger of the distance score and a random score within the rank's band, so a short walk can
+     pay like a long one. Plan: pay from distance (and danger) only, with ambush danger counted.
+  #6 guild bounties: amounts, bounty hunters above a threshold, ways to clear (pay at a clerk? a job?), refuse service with a guild
+     bounty, kill on sight above 5k/10k.
+  #8 layouts: hand-made layouts with houses turned toward a yard, walls/turrets/generators/stalls; more outposts walled or fenced; how
+     many hand-made sets; walls where possible?
+  #9 item counts: cap 15 (common), smaller for uncommon/rare; measure from the vendor lists how many a shop can hold.
+
 STATE 0.24.3 (2026-12-07, his request: make sure it works on the newest Meitou, 0.27.1-nightly.20261207, commit 6187b299a):
 - C:\KenshiRef\MeitouClient was already at that commit. build.ps1 $wantVersion 0.26.2 (changed outside this chat) -> 0.27.1.
 - Compiles clean against 0.27.1. Every name-based hook checked in the 0.27.1 source: World.ApplyPausedInterfaceCommands,

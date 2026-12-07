@@ -65,7 +65,8 @@ public sealed partial class GuildSystem
     public static bool RankOffered(DialogueCheck check)
     {
         if (Of(check.World) is not { } g || g.TalkClerk(check.Subject, check.Speaker) is not { } clerk) return check.Matches(false);
-        return check.Matches(g.TalkBoard(check.World, clerk).Any(o => o.Rank == check.Condition.Tag));
+        // (Only ranks within your standing, his report 2026-12-07: higher ones aren't offered at all.)
+        return check.Matches(check.Condition.Tag <= g.Rank && g.TalkBoard(check.World, clerk).Any(o => o.Rank == check.Condition.Tag));
     }
 
     /// <summary>Condition: the offer in slot <c>tag</c> takes a squad and others of yours stand by the clerk (so "Just you, or the lot of you?").</summary>

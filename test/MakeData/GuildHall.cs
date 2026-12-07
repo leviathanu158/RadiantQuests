@@ -76,6 +76,10 @@ static class GuildHall
     {
         var faction = Copy(db, TechHunters, FactionId, "Adventurers' Guild");
         faction.References.Remove("relations");   // neutral to everyone (Tech Hunters' friends and foes are theirs)
+        // Its own law (his report, 2026-12-07: stealing at a guild hall gave a United Cities bounty): the Tech Hunters' "legal system" is the
+        // United Cities', so crimes against the guild were booked there. The guild books its own bounties now.
+        faction.References.Remove("legal system");
+        faction.Bools["offers bounties"] = true;
 
         var secretary = Copy(db, WaystationBar, SecretaryId, "Guild Hall Secretary");
         secretary.Strings["building name"] = "Adventurers' Guild";

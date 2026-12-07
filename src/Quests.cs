@@ -451,6 +451,7 @@ public sealed class Quest
         h.Add(Id);
         h.Add(Rng.StableHash(Kind));
         h.Add(Rng.StableHash(TargetId));
+        h.Add(Rng.StableHash(TargetName));
         h.Add(Rank);
         h.Add(Need);
         h.Add(Have);
@@ -733,6 +734,10 @@ public sealed class GuildState
                 h.Add(o.Outmatched);
                 h.Add(o.Hours);
                 h.Add(o.Far);
+                h.Add(Rng.StableHash(o.TargetName));
+                h.Add(o.HasAt);
+                h.Add(o.AtX);
+                h.Add(o.AtZ);
             }
         }
     }

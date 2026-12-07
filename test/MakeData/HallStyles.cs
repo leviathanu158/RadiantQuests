@@ -137,6 +137,11 @@ static class HallStyles
         var feet = new Dictionary<string, List<Vector2>>();
         List<Vector2> Foot(string b) => feet.TryGetValue(b, out var f) ? f : feet[b] = HallSites.FootprintOf(db, kenshiRoot, b);
         float Radius(string b) => Foot(b).Count == 0 ? 150 : Foot(b).Max(p => p.Length());
+        // How deep the base game sets each building into the ground: the median height of its own placements when that is clearly below
+        // the ground (the domes' bases), else 0 (houses stand on the ground and are raised to meet it as before).
+        var level = Meitou.Data.World.WorldLevelData.LoadBaseGame(install);
+        var heights = level.Buildings().GroupBy(b => b.BuildingId).ToDictionary(g => g.Key, g => g.Select(b => b.Position.Y).Order().ToList());
+        float Sink(string b) => heights.TryGetValue(b, out var ys) && ys.Count >= 5 && ys[ys.Count / 2] < -50 ? -ys[ys.Count / 2] : 0;
 
         var layouts = new List<HallLayout>();
         var styles = new List<HallStyle>();
@@ -147,7 +152,7 @@ static class HallStyles
             {
                 float d = from + Radius(h.Building) + 80;
                 var off = angle < 0 ? Vector2.Zero : new Vector2(MathF.Cos(angle * MathF.PI / 180), MathF.Sin(angle * MathF.PI / 180)) * d;
-                return new(h.Building, off, Quaternion.Identity, name, HallPieceKind.House, Foot(h.Building), Nudge: 120);
+                return new(h.Building, off, Quaternion.Identity, name, HallPieceKind.House, Foot(h.Building), Nudge: 120, Sink: Sink(h.Building));
             }
             float hallR = Radius(st.Hall.Building);
             var cages = new House(SmallShack, "Cages");

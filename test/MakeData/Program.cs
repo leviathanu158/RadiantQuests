@@ -116,6 +116,38 @@ if (args.Contains("--layouts"))
     }
     return 0;
 }
+// "--doors": which separate door pieces the base game places with each house (offset and turn in the house's own frame). Prints only.
+if (args.Contains("--doors"))
+{
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    var ddb = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(inst));
+    var level = Meitou.Data.World.WorldLevelData.LoadBaseGame(inst);
+    var all = level.Buildings().ToList();
+    var doors = all.Where(b => ddb.Find(b.BuildingId)?.Name is { } dn && (dn.Contains("Door", StringComparison.OrdinalIgnoreCase) || dn.Contains("Stair", StringComparison.OrdinalIgnoreCase) || dn.Contains("Ramp", StringComparison.OrdinalIgnoreCase))).ToList();
+    string[] houses = ["4092-TwoStorey.mod", "4014-TwoStorey.mod", "3793-TwoStorey.mod", "3384-TwoStorey.mod", "4028-TwoStorey.mod", "5224-TwoStorey.mod",
+        "5237-D-TwoStorey.mod", "5212-TwoStorey.mod", "5183-TwoStorey.mod", "4030-TwoStorey.mod", "3809-TwoStorey.mod", "3795-TwoStorey.mod",
+        "48729-rebirth.mod", "727-gamedata.base", "48727-rebirth.mod"];
+    foreach (var h in houses)
+    {
+        var placed = all.Where(b => b.BuildingId == h).ToList();
+        var seen = new Dictionary<string, int>();
+        foreach (var p in placed)
+        {
+            var inv = System.Numerics.Quaternion.Inverse(p.Rotation);
+            foreach (var d in doors.Where(d => System.Numerics.Vector3.Distance(d.Position, p.Position) < 300))
+            {
+                var local = System.Numerics.Vector3.Transform(d.Position - p.Position, inv);
+                var rot = inv * d.Rotation;
+                string key = $"{ddb.Find(d.BuildingId)!.Name} ({d.BuildingId}) at {local.X:0},{local.Y:0},{local.Z:0} turn {rot.X:0.00},{rot.Y:0.00},{rot.Z:0.00},{rot.W:0.00}";
+                seen[key] = seen.GetValueOrDefault(key) + 1;
+            }
+        }
+        var ys = placed.Select(p => p.Position.Y).Order().ToList();
+        if (ys.Count > 0) Console.WriteLine($"  height above ground: median {ys[ys.Count / 2]:0}, p25 {ys[ys.Count / 4]:0}, p75 {ys[ys.Count * 3 / 4]:0}");
+        Console.WriteLine($"{ddb.Find(h)?.Name} x{placed.Count}: " + (seen.Count == 0 ? "no separate doors" : string.Join(" | ", seen.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"{kv.Value}x {kv.Key}"))));
+    }
+    return 0;
+}
 // The guild hall prototype (GuildHall.cs): the guild's faction, the hall's town and crews, and its level files beside the data file.
 var install = Meitou.Content.GameInstall.Open(args[0]);
 var db = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(install));

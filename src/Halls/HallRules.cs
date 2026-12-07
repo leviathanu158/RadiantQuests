@@ -23,7 +23,11 @@ public enum HallPieceKind { Wall, Turret, House }
 /// stands at a spot checked in game (its spacing is trusted, so only a nudge of it is checked).
 /// </summary>
 public sealed record HallPiece(string Target, Vector2 Offset, Quaternion Rotation, string Name, HallPieceKind Kind, List<Vector2> Footprint,
-    float Nudge = 0, float OverWall = 0, bool Gate = false, bool Designed = false);
+    float Nudge = 0, float OverWall = 0, bool Gate = false, bool Designed = false, float Sink = 0)
+{
+    // Sink: how deep the game itself sets this building into the ground (his report 2026-12-07: the Second Empire domes stood on their
+    // tall base with the entrance in the air; the base game buries that base ~130-160 deep). 0 for houses that stand on the ground.
+}
 
 /// <summary>A hall setup: its pieces round the centre; walled ones are preferred where they fit.</summary>
 public sealed record HallLayout(string Name, bool Walled, List<HallPiece> Pieces);
@@ -209,7 +213,7 @@ public static class HallRules
                     if (PlaceHouse(G, piece, pos, foot, houses, wallBody, roads) is not { } s) return (null, "house on a slope or crowded", 0);
                     houses.Add((s.P, foot.Max(f => f.Length()) * 0.75f));
                     worst = MathF.Max(worst, s.Rise * 0.25f);
-                    placed.Add(new PlacedPiece(piece.Target, s.P, MathF.Max(0, s.Hi - G(s.P) - 5), rotation, piece.Name));
+                    placed.Add(new PlacedPiece(piece.Target, s.P, MathF.Max(0, s.Hi - G(s.P) - 5) - piece.Sink, rotation, piece.Name));
                     break;
             }
         }
