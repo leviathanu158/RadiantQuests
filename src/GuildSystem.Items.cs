@@ -15,11 +15,23 @@ public sealed partial class GuildSystem : ITradeObserver
     /// <summary>How near one of yours must stand to a clerk to deal with it (units).</summary>
     public static float ClerkReachUnits => ClerkReach;
 
+    /// <summary>How near a contact your characters must be to deal with them: a whole hall compound counts at a guild hall (its store and
+    /// cages stand apart from the clerk), else the clerk's own reach. One reach for every deal there (audit H1: the store gave nothing to
+    /// anyone between 300 and 900 at a hall).</summary>
+    public float ReachOf(ClerkInfo clerk) => clerk.Faction == Halls.HallsPhase.FactionId ? HallReach : ClerkReach;
+
     /// <summary>
     /// A deal was made: when one of yours sold an item to a trader, each running quest is told (an item quest checks whether the item it gave
     /// or wants is gone with it). Only this mod's own state changes here (Meitou's rule for trade observers).
     /// </summary>
+    // (Meitou drops an observer that throws, and kills would silently stop counting: each is contained and logged - audit H4.)
     public void Traded(World world, in TradeSale sale)
+    {
+        try { TradedCore(world, sale); }
+        catch (Exception e) { RadiantQuestsMod.LogException("a sale (item quests)", e); }
+    }
+
+    void TradedCore(World world, TradeSale sale)
     {
         if (sale.Kind != TradeSaleKind.WindowSell || sale.Buyback || _s.Quests.Count == 0) return;
         if (sale.Seller.Faction != _data.PlayerFaction && !Access.IsYours(world, sale.Seller.Character)) return;

@@ -183,7 +183,7 @@ public sealed partial class GuildSystem
     {
         if (!_s.RewardsDue.Contains(c.Rank) || ClerkInReach(world, c.Clerk) is not { } clerk) return;
         var at = new Vector2(clerk.Position.X, clerk.Position.Z);
-        var who = Access.NearestYours(world, at, ClerkReach);
+        var who = Access.NearestYours(world, at, ReachOf(clerk));
         if (who == CharacterId.None) return;
         string what;
         if (c.Choice == "cats")

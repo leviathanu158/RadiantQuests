@@ -40,6 +40,8 @@ public sealed record QuestView(int Id, string Text, int Rank, int Have, int Need
     public long RumourRep { get; init; }
     public long ExtendCost { get; init; }
     public bool MarkersHidden { get; init; }
+    /// <summary>Goods already handed in (a goods quest's Have counts them plus what your characters carry).</summary>
+    public int Delivered { get; init; }
     /// <summary>A squad contract's party size and how many of yours fought for it (0 and 0 without a party).</summary>
     public int Party { get; init; }
     public int Fighters { get; init; }
@@ -202,6 +204,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                     case ExtendQuestCmd eq: ExtendQuest(world, eq); break;
                     case ShowHandIn sh: OpenHandIn(world, sh.Clerk, sh.QuestId); break;
                     case HandInPicked hp: HandInPick(world, hp); break;
+                    case CancelHandIn ch:
+                        if (_handInView?.QuestId == ch.QuestId) CloseHandIn();
+                        break;
                     case ToggleMarkers tm:
                         if (_s.Quests.FirstOrDefault(x => x.Id == tm.QuestId) is { } hq) { hq.MarkersHidden = !hq.MarkersHidden; _dirty = true; }
                         break;
@@ -398,7 +403,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         });
         // (An open hand-in list is refreshed four times a second, so moved items keep their marks.)
-        if (_dirty || world.Tick - _lastPublish >= (_handInView is null ? 60 : 8)) Publish(world);
+        if (_dirty || world.Tick - _lastPublish >= (_handInView is null ? 60 : 8)) Guarded("publish", () => Publish(world));
     }
 
     /// <summary>Runs one engine part; a failure is logged (at most once a minute) and the rest of the tick goes on.</summary>
@@ -407,16 +412,17 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         try { using (Perf.Time(part)) a(); }
         catch (Exception e)
         {
+            // Once a minute per part, with the whole error (audit H4: one shared throttle hid a second, different failure).
             long now = Environment.TickCount64;
-            if (now - _lastFailLog > 60000)
+            if (now - _lastFailLog.GetValueOrDefault(part, long.MinValue / 2) > 60000)
             {
-                _lastFailLog = now;
-                RadiantQuestsMod.Log($"{part} failed this tick (skipped): {e.GetType().Name}: {e.Message}");
+                _lastFailLog[part] = now;
+                RadiantQuestsMod.Log($"{part} failed this tick (skipped): {e}");
             }
         }
     }
 
-    long _lastFailLog = long.MinValue / 2;
+    readonly Dictionary<string, long> _lastFailLog = new(StringComparer.Ordinal);
 
     /// <summary>The faction indices your running kill quests are after (a target and its variants: Dust Raiders for Dust Bandits).</summary>
     HashSet<int> TargetFactionSet()
@@ -435,10 +441,11 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     public void Ready(World world, bool fromSave)
     {
-        MigrateProgression();
-        HoldOccupations(world);
-        ScanClerks(world);
-        Publish(world);
+        // (Each step on its own: a throw here would stop the guild for the whole session - audit H4.)
+        Guarded("ready: migrate", MigrateProgression);
+        Guarded("ready: occupations", () => HoldOccupations(world));
+        Guarded("ready: clerks", () => ScanClerks(world));
+        Guarded("ready: publish", () => Publish(world));
         RadiantQuestsMod.Detail($"world ready ({(fromSave ? "save" : "new game")}): {_s.Quests.Count} quests, rep {_s.Lifetime}/{_s.Balance}, "
             + $"{_clerks.Count} clerks loaded");
     }
@@ -663,7 +670,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             return null;
         }
         // (At a guild hall the whole compound counts: the quartermaster's store stands apart from the clerk's bar.)
-        if (Access.YoursNear(world, clerk, info.Faction == Halls.HallsPhase.FactionId ? HallReach : ClerkReach)) return info;
+        if (Access.YoursNear(world, clerk, ReachOf(info))) return info;
         RadiantQuestsMod.Toast(info.Rep ? $"Walk one of your characters up to {info.Name} first." : "Walk one of your characters up to the clerk first.");
         return null;
     }
@@ -709,7 +716,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         }
         if (QuestTypes.Of(offer.Kind) is not { } type) return;
 
-        var (catsShare, repShare) = _set.ReduceBelowRank ? Ranks.BelowRankPay(rank - offer.Rank) : (1.0, 1.0);
+        var (payCats, payRep) = PayOf(offer, rank);
         var q = new Quest
         {
             Id = _s.NextId,
@@ -718,8 +725,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             TargetName = offer.TargetName,
             Rank = offer.Rank,
             Need = offer.Need,
-            Cats = (long)Math.Round(offer.Cats * catsShare * _set.CatsMult),
-            Rep = (int)Math.Round(offer.Rep * repShare * _set.RepMult),
+            Cats = payCats,
+            Rep = payRep,
             GiverFaction = clerk.Faction,
             Site = clerk.Site,
             General = !a.Faction,
@@ -1241,6 +1248,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
 
     void Expire(World world)
     {
+        // While the world can't be read (an area off after an error) quests can't progress: their time is paused, not run out (audit H3).
+        if (WorldAccess.IsOff(WorldAccess.Area.Groups)) return;
         foreach (var q in _s.Quests.ToList())
         {
             // A faction that turned hostile to you takes back its quests, with no cost to you.
@@ -1288,7 +1297,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     {
         _lastTrack = world.Tick;
         // Failsafe (his report, 2026-11-29): a guild item no running quest owns (a parcel after a load that lost its job) is taken back.
-        int orphans = Perf.Time("track orphans", () => Access.RemoveOrphans(world, "radiantquests:", _s.Quests.Select(q => q.Tag).ToHashSet(StringComparer.Ordinal)));
+        // (Not while the save's guild data couldn't be read: its quests' items would all look orphaned - audit C1.)
+        int orphans = _unreadable is not null ? 0
+            : Perf.Time("track orphans", () => Access.RemoveOrphans(world, "radiantquests:", _s.Quests.Select(q => q.Tag).ToHashSet(StringComparer.Ordinal)));
         if (orphans > 0)
         {
             Notices.Post($"The guild took back {orphans} item{(orphans > 1 ? "s" : "")} from a job it has no record of.");
@@ -1297,11 +1308,37 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         foreach (var q in _s.Quests.ToList())
         {
             if (QuestTypes.Of(q.Kind) is not { } type) continue;
+            // One quest that keeps failing must never stop the others (audit H4): it is skipped, and called off after three passes in a row.
+            try { TrackOne(world, q, type); _trackFails.Remove(q.Id); }
+            catch (Exception e)
+            {
+                int n = _trackFails[q.Id] = _trackFails.GetValueOrDefault(q.Id) + 1;
+                RadiantQuestsMod.LogException($"tracking quest #{q.Id} ({q.Kind})", e);
+                if (n >= 3 && _s.Quests.Contains(q))
+                {
+                    _trackFails.Remove(q.Id);
+                    try { End(world, q); } catch (Exception e2) { RadiantQuestsMod.LogException($"ending quest #{q.Id}", e2); _s.Quests.Remove(q); }
+                    Notices.Post($"Quest called off, no penalty (it broke; see the log): {q.Describe()}.");
+                }
+            }
+        }
+        _dirty = true;
+    }
+
+    /// <summary>Quests whose tracking failed, and how many passes in a row (not saved: a load starts them over).</summary>
+    readonly Dictionary<int, int> _trackFails = [];
+
+    void TrackOne(World world, Quest q, IQuestType type)
+    {
+        // (Unknown is not gone: with the group and site reads off after an error, nothing is called off, failed or paid - audit H3.)
+        if (WorldAccess.IsOff(WorldAccess.Area.Groups)) return;
+        {
             var markers = new List<Vector2>();
             TrackResult result;
             using (Perf.Time("track " + q.Kind)) result = type.Track(world, this, q, markers);
             _markers[q.Id] = markers;
             if (q.DeliverAsked) DeliverOnArrival(world, q);
+            if (!_s.Quests.Contains(q)) return;   // delivered and paid just now (audit L1)
             if (IsFight(q) && markers.Count > 0) Trail(world, q, markers);
             using (Perf.Time("track fight news")) FightNews(world, q, markers);
             using (Perf.Time("track stock")) StockNews(world, q);
@@ -1316,7 +1353,6 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                 FailWhy = "";
             }
         }
-        _dirty = true;
     }
 
     void GainPoints(string faction, int amount)
@@ -1759,6 +1795,13 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     IEnumerable<Vector2> Shown(World world, Quest q, List<Vector2> at) =>
         !IsFight(q) || RadiantQuestsMod.Settings.FightMarkersAlways ? at : at.Where(m => Access.YoursNearPoint(world, m, NearReveal));
 
+    /// <summary>What an offer pays you now: the pay settings and the below-rank cut applied (window, dialogue and payout alike - audit M18).</summary>
+    (long Cats, int Rep) PayOf(Offer o, int myRank)
+    {
+        var (c, r) = _set.ReduceBelowRank ? Ranks.BelowRankPay(myRank - o.Rank) : (1.0, 1.0);
+        return ((long)Math.Round(o.Cats * c * _set.CatsMult), (int)Math.Round(o.Rep * r * _set.RepMult));
+    }
+
     /// <summary>How near one of yours must be for a fight's target to be marked (units).</summary>
     const float NearReveal = 2500;   // (his call, 2026-11-25: 4000 was a little too far)
 
@@ -1777,14 +1820,14 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             { Kind = q.Kind, Site = q.Site, Rumour = q.Rumour, RumourCost = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourCost(q) : 0, MarkersHidden = q.MarkersHidden, Party = q.Party.Count, Fighters = q.Party.Union(q.Fighters).Count(),
                 RumourRep = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourRepCost(q) : 0,
                 ExtendCost = !q.Done && !q.Extended && q.Deadline < double.MaxValue / 2 ? ExtendCost(q) : 0,
-                Tracked = _markers.TryGetValue(q.Id, out var tracked) ? tracked.Count : 0 }).ToList();
+                Tracked = _markers.TryGetValue(q.Id, out var tracked) ? tracked.Count : 0, Delivered = q.Delivered }).ToList();
         var boards = new Dictionary<int, BoardView>();
         OfferView View(Offer o, int myRank)
         {
-            var (c, r) = _set.ReduceBelowRank ? Ranks.BelowRankPay(myRank - o.Rank) : (1.0, 1.0);
+            var (cats, rep) = PayOf(o, myRank);
             string limit = (o.Note.Length > 0 ? $"  ({o.Note})" : "") + (o.Hours < 0 ? "  (no time limit)" : o.Hours > 0 ? $"  ({o.Hours / 24:0.#} days)" : "");
-            return new OfferView(o.Slot, o.Describe() + limit, o.Rank, (long)Math.Round(o.Cats * c * _set.CatsMult),
-                (int)Math.Round(o.Rep * r * _set.RepMult), o.Taken, o.Rank > myRank, o.Relation, Difficulty.Band(o.Score, o.Rank))
+            return new OfferView(o.Slot, o.Describe() + limit, o.Rank, cats,
+                rep, o.Taken, o.Rank > myRank, o.Relation, Difficulty.Band(o.Score, o.Rank))
                 { Squads = QuestTypes.Of(o.Kind)?.Squads == true };
         }
         foreach (var b in _s.Boards)
@@ -1831,17 +1874,39 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         hasher.Add(_chosenSlot);
     }
 
-    static readonly JsonSerializerOptions s_json = new() { IncludeFields = true };
+    // (NaN or infinity anywhere in the state must not stop the save: audit C2.)
+    static readonly JsonSerializerOptions s_json = new() { IncludeFields = true,
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
 
-    public void Write(Stream stream) => JsonSerializer.Serialize(stream, _s, s_json);
+    /// <summary>
+    /// The save's guild data as read, when it could not be understood (audit C1): written back unchanged on every save, so the player's
+    /// rep, ranks and quests are never overwritten by the fresh state this session runs on. Null when the data was read fine.
+    /// </summary>
+    byte[]? _unreadable;
+
+    public void Write(Stream stream)
+    {
+        if (_unreadable is { } raw)
+        {
+            stream.Write(raw, 0, raw.Length);
+            return;
+        }
+        JsonSerializer.Serialize(stream, _s, s_json);
+    }
 
     public void Read(Stream stream)
     {
+        byte[] raw;
+        using (var copy = new MemoryStream()) { stream.CopyTo(copy); raw = copy.ToArray(); }
+        _unreadable = null;
         try
         {
-            _s = JsonSerializer.Deserialize<GuildState>(stream, s_json) ?? new GuildState();
+            _s = JsonSerializer.Deserialize<GuildState>(raw, s_json) ?? new GuildState();
+            // (From a newer version of the mod: kept untouched, as unreadable data is, rather than half-read and saved over.)
+            if (_s.Format > GuildState.CurrentFormat)
+                throw new InvalidDataException($"the guild data is format {_s.Format}, from a newer Radiant Quests (this one reads up to {GuildState.CurrentFormat})");
+            _s.Format = GuildState.CurrentFormat;
             _s.RewardsDue ??= [];
-            MigrateProgression();
             _s.Quests ??= [];
             _s.Boards ??= [];
             _s.FactionPoints = new Dictionary<string, long>(_s.FactionPoints ?? [], StringComparer.Ordinal);
@@ -1867,13 +1932,23 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                 q.Roster ??= [];
                 // Before 0.7.0 a group quest was a "cull" with Group set.
                 if (q.Group && q.Kind == Catalog.Cull) q.Kind = GroupQuest.KindId;
+                // (A deadline missing from the data means none, never "already over": audit C2.)
+                if (q.Deadline <= 0) q.Deadline = double.MaxValue;
             }
+            // (After the lists are mended, so a missing one can't stop the migration: audit C1.)
+            MigrateProgression();
             _dirty = true;
         }
         catch (Exception e)
         {
-            RadiantQuestsMod.Log($"could not read the saved guild state, starting fresh: {e.Message}");
+            // Never lose the player's guild progress (audit C1): the data is kept exactly as it was and written back on every save; this
+            // session runs on a fresh state, and the player is told. A later version that can read it gets it back.
+            _unreadable = raw.Length > 0 ? raw : null;
             _s = new GuildState();
+            RadiantQuestsMod.LogException("reading the saved guild state", e);
+            if (_unreadable is not null)
+                Notices.Post("Radiant Quests could not read this save's guild progress. It is kept safe and unchanged in the save, but nothing "
+                    + "you do with the guild this session will be saved. Please report it with the game's log.");
         }
     }
 

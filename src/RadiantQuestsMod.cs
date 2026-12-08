@@ -35,7 +35,10 @@ public sealed class RadiantQuestsMod : IMod, IModDataPhase
 
         var overrides = Overrides.Load(c.Folder, Log);
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        Catalog = Catalog.Build(c.Data, Log, overrides);
+        // (Odd modded data must never stop the whole mod from starting - audit H4: without the catalog no fight work is offered, and the
+        // log says why.)
+        try { Catalog = Catalog.Build(c.Data, Log, overrides); }
+        catch (Exception e) { LogException("building the quest catalog (fight quests are off this session)", e); }
         long fightMs = sw.ElapsedMilliseconds;
         // Items: the shared base of every item quest (supply, courier, recover, rare finds) and of item rewards. A failure leaves item quests
         // off and the fighting quests running.

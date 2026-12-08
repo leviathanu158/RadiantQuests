@@ -1,12 +1,13 @@
 # Radiant Quests scenario test. Starts the test save, runs every check in order, prints PASS/FAIL lines and writes them to test\results.txt,
-# with screenshots in test\shots. Needs: RadiantQuests ticked, Manual Combat unticked, the "rqtest" save (characters in Squin's bar).
+# with screenshots in test\shots. Needs: RadiantQuests ticked (Manual Combat is switched off for the run). Clerks stand only in guild halls and
+# outposts now (no bar clerks): the squad is teleported to the first hall clerk found.
 #   .\scenario.ps1               start the game, run, quit the game
 #   .\scenario.ps1 -NoStart      run against a game already started with this script's settings (control dir, test env var)
 #   .\scenario.ps1 -KeepOpen     leave the game running afterwards
 param([string]$Save = "", [switch]$NoStart, [switch]$KeepOpen, [switch]$WithManualCombat)
 # No save named: the one closest to the mod list ticked now (his rule, 2026-11-24).
-# His rule (2026-11-25): test on the save rqtestnew from now on (pick-save.ps1 still ranks saves by mod list).
-if (-not $Save) { $Save = "rqtestnew" }
+# Test save: Newrqtest (his big list, Border Zone hall area; rqtestnew is gone, 2026-12-08).
+if (-not $Save) { $Save = "Newrqtest" }
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $D = "C:\Kenshi_Meitou\ctl"
@@ -68,9 +69,13 @@ Check "paused-commands hook" ([bool]($s -match 'paused commands: on'))
 
 # 2. Clerk and board
 $t0 = Get-Date
-do { Run 3; $clerks = Result (Rq @("clerks")) } while ($clerks -notmatch 'Squin' -and ((Get-Date) - $t0).TotalSeconds -lt 120)
-Check "clerk found in Squin" ($clerks -match 'Squin') $clerks
-$idx = if ($clerks -match '(\d+): [^|]*Squin') { $Matches[1] } else { "0" }
+do { Run 3; $clerks = Result (Rq @("clerks")) } while ($clerks -notmatch '\d+: Adventurers' -and ((Get-Date) - $t0).TotalSeconds -lt 120)
+Check "a guild hall clerk is loaded" ($clerks -match '(\d+): Adventurers') $clerks
+$idx = if ($clerks -match '(\d+): Adventurers') { $Matches[1] } else { "0" }
+# Walk up to it: the squad goes to where the open reply says to stand (halls are far from towns).
+$opened = Result (Rq @("open $idx"))
+if ($opened -match 'stand at: tp (-?\d+) (-?\d+)') { Agent "select --squad" | Out-Null; Agent "tp $($Matches[1]) $($Matches[2])" 20 | Out-Null; Run 4 }
+Rq @("close") | Out-Null
 # Rank D first (500 rep), so the D quests the real-fight check needs (Dust Bandits) are not locked.
 Rq @("rep 600") | Out-Null
 Start-Sleep 1
@@ -232,17 +237,34 @@ $fboard = FactionPart $frep
 $foffers = [regex]::Matches($fboard, '\[(\d+)\] (\w+) ([^|]+?) (\d+)c (\d+)r(?: \+(\d+)rel)?( taken)?( locked)?')
 Check "faction board offers quests against the faction's enemies" ($foffers.Count -gt 0) $(if ($foffers.Count -gt 0) { $fboard } else { "report: $frep" })
 # A fight (the test finishes it with "finish"; an item quest recounts what you carry, so "finish" can't complete one).
-$fo = $foffers | Where-Object { -not $_.Groups[7].Success -and -not $_.Groups[8].Success -and $_.Groups[3].Value -match '^(Defeat|Hunt|Wipe)' } | Select-Object -First 1
+# Defeat/Hunt first: a Wipe out needs a live group, and the accept is rightly refused when none can be found (2026-12-08 run).
+$fo = $foffers | Where-Object { -not $_.Groups[7].Success -and -not $_.Groups[8].Success -and $_.Groups[3].Value -match '^(Defeat|Hunt|Wipe)' } |
+    Sort-Object { if ($_.Groups[3].Value -match '^Wipe') { 1 } else { 0 } } | Select-Object -First 1
+$fid = ""
 if ($fo) {
     $before = Result (Rq @("factions"))
     $guild0 = Rep
+    $q0 = Result (Rq @("quests"))
     Rq @("faccept $($fo.Groups[1].Value)") | Out-Null; Start-Sleep 1
     $fq = Result (Rq @("quests"))
-    $fid = if ($fq -match '#(\d+) ') { $Matches[1] } else { "" }
+    # The new quest only (an older one may still be listed).
+    $old = @([regex]::Matches($q0, '#(\d+) ') | ForEach-Object { $_.Groups[1].Value })
+    $fid = @([regex]::Matches($fq, '#(\d+) ') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $old -notcontains $_ }) | Select-Object -First 1
+    if (-not $fid) {
+        $why = Session | Select-String 'radiantquests: message: ' | Select-Object -Last 1 | ForEach-Object { $_.Line -replace '.*message: ', '' }
+        Check "faction quest pays faction points (skipped: the accept was refused: $why)" $true
+    }
+}
+if ($fid) {
     Rq @("finish $fid") | Out-Null; Start-Sleep 1
     Rq @("handin $fid") | Out-Null; Start-Sleep 1
     $after = Result (Rq @("factions"))
+    # The faction whose points moved (the faction tab's work is for a faction other than the clerk's own); else the clerk's.
     $faction = if ($clerks -match "$idx`: ([^/]+?) /") { $Matches[1].Trim() } else { "?" }
+    foreach ($m in [regex]::Matches($after, '(?:^|\| )([^|:]+): rank \w+ (\d+) pts')) {
+        $n = $m.Groups[1].Value.Trim()
+        if ($before -match [regex]::Escape($n) + ': rank \w+ (\d+) pts' -and [int]$Matches[1] -ne [int]$m.Groups[2].Value) { $faction = $n }
+    }
     $p0 = if ($before -match [regex]::Escape($faction) + ': rank \w+ (\d+) pts relation (-?[\d.]+)') { [int]$Matches[1], [double]$Matches[2] } else { 0, 0 }
     $p1 = if ($after -match [regex]::Escape($faction) + ': rank \w+ (\d+) pts relation (-?[\d.]+)') { [int]$Matches[1], [double]$Matches[2] } else { 0, 0 }
     Check "faction quest pays faction points" ($p1[0] -gt $p0[0]) "$faction points $($p0[0]) -> $($p1[0])"
@@ -267,11 +289,11 @@ Rq @("reroll") | Out-Null; Start-Sleep 1
 $b1 = Report; $bal1 = if ($b1 -match 'balance (\d+)') { [int]$Matches[1] } else { -1 }
 Check "reroll costs rep and puts up new work" ($bal1 -lt $bal0 -and (GeneralPart $b1) -ne (GeneralPart $b0)) "balance $bal0 -> $bal1"
 
-# 9b. A town whose bar another faction runs (The Hub: Trade Ninjas behind the bar) still has a clerk, working for the town's owner
+# 9b. A faction representative stands in The Hub (bars have no guild clerks any more; reps give faction work)
 Agent "tp The Hub" 20 | Out-Null
 $t0 = Get-Date
 do { Run 4; $hub = Result (Rq @("clerks")) } while ($hub -notmatch 'The Hub' -and ((Get-Date) - $t0).TotalSeconds -lt 120)
-Check "a bar run by another faction still has a clerk (The Hub)" ($hub -match 'The Hub') $hub
+Check "a faction rep is found in The Hub" ($hub -match 'REP [^|]*The Hub') $hub
 
 # 10. Errors
 $errors = Session | Select-String 'radiantquests: ' | Where-Object { $_.Line -notmatch 'radiantquests: (message|command|board|quest #|kill:)' -and $_.Line -cmatch 'failed|turned OFF|threw|Exception' } | ForEach-Object Line

@@ -15,6 +15,13 @@ public static class HallMap
 
     public static void Run(ModDataContext context)
     {
+        // (A throw in the late pass would refuse the whole mod - audit M35: no map this session, and the log says why.)
+        try { Make(context); }
+        catch (Exception e) { context.Log($"hall map: not made this session ({e.GetType().Name}: {e.Message})"); }
+    }
+
+    static void Make(ModDataContext context)
+    {
         var data = context.Data;
         if (data.Find(HallsPhase.TownId) is null) { context.Log("hall map: no hall town in the data, no map"); return; }
         // The maps already on sale (any vendor list's "maps"), by how many lists sell them.

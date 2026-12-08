@@ -1,8 +1,8 @@
 # Radiant Quests item and store test (2026-11-29, his "thorough bug test"): item quests end to end (supply, gear, find: take, get the goods,
 # pick them in the hand-in, hand in), the store (stock, buy, reserve, crate, maps, a day more, rumours for rep), save and load, and the
-# variety survey of the clerk's town. Prints PASS/FAIL lines. Starts rqtestnew unless -NoStart.
+# variety survey of the clerk's town. Prints PASS/FAIL lines. Starts Newrqtest unless -NoStart.
 #   .\items.ps1            .\items.ps1 -NoStart -KeepOpen
-param([string]$Save = "rqtestnew", [switch]$NoStart, [switch]$KeepOpen, [int]$Days = 20)
+param([string]$Save = "Newrqtest", [switch]$NoStart, [switch]$KeepOpen, [int]$Days = 20)
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $launcher = Get-Content (Join-Path $env:LOCALAPPDATA "Meitou\launcher.json") -Raw | ConvertFrom-Json

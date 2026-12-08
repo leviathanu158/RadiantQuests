@@ -442,7 +442,7 @@ public sealed class Quest
         string s = faction.Trim();
         if (s.StartsWith("The ", StringComparison.OrdinalIgnoreCase)) s = s[4..];
         if (s.Length > 3 && s.EndsWith('s') && !s.EndsWith("ss", StringComparison.Ordinal) && !s.EndsWith("us", StringComparison.Ordinal)) s = s[..^1];
-        return s;
+        return s.Length > 0 ? s : "Outlaw";   // (a modded faction with no name must not break the text - audit H4)
     }
 
 
@@ -589,6 +589,9 @@ public sealed class SpawnCheck
 /// <summary>Everything the guild keeps.</summary>
 public sealed class GuildState
 {
+    /// <summary>The data's format (audit C1): raised when a change could not be read by an older version. Saves before it count as 1.</summary>
+    public const int CurrentFormat = 1;
+    public int Format = CurrentFormat;
     /// <summary>All guild rep ever earned, less penalties: sets your rank.</summary>
     public long Lifetime;
     /// <summary>Guild rep you can spend.</summary>
@@ -837,6 +840,9 @@ public sealed record ShowHandIn(CharacterId Clerk, int QuestId) : GuildCommand;
 
 /// <summary>Hand in the goods picked in the pick window (their keys in its list).</summary>
 public sealed record HandInPicked(CharacterId Clerk, int QuestId, IReadOnlyList<string> Ids) : GuildCommand;
+
+/// <summary>The pick window was cancelled: the sim drops its list (else it keeps rebuilding it at every publish - audit M27).</summary>
+public sealed record CancelHandIn(int QuestId) : GuildCommand;
 
 /// <summary>Ask a townsperson what they have heard of your guild work (free, vague; his rule 2026-11-25).</summary>
 public sealed record AskTownsfolk(CharacterId Npc) : GuildCommand;

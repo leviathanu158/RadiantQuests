@@ -1,4 +1,4 @@
-# Radiant Quests quick feature test: start the test save, wait for the mod, open Squin's clerk, run only the given test-channel commands,
+# Radiant Quests quick feature test: start the test save, wait for the mod, walk the squad to the first guild hall clerk and open it, run only the given test-channel commands,
 # print their answers and the mod's errors, then quit. For checking one new feature; scenario.ps1 is the full run.
 #   .\quick.ps1 "report" "lairs"
 #   .\quick.ps1 -KeepOpen "report"
@@ -6,8 +6,8 @@
 [CmdletBinding(PositionalBinding = $false)]
 param([string]$Save = "", [switch]$NoStart, [switch]$KeepOpen, [switch]$NoManualCombat, [double]$WaitFirst = 0, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Commands)
 $ErrorActionPreference = "Continue"
-# His rule (2026-11-25): test on the save rqtestnew from now on (pick-save.ps1 still ranks saves by mod list).
-if (-not $Save) { $Save = "rqtestnew" }
+# Test save: Newrqtest (his big list, Border Zone hall area; rqtestnew is gone, 2026-12-08).
+if (-not $Save) { $Save = "Newrqtest" }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $D = "C:\Kenshi_Meitou\ctl"
 $launcher = Get-Content (Join-Path $env:LOCALAPPDATA "Meitou\launcher.json") -Raw | ConvertFrom-Json
@@ -51,9 +51,12 @@ Agent "pause" | Out-Null
 if (-not $NoStart) { & "$here\manual-combat.ps1" -On }
 
 $t0 = Get-Date
-# Any loaded clerk will do (the save may be anywhere: pick-save.ps1 chooses it by mod list); Squin's when it is there.
+# Any loaded hall clerk will do (the save may be anywhere).
 do { Run 3; $clerks = (Rq @("clerks")) -join '' } while ($clerks -notmatch '\d+: ' -and ((Get-Date) - $t0).TotalSeconds -lt 120)
-$idx = if ($clerks -match '(\d+)[:=\s]+[^|]*Squin') { $Matches[1] } else { "0" }
+# Clerks stand only in guild halls now: the first hall clerk, and the squad is teleported to it (halls are far from towns).
+$idx = if ($clerks -match '(\d+): Adventurers') { $Matches[1] } else { "0" }
+$opened = (Rq @("open $idx")) -join ''
+if ($opened -match 'stand at: tp (-?\d+) (-?\d+)') { Agent "select --squad" | Out-Null; Agent "tp $($Matches[1]) $($Matches[2])" 20 | Out-Null; Run 4 }
 if ($WaitFirst -gt 0) { Run $WaitFirst }
 Rq @("open $idx")
 if ($Commands) { Rq $Commands }

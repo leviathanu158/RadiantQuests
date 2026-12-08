@@ -96,8 +96,10 @@ public sealed partial class GuildSystem
             g._tookIt = false;
             if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk || g._chosenSlot < 0) return;
             var site = g.BoardClerk(clerk).Site;
+            // (Taken = a quest was really made: an offer is crossed off even when its targets can't be brought in - audit M17.)
+            int before = g._s.NextId;
             g.Accept(act.World, new AcceptOffer(clerk.Id, site, g._chosenSlot) { Tick = act.World.Tick });
-            g._tookIt = g._s.Boards.FirstOrDefault(b => b.Site == site && b.Day == g.Period(act.World))?.Offers.FirstOrDefault(o => o.Slot == g._chosenSlot)?.Taken == true;
+            g._tookIt = g._s.NextId > before;
             g.Publish(act.World);
         }
         catch (Exception e) { RadiantQuestsMod.LogException("talk: take chosen", e); }
@@ -130,7 +132,7 @@ public sealed partial class GuildSystem
         {
             g._talkRank = act.Effect.Value;
             if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk) return;
-            g._talkTexts = [.. g.TalkOffers(act.World, clerk).Select(TalkText)];
+            g._talkTexts = [.. g.TalkOffers(act.World, clerk).Select(g.TalkText)];
             g._talkStamp++;
             g.Publish(act.World);
         }
@@ -210,13 +212,18 @@ public sealed partial class GuildSystem
                 RadiantQuestsMod.Log($"talk: offer slot {k} is gone (the board changed); nothing taken");
                 return;
             }
+            int before = g._s.NextId;
             g.Accept(act.World, new AcceptOffer(clerk.Id, g.BoardClerk(clerk).Site, offers[k].Slot) { Tick = act.World.Tick });
-            g._tookIt = offers[k].Taken;
+            g._tookIt = g._s.NextId > before;   // (a quest was really made - audit M17)
             g.Publish(act.World);
         }
         catch (Exception e) { RadiantQuestsMod.LogException("talk: take offer", e); }
     }
 
     /// <summary>An offer as a reply button says it (prototype wording: what, rank, pay; the guild's own voice comes later with him).</summary>
-    static string TalkText(Offer o) => $"{o.Describe()} ({Ranks.Name(o.Rank)}, {o.Cats:N0} cats, {o.Rep} rep)";
+    string TalkText(Offer o)
+    {
+        var (cats, rep) = PayOf(o, Rank);
+        return $"{o.Describe()} ({Ranks.Name(o.Rank)}, {cats:N0} cats, {rep} rep)";
+    }
 }

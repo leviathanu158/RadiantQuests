@@ -306,6 +306,7 @@ public sealed class GuildUi : IUiExtension
         {
             s_pickClosed = s_pickQuest;
             s_picks.Clear();
+            Send(new CancelHandIn(s_pickQuest) { Tick = Tick });
         });
         // A click on a marked inventory cell picks or unpicks its line; hovering a red one shows why it doesn't count.
         _cellPick = r.RegisterAction("cellpick", a =>
@@ -573,6 +574,27 @@ public sealed class GuildUi : IUiExtension
 
     #region Overlay
 
+    /// <summary>Adds one window to <paramref name="root"/>; a failure is logged, the window closed (<paramref name="close"/>) and the
+    /// player told once, and everything else keeps drawing (audit M23).</summary>
+    static void Part(UiNode root, string what, Func<UiNode> build, Action? close = null)
+    {
+        try { root.Children.Add(build()); }
+        catch (Exception e)
+        {
+            RadiantQuestsMod.LogException(what, e);
+            close?.Invoke();
+            if (close is not null) RadiantQuestsMod.Toast($"The {what} hit an error and was closed (see the log).");
+        }
+    }
+
+    static void CloseAll()
+    {
+        s_open = false;
+        s_storeOnly = false;
+        s_storeOpen = false;
+        s_partySlot = -1;
+    }
+
     UiNode Overlay(UiFrameContext f)
     {
         using var timed = Perf.Time("ui overlay");
@@ -590,22 +612,23 @@ public sealed class GuildUi : IUiExtension
             var view = GuildSystem.View;
             // Sent to talk to a clerk from the menu row: given up after a few minutes (another order, or the talk never started).
             if (s_walkingTo != default && Environment.TickCount64 > s_walkUntil) s_walkingTo = default;
-            if (view is not null && RadiantQuestsMod.Settings.Tracker && view.Quests.Count > 0 && !s_open && !s_journal) root.Children.Add(Tracker(f, view));
+            // Each window on its own (audit M23): one that fails is closed and logged, the tracker and the rest keep showing.
+            if (view is not null && RadiantQuestsMod.Settings.Tracker && view.Quests.Count > 0 && !s_open && !s_journal) Part(root, "tracker", () => Tracker(f, view));
             if (s_open && view is not null)
             {
                 if (!view.Clerks.ContainsKey(s_clerk)) s_open = false;
                 else
                 {
-                    if (s_storeOnly) root.Children.Add(StoreWindow(f, view));
-                    else root.Children.Add(Window(f, view));
+                    if (s_storeOnly) Part(root, "store window", () => StoreWindow(f, view), CloseAll);
+                    else Part(root, "guild window", () => Window(f, view), CloseAll);
                     if (s_storeOnly) { }
-                    else if (s_partySlot >= 0) root.Children.Add(PartyWindow(f, view));
-                    else if (PickShown(view)) root.Children.Add(PickWindow(f, view));
-                    else if (s_storeOpen) root.Children.Add(StoreWindow(f, view));
-                    else if (view.TrialDue.Length > 0 || view.RewardsDue.Count > 0) root.Children.Add(GuildSideWindow(f, view));
+                    else if (s_partySlot >= 0) Part(root, "squad picker", () => PartyWindow(f, view), () => s_partySlot = -1);
+                    else if (PickShown(view)) Part(root, "hand-in window", () => PickWindow(f, view), () => { s_pickClosed = s_pickQuest; Send(new CancelHandIn(s_pickQuest) { Tick = Tick }); });
+                    else if (s_storeOpen) Part(root, "store window", () => StoreWindow(f, view), () => s_storeOpen = false);
+                    else if (view.TrialDue.Length > 0 || view.RewardsDue.Count > 0) Part(root, "trial and rewards window", () => GuildSideWindow(f, view));
                 }
             }
-            else if (s_journal && view is not null) root.Children.Add(Journal(f, view));
+            else if (s_journal && view is not null) Part(root, "journal", () => Journal(f, view), () => s_journal = false);
             if (s_toasts.Count > 0) root.Children.Add(Toasts());
             if (s_open && view is not null && StoreTip(view) is { } storeTip) root.Children.Add(storeTip);
             if (s_hint is { } hint && (s_open || s_journal))
@@ -905,7 +928,10 @@ public sealed class GuildUi : IUiExtension
             if (q.ExtendCost > 0)
                 row.Children.Add(Button($"rq-qe{q.Id}", $"+1 day ({q.ExtendCost} rep)", _extend, q.Id.ToString(), q.ExtendCost <= view.Balance, 150 * s, lv, false, line));
             bool goods = q.Kind is ItemQuestKinds.Supply or ItemQuestKinds.Gear or ItemQuestKinds.Find;
-            row.Children.Add(Button($"rq-qh{q.Id}", "Hand in", goods ? _pickOpen : _handIn, q.Id.ToString(), q.Done && here, 120 * s, lv, false, line));
+            // (Goods: open as soon as anything carried counts, so part of an order can be handed in - audit H8; the pick window says
+            // "Hand in part".)
+            bool canHand = goods ? here && q.Have > q.Delivered : q.Done && here;
+            row.Children.Add(Button($"rq-qh{q.Id}", "Hand in", goods ? _pickOpen : _handIn, q.Id.ToString(), canHand, 120 * s, lv, false, line));
             row.Children.Add(Button($"rq-qx{q.Id}", "Abandon", _abandon, q.Id.ToString(), true, 120 * s, lv, false, line));
             mine.Children.Add(row);
         }
@@ -1088,9 +1114,19 @@ public sealed class GuildUi : IUiExtension
         if (!s_open || ctx.Item is not { } cell || GuildSystem.View is not { } view || !PickShown(view)) return null;
         // The item in this cell now (what it is and where it lies), not the cell's place in a list: a moved or swapped item keeps its mark.
         var it = cell.Item;
-        var choice = view.HandIn!.Choices.FirstOrDefault(c => c.Problem.Length == 0 && c.Who == cell.Owner.Character && c.Record == it.Record
+        var choice = view.HandIn!.Choices.FirstOrDefault(c => c.Who == cell.Owner.Character && c.Record == it.Record
             && c.Spots.Contains((it.Section, it.X, it.Y)));
         if (choice is null || RadiantQuestsMod.Context?.Folder is not { } folder) return null;
+        // One that matches but can't go: red, and hovering it says why (audit M24: worn, stolen, worth too little).
+        if (choice.Problem.Length > 0)
+            return new UiNode($"rq-cellx-{it.Index}")
+            {
+                Style = _cellBad,
+                Action = _cellPick,
+                Argument = "!" + choice.Problem,
+                Pointer = UiPointerEvents.Hover,
+                Placement = UiPlacement.Fill,
+            };
         bool on = s_picks.Contains(choice.Id);
         // The whole cell takes the click (his call, 2026-11-29: click the item, not the circle; marked items are not dragged while picking).
         var root = new UiNode($"rq-cell-{it.Index}") { Pickable = false };

@@ -39,7 +39,7 @@ public readonly record struct CampPerson(ulong Id, bool Standing, float FromCamp
 public sealed class WorldAccess(PopulationData data, PopulationSystem? population)
 {
     /// <summary>The areas, each switched off on its first failure.</summary>
-    public enum Area { Groups, Spawning, People, Regions, Relations, Ground, Items, Orders }
+    public enum Area { Groups, Spawning, People, Regions, Relations, Ground, Items, Orders, Towns }
 
     static readonly HashSet<Area> s_off = [];
 
@@ -55,7 +55,10 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         catch (Exception e)
         {
             s_off.Add(area);
-            RadiantQuestsMod.Log($"{area} turned OFF (this Meitou changed what it uses; the rest keeps running): {e.GetType().Name}: {e.Message}");
+            // (The whole error: it may be a bug of the mod's own, not a Meitou change - audit M28.)
+            RadiantQuestsMod.Log($"{area} turned OFF after an error (the rest keeps running; quests that need it wait): {e}");
+            if (area is Area.Groups) Notices.Post("Radiant Quests hit an error reading the world: quests are paused until the game is restarted. "
+                + "Please report it with the game's log.");
             return fallback;
         }
     }
@@ -1051,7 +1054,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
 
     /// <summary>A site's kind, owner (faction string id, "" none) and roughly how many fighters live there (its residents' squads), as it is now.</summary>
     public (Meitou.Data.Gameplay.TownType Type, string Owner, int Defenders)? SiteFacts(int index) =>
-        Guard<(Meitou.Data.Gameplay.TownType, string, int)?>(Area.Groups, null, () =>
+        Guard<(Meitou.Data.Gameplay.TownType, string, int)?>(Area.Towns, null, () =>
     {
         if (index < 0 || index >= data.Sites.Count) return null;
         var town = data.Sites[index].Town;
@@ -1412,7 +1415,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     }
 
     /// <summary>The prediction of <see cref="Defenders"/> per squad template (armed people), for checks.</summary>
-    public Dictionary<string, double> DefendersBy(int index, Func<int, bool> defends) => Guard(Area.Groups, new Dictionary<string, double>(), () =>
+    public Dictionary<string, double> DefendersBy(int index, Func<int, bool> defends) => Guard(Area.Towns, new Dictionary<string, double>(), () =>
     {
         var by = new Dictionary<string, double>(StringComparer.Ordinal);
         if (index < 0 || index >= data.Sites.Count) return by;
@@ -1430,7 +1433,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         return by;
     });
 
-    public int Defenders(int index, Func<int, bool> defends) => Guard(Area.Groups, 0, () =>
+    public int Defenders(int index, Func<int, bool> defends) => Guard(Area.Towns, 0, () =>
     {
         if (index < 0 || index >= data.Sites.Count) return 0;
         var site = data.Sites[index];
@@ -1454,7 +1457,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     });
 
     /// <summary>The average fighting strength of a place's armed defenders (as <see cref="Defenders"/> counts them); 0 when it can't say.</summary>
-    public double DefendersUnit(int index, Func<int, bool> defends) => Guard(Area.Groups, 0.0, () =>
+    public double DefendersUnit(int index, Func<int, bool> defends) => Guard(Area.Towns, 0.0, () =>
     {
         if (index < 0 || index >= data.Sites.Count) return 0.0;
         var site = data.Sites[index];
@@ -1477,7 +1480,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     /// The version of site <paramref name="index"/> the game's data has for <paramref name="faction"/> (an "override town" of its own record or
     /// of the version in place whose owner is that faction), or null: a raid only. Data-driven, so a mod's versions count.
     /// </summary>
-    public string? OccupyVersion(int index, string faction) => Guard<string?>(Area.Groups, null, () =>
+    public string? OccupyVersion(int index, string faction) => Guard<string?>(Area.Towns, null, () =>
     {
         if (index < 0 || index >= data.Sites.Count || faction.Length == 0) return null;
         var site = data.Sites[index];
@@ -1515,7 +1518,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     /// The TOWN version in place at site <paramref name="index"/> ("" its own record). Meitou keeps the place's own id on the site's Town when
     /// a version replaces it, so the replacement is read here (the save keeps it).
     /// </summary>
-    public string VersionAt(int index) => Guard(Area.Groups, "", () =>
+    public string VersionAt(int index) => Guard(Area.Towns, "", () =>
         index >= 0 && index < data.Sites.Count ? data.Sites[index].Replacement?.Id ?? "" : "");
 
     /// <summary>Puts TOWN <paramref name="town"/> in place at site <paramref name="index"/> (refused while the place is loaded: try again later).</summary>

@@ -225,6 +225,25 @@ public sealed partial class GuildSystem
     /// <summary>How many items you may hold reserved at once: one, two from rank S (the design's "second reserve slot at S").</summary>
     int ReservesAllowed => Rank >= 5 ? 2 : 1;
 
+    /// <summary>Reservations still held now: one in a store never visited again runs out with its period and no longer counts (audit M16:
+    /// it blocked every new reservation for good).</summary>
+    int ActiveReservations(World world)
+    {
+        long period = StorePeriod(world);
+        return _s.Stores.Values.Sum(s => s.Items.Count(i => i.Reserved && !i.Sold && i.ReservedUntil >= period));
+    }
+
+    /// <summary>Gives a store item (all of its quantity) to <paramref name="who"/>; false when nothing could be handed over.</summary>
+    bool GiveAll(World world, CharacterId who, StoreItem item)
+    {
+        if (who == CharacterId.None) return false;
+        int given = 0;
+        for (int n = 0; n < Math.Max(1, item.Qty); n++)
+            if (Access.Give(world, who, item.Record, 1, level: item.Type is "goods" or "medical" ? -1 : item.Grade)) given++;
+        if (given > 0 && given < Math.Max(1, item.Qty)) RadiantQuestsMod.Log($"store: only {given} of {item.Qty} {item.Name} could be handed over");
+        return given > 0;
+    }
+
     void BuyStoreItem(World world, BuyStore b)
     {
         if (ClerkInReach(world, b.Clerk) is not { } clerk) return;
@@ -236,9 +255,13 @@ public sealed partial class GuildSystem
             RadiantQuestsMod.Toast($"Not enough guild rep: {item.Name} costs {due}, you have {_s.Balance}.");
             return;
         }
-        var who = Access.NearestYours(world, new Vector2(clerk.Position.X, clerk.Position.Z), ClerkReach);
-        for (int n = 0; n < Math.Max(1, item.Qty); n++)
-            Access.Give(world, who, item.Record, 1, level: item.Type is "goods" or "medical" ? -1 : item.Grade);
+        var who = Access.NearestYours(world, new Vector2(clerk.Position.X, clerk.Position.Z), ReachOf(clerk));
+        if (!GiveAll(world, who, item))
+        {
+            _s.Balance += due;   // nothing handed over: the rep goes back (audit H1)
+            RadiantQuestsMod.Toast($"Nobody of yours could take the {item.Name}: your {due} rep is given back.");
+            return;
+        }
         item.Sold = true;
         item.Reserved = false;
         _dirty = true;
@@ -250,7 +273,7 @@ public sealed partial class GuildSystem
         if (ClerkInReach(world, r.Clerk) is not { } clerk) return;
         var store = StoreFor(world, clerk);
         if (store.Items.FirstOrDefault(i => i.Slot == r.Slot) is not { Sold: false, Reserved: false } item) return;
-        if (_s.Stores.Values.Sum(s => s.Items.Count(i => i.Reserved && !i.Sold)) >= ReservesAllowed)
+        if (ActiveReservations(world) >= ReservesAllowed)
         {
             RadiantQuestsMod.Toast(ReservesAllowed > 1 ? "You already hold two reservations." : "You already hold a reservation (two from rank S).");
             return;
@@ -294,15 +317,19 @@ public sealed partial class GuildSystem
         for (int k = rank; k >= 0 && item is null; k--)
             foreach (var type in types)
                 if ((item = RollStoreItem(type, k, pool, dice)) is not null) break;
-        var who = Access.NearestYours(world, new Vector2(clerk.Position.X, clerk.Position.Z), ClerkReach);
+        var who = Access.NearestYours(world, new Vector2(clerk.Position.X, clerk.Position.Z), ReachOf(clerk));
         if (item is null)
         {
             _s.Balance += price;
             RadiantQuestsMod.Toast("The crate was empty: your rep is given back.");
             return;
         }
-        for (int n = 0; n < Math.Max(1, item.Qty); n++)
-            Access.Give(world, who, item.Record, 1, level: item.Type is "goods" or "medical" ? -1 : item.Grade);
+        if (!GiveAll(world, who, item))
+        {
+            _s.Balance += price;   // nothing handed over: the rep goes back (audit H1)
+            RadiantQuestsMod.Toast("Nobody of yours could take the crate's find: your rep is given back.");
+            return;
+        }
         _dirty = true;
         string luck = item.Rank > c.Rank ? $" A rank {Ranks.Name(item.Rank)} find!" : "";
         Notices.Post($"Guild crate ({Ranks.Name(c.Rank)}): {(item.Qty > 1 ? $"{item.Qty} x " : "")}{item.Name}{GradeText(item)}.{luck}");
@@ -465,7 +492,7 @@ public sealed partial class GuildSystem
         if (UnknownRuin(world, at, false) >= 0) maps.Add(new StoreOfferView("ruin", "Ruins map (the nearest ruin you don't know)", RuinMapPrice, RuinMapPrice <= _s.Balance));
         if (UnknownRuin(world, at, true) >= 0)
             maps.Add(new StoreOfferView("treasure", "Treasure map (a ruin said to hold rare finds)", TreasureMapPrice, TreasureMapPrice <= _s.Balance));
-        int held = _s.Stores.Values.Sum(s => s.Items.Count(i => i.Reserved && !i.Sold));
+        int held = ActiveReservations(world);
         return new StoreView(clerk.Faction, clerk.FactionName, hours, items, crates, maps, Math.Max(0, ReservesAllowed - held));
     }
 }

@@ -26,7 +26,14 @@ public sealed partial class GuildSystem : ICombatHitObserver
     /// <summary>A test kill's made-up person (never a real lasting id).</summary>
     ulong _testPerson = ulong.MaxValue;
 
+    // (Meitou drops an observer that throws, and kills would silently stop counting: each is contained and logged - audit H4.)
     public void HitResolved(World world, in CombatHit hit)
+    {
+        try { HitResolvedCore(world, hit); }
+        catch (Exception e) { RadiantQuestsMod.LogException("combat hit (defeat counting)", e); }
+    }
+
+    void HitResolvedCore(World world, CombatHit hit)
     {
         if (_s.Quests.Count == 0 || WorldAccess.IsOff(WorldAccess.Area.People)) return;
         // Only a blow on someone standing: hitting the downed never earns a defeat.
@@ -87,7 +94,14 @@ public sealed partial class GuildSystem : ICombatHitObserver
         }
     }
 
+    // (Meitou drops an observer that throws, and kills would silently stop counting: each is contained and logged - audit H4.)
     public void Died(World world, in CharacterDeath death)
+    {
+        try { DiedCore(world, death); }
+        catch (Exception e) { RadiantQuestsMod.LogException("a death (defeat counting)", e); }
+    }
+
+    void DiedCore(World world, CharacterDeath death)
     {
         if (death.Faction == _data.PlayerFaction) return;
         if (_s.Quests.Count == 0) return;
@@ -168,7 +182,8 @@ public sealed partial class GuildSystem : ICombatHitObserver
                 else if (q.Have >= q.Need) q.Have = q.Need - 1;   // the roster decides, not the data's count
             }
             // (A quest with no time limit keeps none: review 2026-12-01, a big mission got 72 hours after its first defeat.)
-            if (q.Deadline < double.MaxValue) q.Deadline = Math.Min(q.Deadline + _set.KillRefreshHours, world.GameHours + _set.KillHours);
+            // (Never shorter than it was: a day bought at the store survives the next kill - audit M4.)
+            if (q.Deadline < double.MaxValue) q.Deadline = Math.Max(q.Deadline, Math.Min(q.Deadline + _set.KillRefreshHours, world.GameHours + _set.KillHours));
             _dirty = true;
             RadiantQuestsMod.Toast(q.Done ? $"{q.Describe()}: done! Hand it in at a guild clerk." : $"{q.Describe()}: {q.Have}/{q.Need}");
         }

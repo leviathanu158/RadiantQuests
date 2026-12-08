@@ -160,7 +160,7 @@ public abstract class BringItemsQuest : IQuestType
         // The pick window's choice when there is one, else the least worth first (never what is worn).
         int still = Math.Max(1, q.Need - q.Delivered);
         var worths = guild.Picked is { } picked ? guild.Access.TakePicked(world, picked, still)
-            : guild.Access.TakeCarried(world, at, GuildSystem.ClerkReachUnits, Need(guild, q), still);
+            : guild.Access.TakeCarried(world, at, guild.ReachOf(clerk), Need(guild, q), still);
         if (worths.Count == 0)
         {
             RadiantQuestsMod.Toast($"Bring it to the clerk: {q.Describe()} (worn gear must be taken off first; goods stolen from {clerk.FactionName} don't count).");
@@ -764,7 +764,7 @@ public sealed class CourierQuest : IQuestType
             RadiantQuestsMod.Toast($"This parcel is for {q.TargetName}.");
             return false;
         }
-        if (guild.Access.TakeCarried(world, new Vector2(clerk.Position.X, clerk.Position.Z), GuildSystem.ClerkReachUnits, ItemCatalog.ParcelRecord, 1, q.Tag))
+        if (guild.Access.TakeCarried(world, new Vector2(clerk.Position.X, clerk.Position.Z), guild.ReachOf(clerk), ItemCatalog.ParcelRecord, 1, q.Tag))
             return true;
         RadiantQuestsMod.Toast("The one carrying the parcel must hand it over at the clerk.");
         return false;
@@ -874,7 +874,7 @@ public sealed class RecoverQuest : IQuestType
 
     public bool HandIn(World world, GuildSystem guild, Quest q, ClerkInfo clerk)
     {
-        if (guild.Access.TakeCarried(world, new Vector2(clerk.Position.X, clerk.Position.Z), GuildSystem.ClerkReachUnits, q.TargetId, 1, q.Tag))
+        if (guild.Access.TakeCarried(world, new Vector2(clerk.Position.X, clerk.Position.Z), guild.ReachOf(clerk), q.TargetId, 1, q.Tag))
             return true;
         RadiantQuestsMod.Toast($"Bring the recovered {q.TargetName} to the clerk.");
         return false;

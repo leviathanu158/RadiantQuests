@@ -41,7 +41,7 @@ public sealed partial class GuildSystem
     {
         if (_handInView is not { } hv) return;
         // (A quiet check: walking away from the clerk just closes the list, no message.)
-        if (!_s.Quests.Any(x => x.Id == hv.QuestId) || !_clerks.ContainsKey(_handInClerk) || !Access.YoursNear(world, _handInClerk, ClerkReach))
+        if (!_s.Quests.Any(x => x.Id == hv.QuestId) || !_clerks.TryGetValue(_handInClerk, out var hc) || !Access.YoursNear(world, _handInClerk, ReachOf(hc)))
         {
             CloseHandIn();
             return;
@@ -67,7 +67,7 @@ public sealed partial class GuildSystem
         var at = new System.Numerics.Vector2(clerk.Position.X, clerk.Position.Z);
         int least = q.MinWorth > 0 ? (int)Math.Floor(q.MinWorth * ItemQuestKinds.WorthGrace) : 0;
         int refuse = _data.FactionIndex(q.GiverFaction);
-        _handInItems = Access.Offer(world, at, ClerkReach, ItemCat.MembersOf(q.TargetId));
+        _handInItems = Access.Offer(world, at, ReachOf(clerk), ItemCat.MembersOf(q.TargetId));
         var choices = new List<HandInChoice>();
         for (int k = 0; k < _handInItems.Count; k++)
         {

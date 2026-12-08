@@ -10,6 +10,27 @@ most serious claims by hand: those are marked **[checked]**.
 
 Line numbers are as of commit abdb763.
 
+## Progress
+
+**0.24.6 (2026-12-08): plan steps 1-3 done** (they needed no decisions; his go: "Go ahead and continue"). Line numbers below are
+from before these fixes.
+- Step 1, save safety: C1 (a save that can't be read is kept byte for byte and written back on every save; a notice tells the player;
+  the list mends run before the migration; a format number, and data from a newer mod version is treated the same way), C2 (a missing
+  deadline means none; NaN/Infinity read and written safely). This follows the first option of decision 2; it can change if he picks
+  the other.
+- Step 2, containment: H4 (each quest tracked in its own try/catch, a quest that fails 3 times is left alone with a notice; Publish,
+  Ready, the hit/death/trade observers, Catalog.Build and the late hall pass are wrapped), H3/M28 (per-part log throttle with the full
+  exception; Guard logs the stack too; a Towns area split off from Groups; while Groups is off quests are neither paid nor expired, with a notice),
+  M23 (each window drawn in its own try/catch; a failing one closes, the rest stay).
+- Step 3, money and rewards: H1 (hall store, crates, rewards and hand-ins use the hall's own reach; a failed give refunds the rep), H8
+  (Hand in button shows for a partial goods delivery), M4 (a defeat never lowers a deadline, so a bought day stays), M16 (only live
+  reservations count), M17 ("took it" only when a quest was really made), M18 (one pay calculation for the window, the dialogue and the
+  payout), M24 (items that match but can't go are red in the inventory, hover says why), M27 (cancelling the pick window closes the
+  sim's list).
+- Tested: scenario 22/22 PASS on Newrqtest (faction pay skipped that day), mod-check PASS. The UI parts (red cells, dialogue pay) are
+  his to check by eye.
+- Next: steps 4-10 wait for his decisions below (some of step 4 and 5 can go ahead without them).
+
 ---
 
 ## Critical (save corruption, lost progress)
