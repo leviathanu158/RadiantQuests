@@ -14,6 +14,18 @@ namespace RadiantQuests;
 
 public static class Difficulty
 {
+    /// <summary>
+    /// Squad work (his rule, 2026-12-08): each extra character adds this share of enemies (and of pay and rep, which follow the enemies), so a
+    /// squad makes a job easier but earns less per head. Was one-to-one (a squad of 2 met twice the enemies).
+    /// </summary>
+    public const double SquadStep = 0.15;
+
+    /// <summary>How much a job grows for a party of <paramref name="party"/>: 1 + 15% per extra character.</summary>
+    public static double SquadGrowth(int party) => 1 + SquadStep * Math.Max(0, party - 1);
+
+    /// <summary>A group of <paramref name="was"/> grown for the party (rounded, at most <paramref name="most"/>, never smaller).</summary>
+    public static int SquadSize(int was, int party, int most) => Math.Max(was, Math.Min((int)Math.Round(was * SquadGrowth(party)), most));
+
     /// <summary>The score where each rank starts: D, C, B, A, S and SS (below the first is E).</summary>
     public static readonly double[] Lines = [200, 1500, 4000, 15000, 40000, 140000];
 

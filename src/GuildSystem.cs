@@ -297,6 +297,14 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                                 RadiantQuestsMod.Log($"raid target: {t.Site.Name.Trim()} ({t.Enemy}) {t.Defenders} defenders, rank {Ranks.Name(Difficulty.RankOf(t.Score))}, {(t.Occupy is null ? "raid only" : "occupy: " + t.Occupy)}{(t.Outmatched ? ", OUTMATCHED" : "")}, {Vector2.Distance(t.Site.At, new Vector2(trClerk.Position.X, trClerk.Position.Z)):0} away");
                         break;
                     case TestRecruitCmd tr: RadiantQuestsMod.Log($"test recruit: {Access.TestRecruit(world, Math.Clamp(tr.Count, 1, 12))} joined your squad"); break;
+                    case TestSquadSizeCmd tz:
+                    {
+                        // At least that many of yours (squad quests need 2+): recruits only what is missing.
+                        int have = Access.TestYoursCount(world), want = Math.Clamp(tz.Count, 1, 12);
+                        int made = have < want ? Access.TestRecruit(world, want - have) : 0;
+                        RadiantQuestsMod.Log($"test squad size: had {have}, {made} joined, now {have + made}");
+                        break;
+                    }
                     case TestOfferCmd to: TestOffer(world, to.Clerk, to.Kind, to.Rank, to.Take, to.Filter, to.Squad); break;
                     case TestGiveItem tg:
                         if (_s.Quests.FirstOrDefault(x => x.Id == tg.QuestId) is { } gq
@@ -334,6 +342,14 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                                 + $"; progress {cr.Progress:0}/{cr.StartDist:0} next roll {cr.NextRoll:0} ambushes {cr.Ambushes} chasing {cr.AmbushSince >= 0} stolen {cr.StolenSince:0.00}"
                                 + $"; group {(amb is null ? "none" : $"{amb.Id} at {amb.At.X:0},{amb.At.Y:0} standing {amb.Standing}/{amb.Size} loaded {Access.Loaded(world, amb.Id)} held {world.Platoons.Find(amb.Id)?.Held} members {members}")}");
                         }
+                        break;
+                    case TestWanted tw:
+                        if (_s.Quests.FirstOrDefault(x => x.Id == tw.QuestId) is { } wq)
+                            RadiantQuestsMod.Log(wq.WantedLasting == 0 ? $"test wanted #{wq.Id}: not seen yet" + (Access.Groups(world).Where(g => g.Tag == wq.Tag).OrderBy(g => g.Id).FirstOrDefault() is { } wg ? $", group at {wg.At.X:0} {wg.At.Y:0}" : ", no group")
+                                : Access.Captive(world, wq.WantedLasting) is { } wc
+                                    ? $"test wanted #{wq.Id}: c:{wc.Id} at {wc.At.X:0} {wc.At.Y:0} alive {wc.Alive} down {wc.Down} carried {wc.CarriedByYours} jailed {wc.Imprisoned}"
+                                    : $"test wanted #{wq.Id}: gone");
+                        else RadiantQuestsMod.Log($"test wanted #{tw.QuestId}: no such quest");
                         break;
                     case TestAmbush ta2:
                         if (_s.Quests.FirstOrDefault(x => x.Id == ta2.QuestId) is { Kind: ItemQuestKinds.Courier } cq)
@@ -752,8 +768,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             Far = offer.Far,
         };
         // Squad contracts (his design, 2026-11-30): "Alone" only with exactly one of yours at the clerk; "Squad" takes the characters you
-        // chose (selected, standing by the clerk, 2 to 10) and makes the job bigger (more enemies, bigger ambushes): cats per head, rep +25%
-        // per extra character. Your others who fight for it anyway cut the pay.
+        // chose (selected, standing by the clerk, 2 to 10) and makes the job bigger (more enemies, bigger ambushes): +15% per extra character
+        // (Difficulty.SquadGrowth, his rule 2026-12-08: easier but less per head), cats and rep with it. Your others who fight for it anyway cut the pay.
         var here = new Vector2(clerk.Position.X, clerk.Position.Z);
         // (Trials are taken as ever, however many of yours stand by: the bug check of 2026-11-30 found a squad at the clerk could not take one.)
         if (type.Squads && offer.Trial == 0)
@@ -777,8 +793,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                 if (more > 1.001)
                 {
                     q.Cats = (long)Math.Round(q.Cats * more / 10) * 10;
-                    q.Rep = (int)Math.Round(q.Rep * (1 + 0.25 * (party.Count - 1)));
+                    q.Rep = (int)Math.Round(q.Rep * more);   // (rep follows the enemies too, his rule 2026-12-08; was +25% a head)
                 }
+                RadiantQuestsMod.Log($"quest #{q.Id}: taken by a squad of {party.Count}: fight and pay x{more:0.00} ({q.Cats}c {q.Rep}r, score {q.Score:0})");
             }
         }
         // Taken or not, the offer is used up: a cleared board stays cleared until it refreshes.

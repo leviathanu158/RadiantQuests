@@ -36,7 +36,7 @@ public abstract class CountQuest : IQuestType
     {
         if (offer.PlatoonKey != 0 || TargetOf(q) is not { } t) return 1;
         int was = Math.Max(1, q.GroupSize > 0 ? q.GroupSize : q.Need);
-        int size = Math.Min(was * party, Catalog.MostCount);
+        int size = Difficulty.SquadSize(was, party, Catalog.MostCount);
         if (size <= was) return 1;
         q.GroupSize = size;
         q.Need = q.Strays ? size : Keep(size, RadiantQuestsMod.Settings.Copy());
@@ -433,7 +433,7 @@ public sealed class GroupQuest : IQuestType
     {
         if (offer.PlatoonKey != 0 || TargetOf(q.TargetId) is not { } t) return 1;
         int was = Math.Max(1, q.GroupSize);
-        int size = Math.Min(was * party, Catalog.MostCount);
+        int size = Difficulty.SquadSize(was, party, Catalog.MostCount);
         if (size <= was) return 1;
         q.GroupSize = size;
         q.Need = Share(size, RadiantQuestsMod.Settings.Copy());

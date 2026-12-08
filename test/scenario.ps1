@@ -289,6 +289,251 @@ Rq @("reroll") | Out-Null; Start-Sleep 1
 $b1 = Report; $bal1 = if ($b1 -match 'balance (\d+)') { [int]$Matches[1] } else { -1 }
 Check "reroll costs rep and puts up new work" ($bal1 -lt $bal0 -and (GeneralPart $b1) -ne (GeneralPart $b0)) "balance $bal0 -> $bal1"
 
+# 9c. Every quest type, made on purpose (test channel "take"/"squad"), so each one runs whatever today's board offers (his request,
+# 2026-12-08: the scenario had fallen behind the features). Each part goes back to the hall clerk first.
+$standAt = if ($opened -match 'stand at: tp (-?\d+) (-?\d+)') { "$($Matches[1]) $($Matches[2])" } else { "" }
+$clerkId = if ($clerks -match "(?:^|\| )$idx`: [^|]*? id (c:\d+\.\d+)") { $Matches[1] } else { "" }
+# Back to the hall clerk: the clerk list's order changes as places load (a far trip adds reps), so the hall clerk is looked up again, and
+# the hall must have loaded (a long teleport takes a few seconds) before anything is taken there.
+function Home {
+    if ($standAt) { Agent "select --squad" | Out-Null; Agent "tp $standAt" 20 | Out-Null; Agent "camera focus c:0.0" | Out-Null }
+    $t0 = Get-Date
+    do {
+        Run 3
+        $c = Result (Rq @("clerks"))
+        if ($c -match '(\d+): Adventurers[^|]*? at (-?\d+),(-?\d+)') { $script:idx = $Matches[1] }
+        $o = Result (Rq @("open $script:idx"))
+    } while ($o -notmatch 'opened' -and ((Get-Date) - $t0).TotalSeconds -lt 40)
+    Start-Sleep 1
+}
+function QuestIds { @([regex]::Matches((Result (Rq @("quests"))), '#(\d+) ') | ForEach-Object { $_.Groups[1].Value }) }
+function Take([string]$cmd) { $b = QuestIds; Rq @($cmd) | Out-Null; Start-Sleep 1; @(QuestIds | Where-Object { $b -notcontains $_ }) | Select-Object -First 1 }
+function QuestLine([string]$id) { (Result (Rq @("quests"))) -split ' \| ' | Where-Object { $_ -match "^#$id " } | Select-Object -First 1 }
+function Mark { @(Session).Count }
+function LogAfter([int]$m, [string]$pat) {
+    $s = @(Session); if ($s.Count -le $m) { return @() }
+    @($s[$m..($s.Count - 1)] | Select-String -Pattern $pat | ForEach-Object { $_.Line -replace 'mod\s+radiantquests: ', '' })
+}
+function WaitLog([int]$m, [string]$pat, [double]$seconds) {
+    $t0 = Get-Date
+    do { $hit = LogAfter $m $pat | Select-Object -Last 1; if ($hit) { return $hit }; Start-Sleep 1 } while (((Get-Date) - $t0).TotalSeconds -lt $seconds)
+    return $null
+}
+# Goes to a capture quest's group and waits until the mod has seen the wanted man (his area loads, the quest is tracked): the "wanted" line.
+function SeekWanted([string]$id) {
+    $m0 = Mark; Rq @("wanted $id") | Out-Null; $w = WaitLog $m0 "test wanted #$id" 5
+    if ($w -match 'group at (-?\d+) (-?\d+)') {
+        Agent "select --squad" | Out-Null
+        Agent "tp $([int]$Matches[1] + 60) $($Matches[2])" 20 | Out-Null
+        Agent "camera focus c:0.0" | Out-Null
+    }
+    $t0 = Get-Date
+    do { Run 4; $m0 = Mark; Rq @("wanted $id") | Out-Null; $w = WaitLog $m0 "test wanted #$id" 4 } while ($w -notmatch ': c:\d' -and ((Get-Date) - $t0).TotalSeconds -lt 60)
+    return $w
+}
+# Takes the first of the kinds' ranks that has work here; the quest id, or "" (the log says why: "test offer: no ...").
+function TakeAny([string]$verb, [string]$kind, [int[]]$ranks) { foreach ($r in $ranks) { $id = Take "$verb $kind $r"; if ($id) { return $id } }; return "" }
+function FinishAndHandIn([string]$id, [string]$what) {
+    Rq @("finish $id") | Out-Null; Start-Sleep 1
+    $rep0 = Rep
+    Rq @("handin $id") | Out-Null; Start-Sleep 1
+    Check "$what hands in and pays" ((Rep) -gt $rep0) "rep $rep0 -> $(Rep)"
+}
+
+# Dialogue: talk to the hall clerk, "What work", a rank, an offer ("Just me." if asked): the quest is taken (as the window's Accept).
+Home
+Rq @("close") | Out-Null
+if ($clerkId) {
+    $before = QuestIds
+    Agent "select c:0.0" | Out-Null
+    Agent "camera focus $clerkId" | Out-Null
+    Agent "look talk $clerkId" | Out-Null
+    $path = @(); $offerClicked = $false
+    for ($step = 0; $step -lt 8; $step++) {
+        Run 2
+        $tree = Agent "ui-tree"
+        # {i,label,rect,id,screen} per element: the dialogue's reply buttons.
+        $choices = @([regex]::Matches($tree, '"label":"((?:[^"\\]|\\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') | ForEach-Object { [pscustomobject]@{ Label = $_.Groups[1].Value; Id = $_.Groups[2].Value } })
+        if ($choices.Count -eq 0) { continue }
+        $pick = $null
+        if (-not $offerClicked) {
+            $pick = $choices | Where-Object { $_.Label -match '\d cats' } | Select-Object -First 1
+            if ($pick) { $offerClicked = $true }
+            if (-not $pick) { $pick = $choices | Where-Object { $_.Label -match 'Rank \w+ work' } | Select-Object -First 1 }
+            if (-not $pick) { $pick = $choices | Where-Object { $_.Label -match 'What work' } | Select-Object -First 1 }
+        }
+        if (-not $pick) { $pick = $choices | Where-Object { $_.Label -match 'Just me' } | Select-Object -First 1 }
+        if (-not $pick) { break }
+        $path += $pick.Label
+        Agent "ui-click --id $($pick.Id)" | Out-Null
+    }
+    Run 2
+    $new = @(QuestIds | Where-Object { $before -notcontains $_ })
+    Check "dialogue: a quest is taken by talking to the hall clerk" ($new.Count -ge 1) ("clicked: " + ($path -join ' > ') + "; new quests: " + ($new -join ','))
+    Shot "dialogue"
+    # End the talk: a closing reply if there is one (the agent channel has no key presses); walking off ends it too.
+    $tree = Agent "ui-tree"
+    $bye = [regex]::Matches($tree, '"label":"((?:[^"\\]|\\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') | Where-Object { $_.Groups[1].Value -match '(?i)bye|leave|thank|later|that.?s all|nothing' } | Select-Object -Last 1
+    if ($bye) { Agent "ui-click --id $($bye.Groups[2].Value)" | Out-Null }
+    Run 1
+    foreach ($n in $new) { Rq @("abandon $n") | Out-Null }
+} else {
+    Check "dialogue: a quest is taken by talking to the hall clerk" $false "no clerk id in: $clerks"
+}
+
+# Capture: the wanted man is knocked out, carried to the clerk and handed in (laid down first); he is taken away, the quest pays.
+Home
+$m = Mark
+$cap = TakeAny "take" "capture" @(1, 0, 2, 3)
+if (-not $cap) {
+    Check "capture: made" $false ((LogAfter $m 'test offer') -join ' / ')
+} else {
+    Run 6
+    $w = SeekWanted $cap
+    $wanted = if ($w -match ': (c:\d+\.\d+) at') { $Matches[1] } else { "" }
+    Check "capture: the wanted man is there and named" ([bool]$wanted) $w
+    if ($wanted) {
+        Agent "ko 600 --id $wanted" | Out-Null
+        Agent "heal" | Out-Null
+        Run 2
+        Agent "select c:0.0" | Out-Null
+        Agent "carry $wanted" | Out-Null
+        $t0 = Get-Date
+        do { Run 2; $m3 = Mark; Rq @("wanted $cap") | Out-Null; $w = WaitLog $m3 "test wanted #$cap" 4 } while ($w -notmatch 'carried True' -and ((Get-Date) - $t0).TotalSeconds -lt 40)
+        Check "capture: knocked out and carried" ($w -match 'down True' -and $w -match 'carried True') $w
+        Home
+        # The first hand-in has the carrier lay him down; the next goes through.
+        $rep0 = Rep
+        for ($try = 0; $try -lt 4 -and (QuestLine $cap); $try++) { Rq @("handin $cap") | Out-Null; Start-Sleep 1; Run 4 }
+        $m4 = Mark; Rq @("wanted $cap") | Out-Null; $w = WaitLog $m4 "test wanted #$cap" 4
+        Check "capture: handed in at the hall pays, and he is taken away" ((Rep) -gt $rep0 -and -not (QuestLine $cap)) "rep $rep0 -> $(Rep); after: $w"
+    }
+    if (QuestLine $cap) { Rq @("abandon $cap") | Out-Null; Start-Sleep 1 }
+}
+
+# Capture rule (his decision 6, 2026-12-08): killing the wanted man fails the quest. EXPECTED TO FAIL until audit finding M2 is fixed.
+Home
+$m = Mark
+$cap2 = TakeAny "take" "capture" @(1, 0, 2, 3)
+if ($cap2) {
+    Run 6
+    $w = SeekWanted $cap2
+    $wanted = if ($w -match ': (c:\d+\.\d+) at') { $Matches[1] } else { "" }
+    if ($wanted) {
+        $rep0 = Rep
+        Agent "select c:0.0" | Out-Null
+        Agent "order attack $wanted" | Out-Null
+        Agent "kill --id $wanted" | Out-Null
+        Run 6
+        $fail = LogAfter $m 'message: .*(is dead|quest failed|Called off)' | Select-Object -Last 1
+        Check "capture: killing the wanted man fails the quest (his rule; known bug M2 until fixed)" ($fail -match 'failed' -and -not (QuestLine $cap2)) "$fail; rep $rep0 -> $(Rep)"
+    } else { Check "capture: killing the wanted man fails the quest (skipped: he was not found)" $true $w }
+    if (QuestLine $cap2) { Rq @("abandon $cap2") | Out-Null; Start-Sleep 1 }
+}
+
+# Group quest, made (5c only runs when the board has one): its own real group, finishing it pays.
+Home
+$m = Mark
+$gq2 = TakeAny "take" "group" @(0, 1, 2, 3, 4)
+if ($gq2) {
+    Run 6
+    $gt = Result (Rq @("targets"))
+    Check "group quest (made) follows its own group" ($gt -match "#$gq2 [^|]*: 1 groups") $gt
+    FinishAndHandIn $gq2 "group quest (made)"
+} else {
+    Check "group quest (made) (info: no real group near this hall at any rank)" $true ((LogAfter $m 'test offer') -join ' / ')
+}
+
+# Lair, made: an existing camp near the hall; finishing it pays.
+Home
+$m = Mark
+$lq2 = TakeAny "take" "lair" @(0, 1, 2, 3, 4, 5, 6)
+if ($lq2) {
+    Run 6
+    $lt = Result (Rq @("targets"))
+    Check "lair quest (made) is marked at its place" ($lt -match "#$lq2 [^|]*: 1 groups") $lt
+    FinishAndHandIn $lq2 "lair quest (made)"
+} else {
+    Check "lair quest (made) (info: no lair near this hall: see 'lairs')" $true ((Result (Rq @("lairs"))) -replace '(.{300}).*', '$1...')
+}
+
+# Courier: the parcel goes to a named recipient in another town; handed over there, the quest is done and pays.
+Home
+$m = Mark
+$cq = TakeAny "take" "courier" @(0, 1, 2)
+if (-not $cq) {
+    Check "courier: made" $false ((LogAfter $m 'test offer') -join ' / ')
+} else {
+    $cl = QuestLine $cq
+    $town = if ($cl -match 'parcel to .+? in (.+?) \d+/\d+') { $Matches[1].Trim() } else { "" }
+    if ($town) {
+        # The recipient is placed once the parcel nears the town (it has loaded by then).
+        Agent "select --squad" | Out-Null
+        Agent "tp $town" 20 | Out-Null
+        Agent "camera focus c:0.0" | Out-Null
+        $t0 = Get-Date
+        do { Run 4; $rcp = Result (Rq @("recipients")) } while ($rcp -notmatch "#$cq`: " -and ((Get-Date) - $t0).TotalSeconds -lt 60)
+        Check "courier: a recipient is placed at the destination" ($rcp -match "#$cq`: ") "$cl; recipients: $rcp"
+        $rep0 = Rep; $money0 = Money
+        Rq @("deliver $cq arrive") | Out-Null
+        $t0 = Get-Date
+        do { Run 4 } while ((QuestLine $cq) -notmatch 'DONE' -and (QuestLine $cq) -and ((Get-Date) - $t0).TotalSeconds -lt 90)
+        $after = QuestLine $cq
+        if ($after) { Home; Rq @("handin $cq") | Out-Null; Start-Sleep 1; $after = QuestLine $cq }
+        Check "courier: delivered on arrival, done and paid" (-not $after -and ((Rep) -gt $rep0)) "to $town; rep $rep0 -> $(Rep), money $money0 -> $(Money); left: $after"
+    }
+    if (QuestLine $cq) { Rq @("abandon $cq") | Out-Null; Start-Sleep 1 }
+}
+
+# Courier ambush: forced at the next roll; walking toward the destination brings out an ambush group.
+Home
+$m = Mark
+$aq = TakeAny "take" "courier" @(1, 2, 0)
+if ($aq) {
+    $town = if ((QuestLine $aq) -match 'parcel to .+? in (.+?) \d+/\d+') { $Matches[1].Trim() } else { "" }
+    $dest = if ($town -and (Agent "town $town") -match '"x":\s*(-?[\d.]+),\s*"z":\s*(-?[\d.]+)') { [double]$Matches[1], [double]$Matches[2] } else { $null }
+    if ($dest) {
+        Agent "select --squad" | Out-Null
+        Agent "order move $([int]$dest[0]) $([int]$dest[1])" | Out-Null
+    }
+    # Out on the road first (nothing may spawn by the hall), then forced; forced again while a roll found no spot.
+    Run 15
+    $t0 = Get-Date
+    do {
+        $m2 = Mark; Rq @("ambush $aq") | Out-Null
+        Run 8
+        Rq @("courier $aq") | Out-Null; $cl = WaitLog $m2 "test courier #$aq" 4
+    } while ($cl -notmatch 'ambushes [1-9]' -and ((Get-Date) - $t0).TotalSeconds -lt 90)
+    $roll = LogAfter $m 'ambush roll' | Select-Object -Last 1
+    $cl = "$cl; last roll: $roll"
+    Check "courier: a forced ambush comes out on the road" ($cl -match 'ambushes [1-9]' -and $cl -notmatch 'group none') $cl
+    Agent "stop" | Out-Null
+    Rq @("abandon $aq") | Out-Null; Start-Sleep 1
+} else { Check "courier ambush: made" $false ((LogAfter $m 'test offer') -join ' / ') }
+# Squad (LAST: with 2+ of yours at the clerk a solo take is refused, "take it with your squad, or send the others away").
+# Squad: taken by everyone at the clerk, the fight grows and the pay with it (a capture: its group grows with the party).
+# Squad work needs 2+ of yours (his save has one character, 2026-12-08): recruits are added until there are 3, then all go to the clerk.
+$m = Mark
+Rq @("squadsize 3") | Out-Null
+$ss = WaitLog $m 'test squad size' 5
+Check "squad: at least 2 characters for squad work (recruited if missing)" ($ss -match 'now ([2-9]|1\d)') $ss
+Run 2
+Home
+$m = Mark
+$sq = TakeAny "squad" "capture" @(4, 3, 2, 1, 0)
+$sl = LogAfter $m 'taken by a squad of' | Select-Object -Last 1
+if ($sq -and $sl -match 'squad of (\d+): fight and pay x([\d.]+)') {
+    $party = [int]$Matches[1]; $x = [double]$Matches[2]
+    # His rule (2026-12-08): +15% enemies per extra character (rounded; a small group may not grow), pay and rep with them; never one-to-one.
+    $most = 1 + 0.15 * ($party - 1)
+    Check "squad quest: +15% fight and pay per extra character, not one-to-one" ($party -ge 2 -and $x -ge 1 -and $x -le ($most + 0.34)) "$sl (allowed 1 to about x$([math]::Round($most, 2)), rounding up to +0.33)"
+} else {
+    Check "squad quest: more fight and pay for a party" $false "quest '$sq'; $(((LogAfter $m 'test offer') -join ' / '))"
+}
+if ($sq) { Rq @("abandon $sq") | Out-Null; Start-Sleep 1 }
+
+Home
+
 # 9b. A faction representative stands in The Hub (bars have no guild clerks any more; reps give faction work)
 Agent "tp The Hub" 20 | Out-Null
 $t0 = Get-Date

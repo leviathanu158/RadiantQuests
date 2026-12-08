@@ -891,6 +891,9 @@ public sealed record TestFinish(int QuestId) : GuildCommand;
 /// <summary>Test channel: the variety survey (boards of the clerk's town made for <paramref name="Days"/> days, kept nowhere).</summary>
 public sealed record TestVariety(CharacterId Clerk, int Days) : GuildCommand;
 public sealed record TestRecruitCmd(int Count) : GuildCommand;
+
+/// <summary>Test: make sure you have at least Count characters (recruits the missing ones).</summary>
+public sealed record TestSquadSizeCmd(int Count) : GuildCommand;
 public sealed record TestRaidsCmd(CharacterId Clerk) : GuildCommand;
 public sealed record TestOccupyCmd(CharacterId Clerk, string Place) : GuildCommand;
 public sealed record TestRaidAgeCmd(int QuestId, double Hours) : GuildCommand;
@@ -905,6 +908,9 @@ public sealed record TestAmbush(int QuestId) : GuildCommand;
 
 /// <summary>Test channel only: logs a courier quest's parcel, courier and ambush.</summary>
 public sealed record TestCourier(int QuestId) : GuildCommand;
+
+/// <summary>Test: where a capture quest's wanted man is and in what state (log: test wanted).</summary>
+public sealed record TestWanted(int QuestId) : GuildCommand;
 
 /// <summary>Test channel: the groups near your squad whose template or faction name holds the filter, with each animal's age.</summary>
 public sealed record TestHerds(string Filter) : GuildCommand;

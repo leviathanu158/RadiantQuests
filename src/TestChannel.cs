@@ -83,7 +83,7 @@ internal static class TestChannel
         {
             case "clerks":
                 return clerks.Count == 0 ? "none loaded" : string.Join(" | ", clerks.Select((c, i) =>
-                    $"{i}: {(c.Rep ? $"REP {c.Name} for " : "")}{c.FactionName} / {c.TownName} (site {c.Site}) at {c.Position.X:0},{c.Position.Z:0}"));
+                    $"{i}: {(c.Rep ? $"REP {c.Name} for " : "")}{c.FactionName} / {c.TownName} (site {c.Site}) at {c.Position.X:0},{c.Position.Z:0} id c:{c.Id}"));
             case "open":
                 if (Arg(1) is var n && (n < 0 || n >= clerks.Count)) return "no such clerk";
                 s_openIndex = n;
@@ -223,6 +223,9 @@ internal static class TestChannel
             case "recruit":
                 Send(new TestRecruitCmd(Math.Max(1, Arg(1))) { Tick = tick });
                 return "sent (see log: test recruit)";
+            case "squadsize":
+                Send(new TestSquadSizeCmd(Math.Max(1, Arg(1))) { Tick = tick });
+                return "sent (see log: test squad size)";
             case "repraw":
                 Send(new TestRepRaw(Arg(1)) { Tick = tick });
                 return "sent";
@@ -317,6 +320,9 @@ internal static class TestChannel
             case "hide":
                 Send(new ToggleMarkers(Arg(1)) { Tick = tick });
                 return "sent";
+            case "wanted":
+                Send(new TestWanted(Arg(1)) { Tick = tick });
+                return "sent (see log: test wanted)";
             case "ambush":
                 Send(new TestAmbush(Arg(1)) { Tick = tick });
                 return "sent";

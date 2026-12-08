@@ -35,7 +35,7 @@ public sealed class CaptureQuest : IQuestType
     {
         if (Cat.FindTarget(Catalog.Cull, q.TargetId) is not { } t) return 1;
         int was = Math.Max(1, q.GroupSize);
-        int size = Math.Min(was * party, 8);
+        int size = Difficulty.SquadSize(was, party, 8);
         if (size <= was) return 1;
         q.GroupSize = size;
         q.Score = Catalog.Fight(CountQuest.Unit(t), size) * Harder;

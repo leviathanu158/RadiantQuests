@@ -441,3 +441,17 @@ fits after step 4. Several of those touch the same code as steps 3-6.
 6. **Capture:** should killing the wanted man fail the quest (as the file header says) or stay a free call-off?
 7. **Determinism work for multiplayer (step 9):** now, or later?
 8. **The duplicated "I'm looking for guild work" line at halls:** remove it once the dialogue covers hand-ins?
+
+**His answers (2026-12-08):**
+1. Kills MAY count for more than one quest, and anywhere: no change to counting. What matters: spawned groups are always deleted by
+   the deletion rules (check that part of H2/step 7 instead).
+2. Keep option A (as built in 0.24.6): unreadable guild data stays untouched in the save, with a warning.
+3. Hall picks go OUTSIDE the mod folder and are rechecked when the mod list changes (halls must be able to change with the mods).
+   BUT a picks file left behind after the mod is deleted is not acceptable. Solution to find (see the handover).
+4. OK: switch to town ids with a migration; older mod versions needn't read the new format.
+5. Partial delivery: keep as is.
+6. Capture: killing the wanted man FAILS the quest.
+7. Multiplayer determinism: don't worry about it (step 9 dropped, except what costs nothing).
+8. Remove the duplicate "I'm looking for guild work" line once the dialogue can do hand-ins.
+Also (his concern): the scenario test no longer covers enough: dialogue take/hand-in, capture hand-in at the cage master, a bounty on
+a player character, group (squad) quests' raised pay and difficulty, couriers and ambushes, clearing lairs, etc.

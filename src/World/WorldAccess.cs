@@ -1050,6 +1050,16 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         return 0;
     });
 
+    /// <summary>Test channel only: how many living characters you have (every squad).</summary>
+    public int TestYoursCount(World world) => Guard(Area.People, 0, () =>
+    {
+        var table = world.Characters;
+        int n = 0;
+        for (int s = 0; s < table.Next.Length; s++)
+            if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true }) n++;
+        return n;
+    });
+
     #region Big missions (his design, 2026-11-30)
 
     /// <summary>A site's kind, owner (faction string id, "" none) and roughly how many fighters live there (its residents' squads), as it is now.</summary>

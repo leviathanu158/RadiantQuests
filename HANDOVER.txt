@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.24.6)
+RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.24.7)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-08, version 0.24.6 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-08, version 0.24.7 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -381,7 +381,30 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   The faction-pay check was SKIPPED (the day's only faction fight work was a Wipe out whose group could not be found; the accept was
   rightly refused). mod-check PASS (0.24.6, Newrqtest). NOT tested in game: the red "doesn't count" cells and the dialogue pay text (UI:
   he checks), a broken-save load.
-- NEXT: ask him the audit's 8 decisions; steps 4-10 follow (parts of 4 and 5 need no decision).
+- HIS AUDIT ANSWERS (2026-12-08; full list at the end of AUDIT_findings.md): 1 kills may count for several quests anywhere, just
+  make sure spawned groups are always deleted by the deletion rules; 3 hall picks outside the mod folder, rechecked when the mod list
+  changes, but NO leftover file once the mod is deleted; 5 keep partial delivery; 6 killing the capture target FAILS the quest; 7 no
+  multiplayer work; 8 remove the duplicate work line once dialogue hand-ins exist; 2 keep option A (as built); 4 OK to switch to town ids (old
+  mod versions needn't read it).
+  He also found the scenario test too thin (missing: dialogue take/hand-in, capture at the cage master, player bounty, squad quest
+  pay/difficulty, courier + ambush, lairs).
+- 0.24.7 SQUAD RULE CHANGED (his decision 2026-12-08: "taking quests with a group should be easier but technically less efficient"): each
+  extra character adds +15% enemies (Difficulty.SquadGrowth/SquadSize, rounded, caps 8 capture / 15 kill; a small group may not grow),
+  and cats AND rep follow that same factor (rep was +25% a head; enemies were x party size, so 2 people met twice the enemies). Couriers:
+  ambush strength and pay +15% a head (pay was +50%). A log line "quest #N: taken by a squad of P: fight and pay xF" shows it.
+  TESTED (quick.ps1, squad of 2): capture C 5 -> 6 people x1.20 (4060c -> 4870c), hunt 14 -> 15 x1.07, hunt 7 -> 8 x1.14, courier
+  x1.15. Full scenario before it: 35/36 (only the expected capture-kill fail, M2). mod-check PASS. Seen in passing: a squad hunt of
+  Carrion Crawlers logged its scaling but was not taken, and the next quest got the same id #3 (audit M1, failed accept; step 4).
+- TESTING RULE (his, 2026-12-08): the full scenario.ps1 ONLY for a new Meitou version or a drastic mod-wide change; every other change
+  gets a targeted quick.ps1 test of that feature. Running the full check every time wastes his time.
+- TEST KIT GROWN (his request 2026-12-08): scenario.ps1 section 9c makes every quest type on purpose (take/squad) and checks: dialogue
+  take at the hall clerk (agent look talk + ui-click on dialogue/dialogue-choice-N), capture (wanted man found, knocked out with agent ko,
+  carried with agent carry, handed in at the hall, paid), capture kill rule (EXPECTED FAIL until audit M2 is fixed), group and lair
+  quests (made), courier (recipient placed on arrival, delivered, paid), courier ambush (forced out on the road, not at the hall),
+  squad (LAST: with 2+ of yours a solo take is refused; "squadsize 3" recruits up to 3 if missing). New test channel commands:
+  wanted <quest>, squadsize <n>; "clerks" prints each clerk's character id. Home re-finds the hall clerk each time (the clerk list's
+  order changes as places load). NOT scriptable yet: dialogue hand-ins (not built), player bounty (not built; no steal command).
+- NEXT (was): ask him the audit's 8 decisions; steps 4-10 follow (parts of 4 and 5 need no decision).
 - TEST KIT WAS STALE (found 2026-12-08, his concern): scenario/quick/items.ps1 still defaulted to the deleted save rqtestnew and looked
   for Squin's bar clerk; on Newrqtest the squad stood in The Hub, 11000 units from the outpost clerk, so every accept/hand-in failed
   ("Walk one of your characters up to the clerk first") - a script fault, not the mod. Fixed: default Newrqtest, squad teleported to
