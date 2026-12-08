@@ -75,6 +75,8 @@ WHERE WE ARE (2026-12-07, version 0.24.5 on Meitou 0.27.1; 0.24.3 and before pus
 HIS FEEDBACK REPORT 2026-12-07 (C:\Users\there\Downloads\Problems identified for Radiant Quests.txt): see STATE 0.24.4 for what
   is fixed and the questions he was asked; answers decide the next work.
 
+SEE ALSO the FULL AUDIT entry (2026-12-07) below for the current priority list.
+
 OPEN ISSUE (his report, 2026-12-02, he approved nothing yet but clearly wants it fixed):
 - FACTION REPS. He did NOT want reps touched by "halls only". What 0.24.1 changed: before, a town where ScanReps found no rep had its
   barman give that faction's work as a stand-in; now the barman gives nothing, so ONLY rep-less towns lost faction work. Reps themselves
@@ -363,6 +365,20 @@ wandered off or were enslaved); (6) Survey never counts groups the mod brought i
 His questions answered: Holy Nation Outlaws are a guild faction (they run bars); Scavengers are not hostile to most guild factions, so
 no General kill quests (faction-tab only when at war; overrides.json can add them); Hidden Forest is a real region (the map doesn't
 print region names). OPEN (his call): keep region names in rumours or use the nearest town/landmark.
+FULL AUDIT 2026-12-07 (his request; read-only, NO code changed; waiting for his review of the plan):
+- Reports: AUDIT\01_architecture.md (systems, lifecycle, touch points, every external dependency) and AUDIT\02_findings.md (findings
+  by severity with confidence and file:line, design section, what is good, ordered 10-step plan, 8 decisions for him). Five parallel
+  reviewers read every source file against Meitou 0.27.1; the serious claims were re-checked by hand ([checked] in the report).
+- Top items: C1 an unreadable save silently wipes guild progress (next save overwrites); H1 hall store spends rep but gives nothing
+  beyond 300 units; H2 one kill counts for every matching quest (and kills anywhere count); H3 the Groups area switching off pays or
+  cancels camp quests; H4 Track/Publish/Ready/observers/Catalog not contained; H5 hall stability (number reuse, outposts overlapped,
+  picks wiped by installs/updates, quests store town LIST POSITIONS); H6 courier last failsafe uncompletable; H7 replaced camps never
+  detected; H8 partial delivery unreachable in the UI; H9 boards fill a hidden tab (40-60% of offers lost).
+- Plan order: 1 save safety, 2 containment, 3 money/reward bugs, 4 stuck states, 5 boards, 6 hall stability (save-affecting, needs OK),
+  7 kill counting (decision), 8 UI polish, 9 determinism hygiene, 10 cleanup. His feature list (dialogue hand-ins, remembered squad,
+  bounties, layouts, bartender reps) fits after step 4.
+- DO NOT start fixing until he approves; then follow the plan and keep AUDIT\02_findings.md current (mark items done).
+
 STATE 0.24.5 (2026-12-07, his calibration of animal danger + his count caps):
 - #4 ANIMALS ON THE PEOPLE'S SCALE: Catalog.AnimalCurve(raw) = 3.44 x raw^0.628 on AnimalScore (anchored at the garru). His targets
   (fresh character) -> new scores: 1 goat 33 low E; 5 goats ~165 high E; 15 goats 491 mid D; adult garru 762 mid D; swamp turtle 1269
