@@ -130,11 +130,18 @@ public sealed class CaptureQuest : IQuestType
         if (access.Captive(world, q.WantedLasting) is not { } c) return Gone(world, guild, q);
         if (!c.Alive) return Died(world, guild, q);
         int giverIndex = access.FactionIndex(q.GiverFaction);
-        // Locked up and his bounty claimed: turned in at the police (his rule: the bounty only, the quest fails).
-        if (c.Imprisoned && !c.InYourCage && q.Bounty > 0 && !access.WantedBy(world, c.Id, giverIndex))
+        if (c.CarriedByYours) q.WantedCarried = world.Tick;
+        // Locked up: turned in at the police by your side (carried there just now: his rule, the bounty only, the quest fails), or arrested
+        // by others (the giver's guards, slavers: called off, no penalty - audit M3).
+        if (c.Imprisoned && !c.InYourCage && (q.Bounty == 0 || !access.WantedBy(world, c.Id, giverIndex)))
         {
-            RadiantQuestsMod.Toast($"{q.Recipient} was turned in for the bounty. The guild's contract is void.");
-            return TrackResult.Failed;
+            if (Yours(world, q.WantedCarried))
+            {
+                RadiantQuestsMod.Toast($"{q.Recipient} was turned in for the bounty. The guild's contract is void.");
+                return TrackResult.Failed;
+            }
+            RadiantQuestsMod.Toast($"{q.Recipient} was arrested by someone else. Called off, no penalty.");
+            return TrackResult.CallOff;
         }
         // Free and his bounty ran out: it is raised again (it lasts a while per cat in Kenshi).
         if (!c.Imprisoned && q.Bounty > 0 && !access.WantedBy(world, c.Id, giverIndex)) access.AssignBounty(world, c.Id, giverIndex, q.Bounty);
@@ -144,16 +151,20 @@ public sealed class CaptureQuest : IQuestType
     }
 
     /// <summary>He is no longer in the world: killed by your side (failed) or taken by someone else (called off).</summary>
+    /// <summary>Whether your side did something to him (struck him, carried him) within the defeat window.</summary>
+    static bool Yours(World world, long tick) => tick >= 0 && world.Tick - tick <= GuildSystem.DefeatWindowTicks;
+
     static TrackResult Gone(World world, GuildSystem guild, Quest q)
     {
-        if (guild.Fighting(world, q, GuildSystem.DefeatWindowTicks)) return Died(world, guild, q);
+        if (Yours(world, q.WantedHit)) return Died(world, guild, q);
         RadiantQuestsMod.Toast($"Someone else got to {q.Recipient} before you. Called off, no penalty.");
         return TrackResult.CallOff;
     }
 
     static TrackResult Died(World world, GuildSystem guild, Quest q)
     {
-        if (guild.Fighting(world, q, GuildSystem.DefeatWindowTicks))
+        // (Your blow, not a count: Counts is false for him, so the old check never saw your side - audit M2.)
+        if (Yours(world, q.WantedHit))
         {
             RadiantQuestsMod.Toast($"{q.Recipient} is dead. They wanted them alive: the quest failed.");
             return TrackResult.Failed;

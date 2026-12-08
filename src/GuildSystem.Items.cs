@@ -123,7 +123,12 @@ public sealed partial class GuildSystem : ITradeObserver
     }
 
     /// <summary>The faction (index) that owns town <paramref name="site"/> now, or -1.</summary>
-    public int OwnerOf(int site) => site >= 0 && site < _data.Sites.Count && _data.Sites[site].Town.Faction is { } f ? _data.FactionIndex(f) : -1;
+    /// <summary>The owner of site <paramref name="site"/> now (a takeover's version counts: audit H7), as a faction index; -1 none.</summary>
+    public int OwnerOf(int site) => site >= 0 && site < _data.Sites.Count && (_data.Sites[site].Replacement?.Faction ?? _data.Sites[site].Town.Faction) is { } f
+        ? _data.FactionIndex(f) : -1;
+
+    /// <summary>Whether the owner of site <paramref name="site"/> is hostile to you now.</summary>
+    public bool HostileToYou(int site) => OwnerOf(site) is var o && o >= 0 && o != _data.PlayerFaction && Access.Hostile(o, _data.PlayerFaction);
 
     public IEnumerable<SiteInfo> FriendlyTowns()
     {

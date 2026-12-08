@@ -411,7 +411,7 @@ if (-not $cap) {
     if (QuestLine $cap) { Rq @("abandon $cap") | Out-Null; Start-Sleep 1 }
 }
 
-# Capture rule (his decision 6, 2026-12-08): killing the wanted man fails the quest. EXPECTED TO FAIL until audit finding M2 is fixed.
+# Capture rule (his decision 6, 2026-12-08): killing the wanted man fails the quest (fixed in 0.24.8, audit M2).
 Home
 $m = Mark
 $cap2 = TakeAny "take" "capture" @(1, 0, 2, 3)
@@ -423,10 +423,11 @@ if ($cap2) {
         $rep0 = Rep
         Agent "select c:0.0" | Out-Null
         Agent "order attack $wanted" | Out-Null
+        Run 10   # (your blow must land first: the quest notes it, his death after it is yours)
         Agent "kill --id $wanted" | Out-Null
-        Run 6
+        Run 8
         $fail = LogAfter $m 'message: .*(is dead|quest failed|Called off)' | Select-Object -Last 1
-        Check "capture: killing the wanted man fails the quest (his rule; known bug M2 until fixed)" ($fail -match 'failed' -and -not (QuestLine $cap2)) "$fail; rep $rep0 -> $(Rep)"
+        Check "capture: killing the wanted man fails the quest (his rule, decision 6)" ($fail -match 'failed' -and -not (QuestLine $cap2)) "$fail; rep $rep0 -> $(Rep)"
     } else { Check "capture: killing the wanted man fails the quest (skipped: he was not found)" $true $w }
     if (QuestLine $cap2) { Rq @("abandon $cap2") | Out-Null; Start-Sleep 1 }
 }

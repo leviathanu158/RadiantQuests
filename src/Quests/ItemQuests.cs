@@ -516,6 +516,12 @@ public sealed class CourierQuest : IQuestType
             RadiantQuestsMod.Toast($"\"{q.Describe()}\": the town is gone. Called off, no penalty.");
             return TrackResult.CallOff;
         }
+        // The town turned hostile to you (audit M10): nobody there will take it.
+        if (guild.HostileToYou(q.DestSite))
+        {
+            RadiantQuestsMod.Toast($"\"{q.Describe()}\": {dest.Name.Trim()} is hostile to you now. Called off, no penalty.");
+            return TrackResult.CallOff;
+        }
         var parcel = guild.Access.FindTagged(world, q.Tag);
         if (parcel is not { } p)
         {
@@ -560,7 +566,10 @@ public sealed class CourierQuest : IQuestType
         // Done by being near the town only when the clerk takes it; a named recipient's job is done only by handing it to them (his report,
         // 2026-11-29: it showed done when the recipient wandered near, then undone, and his marker vanished).
         // (Done near the town only in the last failsafe: no named recipient and no barman there; then any guild hall takes the parcel.)
-        q.Have = q.Recipient.Length == 0 && guild.TownKeeper(q.DestSite) is null && p.Yours && Vector2.Distance(p.At, dest.At) <= Math.Max(1500, dest.Radius + 500) ? 1 : 0;
+        // Latched (audit H6): once the parcel has reached the town it stays done while it is yours, so walking it to a hall can't undo it.
+        bool lastFailsafe = q.Recipient.Length == 0 && guild.TownKeeper(q.DestSite) is null;
+        bool there = p.Yours && Vector2.Distance(p.At, dest.At) <= Math.Max(1500, dest.Radius + 500);
+        q.Have = lastFailsafe && p.Yours && (there || q.Have >= 1) ? 1 : 0;
         if (p.Yours) Ambush(world, guild, q, p.Holder, p.At, dest.At);
         return TrackResult.Going;
     }

@@ -801,7 +801,16 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         // Taken or not, the offer is used up: a cleared board stays cleared until it refreshes.
         offer.Taken = true;
         _dirty = true;
-        if (!type.Accept(world, this, q, offer, here)) return;
+        // The id is used up before the type sets the quest up (audit M1): a refused set-up may already have tagged or spawned a group under
+        // this id, and the next quest must never inherit it. A refusal gives back what it holds (the type's own End: tags, spawns, items).
+        _s.NextId++;
+        if (!type.Accept(world, this, q, offer, here))
+        {
+            try { type.End(world, this, q); }
+            catch (Exception e) { RadiantQuestsMod.LogException($"quest #{q.Id}: releasing a refused accept", e); }
+            RadiantQuestsMod.Log($"quest #{q.Id}: not taken ({q.Kind}); anything set up for it released");
+            return;
+        }
         q.FullNeed = q.Need;
         if (HasRumours(q) && !IsFight(q))
         {
@@ -810,7 +819,6 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RevealNamed(world);
             RadiantQuestsMod.Detail($"quest #{q.Id} rumour: {q.Rumour}");
         }
-        _s.NextId++;
         _s.Quests.Add(q);
         _lastTrack = long.MinValue / 2;   // its markers at once, not at the next 5 s look
         RadiantQuestsMod.Toast($"Quest taken{(q.General ? "" : $" for {clerk.FactionName}")}: {q.Describe()} ({Ranks.Name(q.Rank)}). "
@@ -830,7 +838,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         if (WrongContact(clerk, !q.General) is { } wrong) { RadiantQuestsMod.Toast(wrong); return; }
         // General work at any guild clerk (his rule, 2026-12-02: any hall or outpost); faction work where it was taken (his rule,
         // 2026-11-24); a courier's parcel at its destination (its type checks).
-        if (!q.General && q.Kind != ItemQuestKinds.Courier && clerk.Site != q.Site)
+        // (Unless that town is no longer the faction's: then any of its representatives takes it - audit M11.)
+        if (!q.General && q.Kind != ItemQuestKinds.Courier && clerk.Site != q.Site && OwnerOf(q.Site) == _data.FactionIndex(q.GiverFaction))
         {
             RadiantQuestsMod.Toast($"Hand this one in at {TownName(q.Site)}, where you took it.");
             return;
@@ -1267,8 +1276,34 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
     {
         // While the world can't be read (an area off after an error) quests can't progress: their time is paused, not run out (audit H3).
         if (WorldAccess.IsOff(WorldAccess.Area.Groups)) return;
+        int guildIndex = _data.FactionIndex(Halls.HallsPhase.FactionId);
+        bool guildHostile = guildIndex >= 0 && Access.Hostile(guildIndex, _data.PlayerFaction);
         foreach (var q in _s.Quests.ToList())
         {
+            // A quest type no longer in the mod (removed in an update): called off once, no penalty (audit M13).
+            if (QuestTypes.Of(q.Kind) is null)
+            {
+                End(world, q);
+                RemoveSpawned(world, q);            // (no type to give back what it held: its groups and items by the tag)
+                Access.RemoveTagged(world, q.Tag);
+                RadiantQuestsMod.Log($"quest #{q.Id}: its kind \"{q.Kind}\" is no longer in the mod; called off");
+                Notices.Post($"\"{q.Describe()}\" is no longer a kind of work the guild gives: called off, no penalty.");
+                continue;
+            }
+            // The guild itself turned hostile to you: its halls won't deal with you, so its own work is called off, no cost (audit M12).
+            if (q.General && guildHostile)
+            {
+                End(world, q);
+                Notices.Post($"The guild is hostile to you now: \"{q.Describe()}\" is called off, no penalty.");
+                continue;
+            }
+            // A faction no longer in the game (its mod was removed): nobody can take its work back; called off, no penalty (audit M11).
+            if (!q.General && _data.FactionIndex(q.GiverFaction) < 0)
+            {
+                End(world, q);
+                Notices.Post($"The faction behind \"{q.Describe()}\" is gone from the game: called off, no penalty.");
+                continue;
+            }
             // A faction that turned hostile to you takes back its quests, with no cost to you.
             if (!q.General && Access.Hostile(_data.FactionIndex(q.GiverFaction), _data.PlayerFaction))
             {

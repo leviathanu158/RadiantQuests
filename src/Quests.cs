@@ -310,6 +310,8 @@ public sealed class Quest
     /// <summary>A capture quest's wanted man (his lasting id, 0 until first seen) and his bounty in cats (0: the quest's word only).</summary>
     public ulong WantedLasting;
     public int Bounty;
+    /// <summary>When your side last struck him, and last carried him (ticks, -1 never): his death or his arrest is yours only then (audit M2, M3).</summary>
+    public long WantedHit = -1, WantedCarried = -1;
     /// <summary>
     /// A big mission (RaidQuest): the rally point, the occupied version ("" raid only), the defending faction, whether it came at random,
     /// launched (the allies came) and when, and since when none of yours is at the place (-1: someone is).
@@ -555,6 +557,8 @@ public sealed class Quest
         h.Add(Rng.StableHash(HuntName));
         h.Add(WantedLasting);
         h.Add(Bounty);
+        h.Add(WantedHit);
+        h.Add(WantedCarried);
         h.Add(RallyX);
         h.Add(RallyZ);
         h.Add(StageX);

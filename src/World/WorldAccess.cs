@@ -30,6 +30,7 @@ public readonly record struct PersonFacts(CharacterId Id, ulong Lasting, int Fac
     int HomeSite = -1, ulong GroupKey = 0);
 
 /// <summary>A place on the map (a town site) as it is now: its current TOWN record (a camp wiped out is replaced by another version).</summary>
+/// <summary>A place: TownId is the TOWN version in place NOW (a takeover or replacement shows; Meitou keeps the place's own id on Town - audit H7).</summary>
 public sealed record SiteInfo(int Index, string TownId, string Name, Vector2 At, float Radius = 0);
 
 /// <summary>One person living at a camp: lasting id, still standing, distance from the camp, distance to the nearest of yours.</summary>
@@ -437,13 +438,13 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
 
     /// <summary>The sites within <paramref name="range"/> of <paramref name="at"/>, as they are now.</summary>
     public List<SiteInfo> SitesNear(Vector2 at, float range) => Guard<List<SiteInfo>>(Area.Groups, [], () =>
-        [.. data.Sites.Select(s => new SiteInfo(s.Index, s.Town.Id, s.Town.Name, new Vector2(s.Position.X, s.Position.Z), s.Town.Radius))
+        [.. data.Sites.Select(s => new SiteInfo(s.Index, s.Replacement?.Id ?? s.Town.Id, s.Town.Name, new Vector2(s.Position.X, s.Position.Z), s.Town.Radius))
             .Where(s => Vector2.Distance(s.At, at) <= range)]);
 
     /// <summary>The site <paramref name="index"/> as it is now, or null.</summary>
     public SiteInfo? Site(int index) => Guard<SiteInfo?>(Area.Groups, null, () =>
         index >= 0 && index < data.Sites.Count && data.Sites[index] is { } s
-            ? new SiteInfo(s.Index, s.Town.Id, s.Town.Name, new Vector2(s.Position.X, s.Position.Z), s.Town.Radius) : null);
+            ? new SiteInfo(s.Index, s.Replacement?.Id ?? s.Town.Id, s.Town.Name, new Vector2(s.Position.X, s.Position.Z), s.Town.Radius) : null);
 
     /// <summary>
     /// The people who live at site <paramref name="index"/> (their squads' home is that site) and are in the world now: lasting id (given here,
@@ -691,7 +692,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     public readonly record struct TaggedItem(CharacterId Holder, Vector2 At, bool Yours, bool HolderAlive, bool OnGround);
 
     /// <summary>
-    /// Finds the item tagged <paramref name="tag"/>: on your characters first, then on anyone in the world, then on the ground. Null when it is
+    /// Finds the item tagged <paramref name="tag"/>: on your characters first, then on anyone in the world, then on the ground, then in containers. Null when it is
     /// nowhere (destroyed, or on someone not in the world now).
     /// </summary>
     public TaggedItem? FindTagged(World world, string tag) => Guard<TaggedItem?>(Area.Items, null, () =>
@@ -710,6 +711,14 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         if (other is not null) return other;
         foreach (var g in world.GroundItems.All)
             if (g.Item.ModTag == tag) return new TaggedItem(CharacterId.None, new Vector2(g.Position.X, g.Position.Z), false, false, true);
+        // In a container (a chest, a storage box, a machine's storage; jail and shop stores too - audit M9): found, not in your hands, so
+        // it is marked where it lies and never counted as lost.
+        foreach (var f in world.Fixtures.All)
+            if (f.Contents is { } box && box.All().Any(i => i.ModTag == tag))
+                return new TaggedItem(CharacterId.None, new Vector2(f.Position.X, f.Position.Z), false, false, false);
+        foreach (var m in world.Machines.All)
+            if (m.Storage is { } store && store.All().Any(i => i.ModTag == tag))
+                return new TaggedItem(CharacterId.None, new Vector2(m.Position.X, m.Position.Z), false, false, false);
         return null;
     });
 

@@ -45,6 +45,13 @@ public sealed partial class GuildSystem : ICombatHitObserver
         }
         _hits[hit.Victim] = world.Tick;
         Access.Remember(world, hit.Victim);
+        // A capture's wanted man struck by your side: his death soon after is yours (audit M2; Counts is false for him, he is wanted alive).
+        foreach (var cq in _s.Quests)
+            if (cq.Kind == CaptureQuest.KindId && cq.WantedLasting != 0 && Access.LastingOf(world, hit.Victim) == cq.WantedLasting)
+            {
+                cq.WantedHit = world.Tick;
+                _dirty = true;
+            }
         if (Access.Person(world, hit.Victim) is { } struck) NoteFighter(world, struck, hit.Attacker);
         if (Access.Person(world, hit.Victim) is { } victim)
             foreach (var q in _s.Quests)

@@ -149,7 +149,8 @@ public abstract class CountQuest : IQuestType
         // A real group: tagged for the quest, so it stays marked wherever it wanders.
         if (offer.PlatoonKey != 0 && guild.Access.TagGroup(world, offer.PlatoonKey, q.Tag)) return true;
         var survey = Survey.Of(world, guild.Access, Cat, at, set.TargetRange);
-        int planned = q.GroupSize > 0 ? q.GroupSize : q.Need;
+        // (A real herd that could not be tagged: bring in only what the quest asks for, never the whole herd - audit M14: "Hunt 10 of 28".)
+        int planned = offer.PlatoonKey != 0 ? q.Need : q.GroupSize > 0 ? q.GroupSize : q.Need;
         // Bring a group in. One that came out bigger than the rank (a Meitou that can't cap a spawn) is passed over for another; the last try
         // is kept as it is, its count and pay fitted to it.
         for (int attempt = 0; attempt < 3 && set.SpawnTargets; attempt++)
@@ -445,7 +446,26 @@ public sealed class GroupQuest : IQuestType
     {
         if (offer.PlatoonKey != 0)
         {
-            if (guild.Access.TagGroup(world, offer.PlatoonKey, q.Tag)) return true;
+            if (guild.Access.TagGroup(world, offer.PlatoonKey, q.Tag))
+            {
+                // Fitted to who still stands (audit M5): a group that lost people since the board was made asks only for those left, and
+                // pays for them (it paid only a share before).
+                if (guild.Access.Groups(world).FirstOrDefault(g => g.Tag == q.Tag) is { } real && real.Standing > 0 && real.Standing < q.Need
+                    && TargetOf(q.TargetId) is { } rt)
+                {
+                    double now = Catalog.Fight(CountQuest.Unit(rt), real.Standing);
+                    if (q.Score > 0)
+                    {
+                        q.Cats = (long)Math.Round(q.Cats * Difficulty.CatsAt(now, q.Rank) / Difficulty.CatsAt(q.Score, q.Rank) / 10) * 10;
+                        q.Rep = (int)Math.Round(q.Rep * Difficulty.RepAt(now, q.Rank) / Difficulty.RepAt(q.Score, q.Rank));
+                    }
+                    RadiantQuestsMod.Toast($"Only {real.Standing} of the group are still standing: the quest asks for {real.Standing}, pay {q.Cats} cats.");
+                    q.GroupSize = real.Standing;
+                    q.Need = real.Standing;
+                    q.Score = now;
+                }
+                return true;
+            }
             RadiantQuestsMod.Toast("That group has moved on or been broken since the board was put up. Pick another quest.");
             return false;
         }

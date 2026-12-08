@@ -29,7 +29,25 @@ from before these fixes.
   sim's list).
 - Tested: scenario 22/22 PASS on Newrqtest (faction pay skipped that day), mod-check PASS. The UI parts (red cells, dialogue pay) are
   his to check by eye.
-- Next: steps 4-10 wait for his decisions below (some of step 4 and 5 can go ahead without them).
+
+**0.24.8 (2026-12-08): plan step 4 done** (his go: "Start step 4").
+- M1: the quest id is used up before a type sets the quest up; a refused set-up is released by the type's own End (tags, spawns,
+  items) and logged "not taken ... released". The dialogue's "took it" checks for the quest itself (not the id counter).
+- M2: your blow on the wanted man is noted (Quest.WantedHit); his death within the defeat window (2 min) after it FAILS the quest
+  (his decision 6). M3: jailed soon after your side carried him (Quest.WantedCarried) = turned in by you (fails); jailed by others =
+  called off, no penalty.
+- H6: the courier's last failsafe (no recipient, no keeper) latches done once the parcel reached the town. M10: a courier whose
+  destination turned hostile to you is called off.
+- H7: SiteInfo.TownId and OwnerOf read the version in place now (Replacement), so takeovers/replacements show. A quest saved on a camp
+  that was already replaced is called off once (correct: it is another camp now).
+- M5: a real group that lost people since the board was made is fitted to who still stands (count and pay). M14: a real herd that
+  can't be tagged brings in only what the quest asks for.
+- M9: quest items are also found in containers (fixtures, machine storage), after the ground: marked, never "lost".
+- M11: faction work whose faction left the game is called off; if its town is no longer the faction's, any rep of it takes the hand-in.
+  M12: if the guild itself turns hostile to you, its general work is called off (no penalty, notice). M13: a quest of a kind removed in
+  an update is called off once, its groups and items released.
+- M15: a quest's own camp (Clear, Recover) and its own people are not counted as extra danger.
+- Next: step 5 (boards: H9, M6, M7, M8). All 8 decisions are answered (below). (some of step 4 and 5 can go ahead without them).
 
 ---
 

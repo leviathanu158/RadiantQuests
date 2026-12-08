@@ -333,13 +333,17 @@ public sealed partial class GuildSystem
         if (!o.HasAt || _set.DangerShare <= 0 || o.Rank >= Ranks.Top || _data.PlayerFaction < 0) return o.Rank;
         var at = new Vector2(o.AtX, o.AtZ);
         double danger = 0;
+        // The quest's own camp (a camp to clear, or the camp a stolen item lies in) is the job itself, not extra danger: neither the camp
+        // nor its own people count (audit M15: a Recover offer counted its own camp, +25% and a possible rank raise).
+        int ownSite = o.Kind == LairQuest.KindId ? (int)o.PlatoonKey : o.Kind == ItemQuestKinds.Recover ? o.DestSite : -1;
+        string? ownPeople = ownSite >= 0 && Access.Site(ownSite) is { } os && Cat.Lairs.TryGetValue(os.TownId, out var ol) ? ol.Owner : null;
         foreach (var g in groups)
         {
             if (g.Standing <= 0 || Vector2.Distance(g.At, at) > DangerReach || !Access.Hostile(g.Faction, _data.PlayerFaction)) continue;
             if (IsOwnTarget(o, g)) continue;
+            if (ownPeople is not null && g.FactionId == ownPeople) continue;
             danger += Catalog.Fight(GroupUnit(g), g.Standing);
         }
-        int ownSite = o.Kind == LairQuest.KindId ? (int)o.PlatoonKey : -1;
         foreach (var site in Access.SitesNear(at, DangerReach))
             if (site.Index != ownSite && Cat.Lairs.TryGetValue(site.TownId, out var lair) && HostileCamp(lair))
                 danger += lair.Score;

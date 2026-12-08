@@ -99,7 +99,7 @@ public sealed partial class GuildSystem
             // (Taken = a quest was really made: an offer is crossed off even when its targets can't be brought in - audit M17.)
             int before = g._s.NextId;
             g.Accept(act.World, new AcceptOffer(clerk.Id, site, g._chosenSlot) { Tick = act.World.Tick });
-            g._tookIt = g._s.NextId > before;
+            g._tookIt = g._s.Quests.Any(x => x.Id == before);
             g.Publish(act.World);
         }
         catch (Exception e) { RadiantQuestsMod.LogException("talk: take chosen", e); }
@@ -214,7 +214,7 @@ public sealed partial class GuildSystem
             }
             int before = g._s.NextId;
             g.Accept(act.World, new AcceptOffer(clerk.Id, g.BoardClerk(clerk).Site, offers[k].Slot) { Tick = act.World.Tick });
-            g._tookIt = g._s.NextId > before;   // (a quest was really made - audit M17)
+            g._tookIt = g._s.Quests.Any(x => x.Id == before);   // (a quest was really made - audit M17)
             g.Publish(act.World);
         }
         catch (Exception e) { RadiantQuestsMod.LogException("talk: take offer", e); }
