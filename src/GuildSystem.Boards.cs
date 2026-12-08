@@ -108,7 +108,10 @@ public sealed partial class GuildSystem
         _dirty = true;
     }
 
-    /// <summary>Makes the board's offers for both tabs (replacing the untaken ones).</summary>
+    /// <summary>A guild hall's or outpost's board (General work only); every other is a faction representative's (that faction's work only).</summary>
+    static bool HallBoard(Board board) => board.GiverFaction == Halls.HallsPhase.FactionId;
+
+    /// <summary>Makes the board's offers for the tab its contact shows (replacing the untaken ones).</summary>
     void Fill(World world, Board board, Vector2 at)
     {
         using var timedFill = Perf.Time("board fill");
@@ -121,13 +124,38 @@ public sealed partial class GuildSystem
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var o in board.Offers.Concat(board.FactionOffers).Where(o => o.Taken)) used.Add(KeyOf(o));
         var allGroups = _set.DangerShare > 0 ? Access.Groups(world) : [];
-        bool faction = giver >= 0 && _set.FactionQuests;
+        // Only the tab its contact shows (audit H9; halls only since 0.24): a guild hall's board is General work only, a faction
+        // representative's board that faction's work only (its war work, and the general kinds as its own: below). Both tabs were made and shared quests split 60/40, so 40-60% of them landed on a
+        // tab nobody could see.
+        bool hall = HallBoard(board);
+        bool faction = !hall && giver >= 0 && _set.FactionQuests;
         _boardSite = board.Site;
-        var generalPools = Pools(world, survey, Tab.General, giver, board.GiverFaction, dice, allGroups, board.Site);
+        var generalPools = hall ? Pools(world, survey, Tab.General, giver, board.GiverFaction, dice, allGroups, board.Site) : null;
+        if (generalPools is not null)
+        {
+            // War work first (his rule, 2026-12-08): a job a rep's board already offers this period stays the rep's.
+            var atReps = new HashSet<string>(_s.Boards.Where(b => b.Day == board.Day && !HallBoard(b)).SelectMany(b => b.FactionOffers).Select(KeyOf),
+                StringComparer.Ordinal);
+            foreach (var pool in generalPools) pool.RemoveAll(c => atReps.Contains(KeyOf(c.Offer)));
+        }
         var factionPools = faction ? Pools(world, survey, Tab.Faction, giver, board.GiverFaction, dice, allGroups, board.Site) : null;
+        // A rep also gives the general kinds of work as its faction's own (his rule, 2026-12-08: faction standing can grow without a war),
+        // never a job a guild hall's board already shows this period (the same target or group). Its war work comes first (his rule): kept
+        // even when a hall shows the same job, and a hall board made later leaves the reps' war work out (below).
+        if (factionPools is not null)
+        {
+            var atHalls = new HashSet<string>(_s.Boards.Where(b => b.Day == board.Day && HallBoard(b)).SelectMany(b => b.Offers).Select(KeyOf),
+                StringComparer.Ordinal);
+            var general = Pools(world, survey, Tab.General, giver, board.GiverFaction, dice, allGroups, board.Site);
+            for (int r = 0; r < factionPools.Length; r++)
+            {
+                var have = new HashSet<string>(factionPools[r].Select(c => KeyOf(c.Offer)), StringComparer.Ordinal);
+                factionPools[r].AddRange(general[r].Where(c => !atHalls.Contains(KeyOf(c.Offer)) && have.Add(KeyOf(c.Offer))));
+            }
+        }
         var notGeneral = new HashSet<string>(StringComparer.Ordinal);
         var notFaction = new HashSet<string>(StringComparer.Ordinal);
-        if (factionPools is not null)
+        if (factionPools is not null && generalPools is not null)
         {
             var inFaction = new HashSet<string>(factionPools.SelectMany(p => p).Select(c => KeyOf(c.Offer)), StringComparer.Ordinal);
             foreach (var key in generalPools.SelectMany(p => p).Select(c => KeyOf(c.Offer)).Where(inFaction.Contains).Distinct().OrderBy(k => k, StringComparer.Ordinal))
@@ -137,7 +165,9 @@ public sealed partial class GuildSystem
         board.FactionOffers = factionPools is not null
             ? MakeTab(world, survey, Tab.Faction, giver, board.GiverFaction, RankWith(board.GiverFaction), dice, used, factionPools, notFaction, brought)
             : [];
-        board.Offers = MakeTab(world, survey, Tab.General, giver, board.GiverFaction, Rank, dice, used, generalPools, notGeneral, brought);
+        board.Offers = generalPools is not null
+            ? MakeTab(world, survey, Tab.General, giver, board.GiverFaction, Rank, dice, used, generalPools, notGeneral, brought)
+            : [];
         RadiantQuestsMod.Detail($"board for {TownName(board.Site)} (period {board.Day}, reroll {board.Rerolls}): {survey.Groups.Count} groups near, "
             + $"{survey.Regions.Count} regions | " + string.Join("; ", board.Offers.Select(o => $"{Ranks.Name(o.Rank)} {o.Describe()}"
                 + $" [score {o.Score:0}{(o.Far > 0 ? $", far {o.Far:0}{(o.HasAt ? " real" : "")}" : "")}{(Math.Abs(o.Age - 1) > 0.01 ? $", mean age {o.Age:0.00}" : "")}]"))
@@ -339,7 +369,8 @@ public sealed partial class GuildSystem
         string? ownPeople = ownSite >= 0 && Access.Site(ownSite) is { } os && Cat.Lairs.TryGetValue(os.TownId, out var ol) ? ol.Owner : null;
         foreach (var g in groups)
         {
-            if (g.Standing <= 0 || Vector2.Distance(g.At, at) > DangerReach || !Access.Hostile(g.Faction, _data.PlayerFaction)) continue;
+            // (A camp's own people are its camp's danger, counted below as the camp: not twice - audit M6.)
+            if (g.Pinned || g.Standing <= 0 || Vector2.Distance(g.At, at) > DangerReach || !Access.Hostile(g.Faction, _data.PlayerFaction)) continue;
             if (IsOwnTarget(o, g)) continue;
             if (ownPeople is not null && g.FactionId == ownPeople) continue;
             danger += Catalog.Fight(GroupUnit(g), g.Standing);

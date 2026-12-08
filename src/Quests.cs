@@ -913,6 +913,9 @@ public sealed record TestAmbush(int QuestId) : GuildCommand;
 /// <summary>Test channel only: logs a courier quest's parcel, courier and ambush.</summary>
 public sealed record TestCourier(int QuestId) : GuildCommand;
 
+/// <summary>Test: the contact's board made afresh (a board kept from before a change holds old work).</summary>
+public sealed record TestNewBoard(CharacterId Clerk) : GuildCommand;
+
 /// <summary>Test: where a capture quest's wanted man is and in what state (log: test wanted).</summary>
 public sealed record TestWanted(int QuestId) : GuildCommand;
 

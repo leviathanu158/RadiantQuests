@@ -320,6 +320,10 @@ internal static class TestChannel
             case "hide":
                 Send(new ToggleMarkers(Arg(1)) { Tick = tick });
                 return "sent";
+            case "newboard":
+                if (s_openIndex < 0 || s_openIndex >= clerks.Count) return "open a clerk first";
+                Send(new TestNewBoard(clerks[s_openIndex].Id) { Tick = tick });
+                return "sent (see log: test new board)";
             case "wanted":
                 Send(new TestWanted(Arg(1)) { Tick = tick });
                 return "sent (see log: test wanted)";

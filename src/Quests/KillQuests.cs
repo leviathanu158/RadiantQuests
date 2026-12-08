@@ -215,7 +215,7 @@ public abstract class CountQuest : IQuestType
         // The quest's groups: its own (tagged) ones wherever they are, and groups of its target within the quest area or near one of yours
         // (you followed them out; any of them counts), nearest the area first.
         var groups = guild.Access.Groups(world)
-            .Where(g => g.Tag == q.Tag || (g.Tag.Length == 0 && Survey.KeysOf(Cat, g).Contains(key)
+            .Where(g => g.Tag == q.Tag || (g.Tag.Length == 0 && !g.Pinned && Survey.KeysOf(Cat, g).Contains(key)
                 && (Vector2.Distance(g.At, anchor) <= set.TargetRange || guild.Access.YoursNearPoint(world, g.At, NearYou))))
             .OrderBy(g => g.Tag == q.Tag ? 0 : 1)
             .ThenBy(g => Vector2.Distance(g.At, anchor))

@@ -127,6 +127,9 @@ public sealed partial class GuildSystem : ITradeObserver
     public int OwnerOf(int site) => site >= 0 && site < _data.Sites.Count && (_data.Sites[site].Replacement?.Faction ?? _data.Sites[site].Town.Faction) is { } f
         ? _data.FactionIndex(f) : -1;
 
+    /// <summary>Whether a running quest is about camp <paramref name="site"/> already (one quest per camp, whichever board offered it - audit M7).</summary>
+    public bool CampTaken(int site) => site >= 0 && _s.Quests.Any(q => q.Lair == site && LairQuest.IsCamp(q));
+
     /// <summary>Whether the owner of site <paramref name="site"/> is hostile to you now.</summary>
     public bool HostileToYou(int site) => OwnerOf(site) is var o && o >= 0 && o != _data.PlayerFaction && Access.Hostile(o, _data.PlayerFaction);
 
@@ -295,7 +298,7 @@ public sealed partial class GuildSystem : ITradeObserver
         // (His rule, 2026-11-30: a real hunt: the real animals wherever they are, the nearest first, far from town or not.)
         // (Never someone's animals: a guild faction's herd or pack beasts, or yours.)
         bool Wild(GroupInfo g) => g.FactionId is not { } fid || _data.FactionIndex(fid) is var fi && fi != _data.PlayerFaction && Array.BinarySearch(_guildFactions, fi) < 0;
-        foreach (var g in Access.Groups(world).Where(g => g.Tag.Length == 0 && g.Standing > 0 && !g.ModSpawned && Wild(g))
+        foreach (var g in Access.Groups(world).Where(g => g.Tag.Length == 0 && g.Standing > 0 && !g.ModSpawned && !g.Pinned && Wild(g))
                      .OrderBy(g => Vector2.Distance(g.At, at)).ThenBy(g => g.Id))
         {
             if (units >= still) break;

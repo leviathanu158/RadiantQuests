@@ -47,7 +47,18 @@ from before these fixes.
   M12: if the guild itself turns hostile to you, its general work is called off (no penalty, notice). M13: a quest of a kind removed in
   an update is called off once, its groups and items released.
 - M15: a quest's own camp (Clear, Recover) and its own people are not counted as extra danger.
-- Next: step 5 (boards: H9, M6, M7, M8). All 8 decisions are answered (below). (some of step 4 and 5 can go ahead without them).
+- Next: step 5 (boards: H9, M6, M7, M8). All 8 decisions are answered (below).
+
+**0.24.9 (2026-12-08): plan step 5 done.** Tested: feature.ps1 -Parts boards (all PASS), lair, group; mod-check PASS.
+- H9: a hall's board makes only General work, a faction rep's board only that faction's work (no 60/40 split onto a hidden tab).
+  His rule (2026-12-08): a rep ALSO gives the general kinds (pests, outlaws, item work) as its own faction work, always (before: only
+  when it had nothing at your rank), so faction standing grows without a war; never a job a hall board shows that period (KeyOf).
+- M6: Meitou's pinned platoons (a town's or camp's own people) are no "real groups": not offered, not followed by kill quests, not
+  extra danger (the camp counts as a camp). A nest's roaming animals stay huntable.
+- M7: a camp with a running Clear/raid quest is not offered again, and a second take is refused.
+- M8: a cleared camp pays your share (defeated by you / roster) unless you did most of it (3 in 4); none of yours: called off.
+- NEW finding (not fixed): boards are kept one per place (Board.Site); two factions' reps in one town would share one board and its
+  giver. Rare (reps are each faction's nearest town), noted for later. (some of step 4 and 5 can go ahead without them).
 
 ---
 

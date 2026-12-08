@@ -343,6 +343,16 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                                 + $"; group {(amb is null ? "none" : $"{amb.Id} at {amb.At.X:0},{amb.At.Y:0} standing {amb.Standing}/{amb.Size} loaded {Access.Loaded(world, amb.Id)} held {world.Platoons.Find(amb.Id)?.Held} members {members}")}");
                         }
                         break;
+                    case TestNewBoard nb:
+                        if (_clerks.TryGetValue(nb.Clerk, out var nbc))
+                        {
+                            var bc = BoardClerk(nbc);
+                            _s.Boards.RemoveAll(b => b.Site == bc.Site);
+                            var nbb = BoardFor(world, bc);
+                            RadiantQuestsMod.Log($"test new board at {TownName(bc.Site)}: {nbb.Offers.Count} general, {nbb.FactionOffers.Count} faction");
+                            _dirty = true;
+                        }
+                        break;
                     case TestWanted tw:
                         if (_s.Quests.FirstOrDefault(x => x.Id == tw.QuestId) is { } wq)
                             RadiantQuestsMod.Log(wq.WantedLasting == 0 ? $"test wanted #{wq.Id}: not seen yet" + (Access.Groups(world).Where(g => g.Tag == wq.Tag).OrderBy(g => g.Id).FirstOrDefault() is { } wg ? $", group at {wg.At.X:0} {wg.At.Y:0}" : ", no group")

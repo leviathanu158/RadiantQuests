@@ -36,7 +36,9 @@ public sealed class Survey
     {
         var s = new Survey(at, range);
         // (Groups the mod brought in are never "real" targets for a board: they belong to a quest, or wait to be cleared away after one.)
-        foreach (var g in wa.Groups(world).Where(g => Vector2.Distance(g.At, at) <= range && !(g.ModSpawned && g.Tag.StartsWith("radiantquests:", StringComparison.Ordinal)))
+        // (Nor a town's or camp's own people: residents are not roaming groups - audit M6.)
+        foreach (var g in wa.Groups(world).Where(g => Vector2.Distance(g.At, at) <= range && !g.Pinned
+                && !(g.ModSpawned && g.Tag.StartsWith("radiantquests:", StringComparison.Ordinal)))
             .OrderBy(g => Vector2.Distance(g.At, at)).ThenBy(g => g.Id))
         {
             s.Groups.Add(g);

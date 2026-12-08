@@ -3,7 +3,7 @@
 # lines like scenario.ps1. Starts the game through quick.ps1 unless -NoStart; quits it at the end unless -KeepOpen.
 #   .\feature.ps1 -Parts capture,capturekill,courier
 #   .\feature.ps1 -Parts squad -NoStart -KeepOpen
-# Parts: dialogue, capture, capturekill, group, lair, courier, ambush, squad (squad recruits up to 3 characters: keep it last).
+# Parts: boards, dialogue, capture, capturekill, group, lair, courier, ambush, squad (squad recruits up to 3 characters: keep it last).
 [CmdletBinding(PositionalBinding = $false)]
 param([string]$Save = "Newrqtest", [string[]]$Parts = @(), [switch]$NoStart, [switch]$KeepOpen)
 $ErrorActionPreference = "Continue"
@@ -81,6 +81,45 @@ Agent "pause" | Out-Null
 Home
 Rq @("rep 6000") | Out-Null; Start-Sleep 1
 $start = Mark
+
+if ($Parts -contains "boards") {
+    # Each contact's board holds only the tab it shows (audit H9): a hall General only, a faction rep its faction's work only.
+    Home
+    $hr = Report
+    $hallFaction = if ($hr -match '; faction board: (.*)$') { $Matches[1].Trim() } else { "" }
+    $hallGeneral = if ($hr -match '; board: (.*?); faction board:') { $Matches[1].Trim() } else { "" }
+    Check "boards: the hall has General work and no faction work" ($hallGeneral.Length -gt 0 -and $hallFaction.Length -eq 0) "general: $($hallGeneral -replace '(.{200}).*', '$1...'); faction: '$hallFaction'"
+    $c = Result (Rq @("clerks"))
+    if ($c -match '(\d+): REP [^|]*') {
+        $ri = $Matches[1]; $who = $Matches[0]
+        # (A board kept in the save from before may hold old work: go to the rep and have new work put up, so this run makes the board.)
+        $ro = Result (Rq @("open $ri"))
+        if ($ro -match 'stand at: tp (-?\d+) (-?\d+)') { Agent "select --squad" | Out-Null; Agent "tp $($Matches[1]) $($Matches[2])" 20 | Out-Null; Agent "camera focus c:0.0" | Out-Null; Run 6 }
+        $c2 = Result (Rq @("clerks"))
+        foreach ($mm in [regex]::Matches($c2, '(\d+): REP [^|]*')) { if ($mm.Value -match [regex]::Escape(($who -replace '^\d+: ', '') -replace ' at .*$', '')) { $ri = $mm.Groups[1].Value } }
+        Rq @("open $ri") | Out-Null; Start-Sleep 1
+        Rq @("newboard") | Out-Null; Start-Sleep 1   # (reps can't reroll: the test channel makes the board afresh)
+        $rr = Report
+        $repFaction = if ($rr -match '; faction board: (.*)$') { $Matches[1].Trim() } else { "" }
+        $repGeneral = if ($rr -match '; board: (.*?); faction board:') { $Matches[1].Trim() } else { "" }
+        Check "boards: a faction rep has faction work and no General tab" ($rr -match '; board: ' -and $repGeneral.Length -eq 0 -and $repFaction.Length -gt 0) "$who; faction: $($repFaction -replace '(.{300}).*', '$1...'); general: '$repGeneral'"
+        # His rule (2026-12-08): the rep also gives the general kinds (pests, outlaws, item work) as its own, none that a hall shows today.
+        $hallKeys = @([regex]::Matches($hallGeneral, '\] \w+ ([^|]+?) \d+c') | ForEach-Object { $_.Groups[1].Value.Trim() })
+        $repJobs = @([regex]::Matches($repFaction, '\] \w+ ([^|]+?) \d+c') | ForEach-Object { $_.Groups[1].Value.Trim() })
+        $generalKinds = @($repJobs | Where-Object { $_ -match '^(Hunt|Bring|Find|Deliver|Recover|Capture|Clear|Defeat a)' })
+        $same = @($repJobs | Where-Object { $hallKeys -contains $_ })
+        $sameGeneral = @($same | Where-Object { $_ -match '^(Hunt|Bring|Find|Deliver|Recover|Capture|Defeat a)' })
+        Check "boards: the rep's work includes general kinds, none the same as the hall's" ($generalKinds.Count -ge 1 -and $sameGeneral.Count -eq 0) "general kinds: $($generalKinds -join '; '); same as hall: $($same -join '; ')"
+        # War work first (his rule): the hall's board made after the rep's leaves the rep's work out, so no job is on both.
+        Home
+        Rq @("newboard") | Out-Null; Start-Sleep 1
+        $hr2 = Report
+        $hall2 = if ($hr2 -match '; board: (.*?); faction board:') { $Matches[1].Trim() } else { "" }
+        $hallJobs2 = @([regex]::Matches($hall2, '\] \w+ ([^|]+?) \d+c') | ForEach-Object { $_.Groups[1].Value.Trim() })
+        $both = @($repJobs | Where-Object { $hallJobs2 -contains $_ })
+        Check "boards: a hall board made after the rep's leaves the rep's work (war first) to the rep" ($hallJobs2.Count -gt 0 -and $both.Count -eq 0) "on both: $($both -join '; ')"
+    } else { Check "boards: a faction rep (info: none loaded)" $true $c }
+}
 
 if ($Parts -contains "dialogue") {
     Home; Rq @("close") | Out-Null

@@ -45,6 +45,7 @@ public sealed class LairQuest : IQuestType
         foreach (var site in near)
         {
             if (!Cat.Lairs.TryGetValue(site.TownId, out var lair) || !Allowed(ctx, lair) || Rank(lair) != rank) continue;
+            if (ctx.Guild.CampTaken(site.Index)) continue;   // (one quest per camp: audit M7)
             var offer = new Offer
             {
                 Kind = Kind, TargetId = lair.Id, TargetName = site.Name.Trim(), Rank = rank, Group = false, GroupSize = lair.Residents,
@@ -80,6 +81,11 @@ public sealed class LairQuest : IQuestType
         if (guild.Access.Site(site) is not { } s || s.TownId != offer.TargetId)
         {
             RadiantQuestsMod.Toast("That place has changed since the board was put up. Pick another quest.");
+            return false;
+        }
+        if (guild.CampTaken(site))
+        {
+            RadiantQuestsMod.Toast("You already have work at that place. Pick another quest.");
             return false;
         }
         q.Lair = site;
@@ -133,14 +139,27 @@ public sealed class LairQuest : IQuestType
         if (q.Done) return TrackResult.Going;
         var site = guild.Access.Site(q.Lair);
         if (site is null || site.TownId != q.TargetId)
-            return q.Hit ? Finish(q) : CallOff(q);   // wiped out or changed hands
+            return q.Hit && q.Have > 0 ? Finish(q) : CallOff(q);   // wiped out or changed hands
         if (Check(world, guild, q)) return Finish(q);
         markers.Add(site.At);
         return TrackResult.Going;
     }
 
+    /// <summary>
+    /// Cleared: paid for your share, as a Wipe-out is (audit M8: one blow and others clearing it paid in full). Most of it yours (three in
+    /// four, the camp's own "most" rule) is the whole job.
+    /// </summary>
     static TrackResult Finish(Quest q)
     {
+        if (q.Rostered && q.Have > 0 && q.Have < Math.Ceiling(q.Need * 0.75))
+        {
+            q.Cats = (long)Math.Round(q.Cats * (double)q.Have / q.Need / 10) * 10;
+            q.Rep = (int)Math.Round(q.Rep * (double)q.Have / q.Need);
+            RadiantQuestsMod.Toast($"{q.Describe()}: the place is cleared; you defeated {q.Have} of {q.Need}, others the rest. Paid for yours. Hand it in at a guild clerk.");
+            q.Need = q.Have;
+            q.FullNeed = q.Have;
+            return TrackResult.Done;
+        }
         q.Have = q.Need;
         RadiantQuestsMod.Toast($"{q.Describe()}: the place is cleared. Hand it in at a guild clerk.");
         return TrackResult.Done;

@@ -23,6 +23,9 @@ public sealed record GroupInfo(int Id, ulong Key, string TemplateId, int Faction
 {
     /// <summary>Where it is walking to (Meitou's squad: its patrol's next point, else the town it travels to; null: it waits).</summary>
     public Vector2? Going { get; init; }
+    /// <summary>A town's or camp's own people (Meitou's pinned platoon: residents, bar squads; they never travel). Never a roaming "real
+    /// group" for a quest: a camp's people are its Clear quest's, and the camp's danger is counted as a camp (audit M6).</summary>
+    public bool Pinned { get; init; }
 }
 
 /// <summary>What the mod needs to know about one person.</summary>
@@ -123,6 +126,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
             list.Add(new GroupInfo(p.Id, p.Key, p.TemplateId, p.Faction, p.Faction >= 0 ? data.FactionId(p.Faction) : null, at, Math.Max(1, p.Size),
                 standing, p.ModTag, p.ModSpawned, animals > 0 ? ages / animals : 1, animals > 0 ? MathF.Sqrt(strength / animals) : 1)
             {
+                Pinned = p.Pinned,
                 Going = p.Point ?? (p.Target >= 0 && p.Target < data.Sites.Count
                     ? new Vector2(data.Sites[p.Target].Position.X, data.Sites[p.Target].Position.Z) : null),
             });

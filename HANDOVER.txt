@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.24.8)
+RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.24.9)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-08, version 0.24.8 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-08, version 0.24.9 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -392,8 +392,26 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   "Progress"). Tested with the new targeted test testeature.ps1 -Parts capture,capturekill,courier,lair: all PASS (killing the
   wanted man now fails the quest, -48 rep). mod-check PASS. feature.ps1 runs only the named parts (dialogue, capture, capturekill,
   group, lair, courier, ambush, squad); use it instead of the full scenario (his rule).
+- REP BOARDS (his rule, 2026-12-08): a faction rep's board = its war work + the general kinds (hunts, outlaws, item work) as its own
+  faction work (pays faction points and relation), never the same job a guild hall board shows that period. Before, general kinds came
+  to reps only when nothing at your rank existed ("faction tab never empty", 2026-11-23; that fallback stays). Faction work still opens
+  at guild rank C (no E/D work at reps). Halls: General work only.
+  WAR WORK FIRST (his rule, 2026-12-08): a rep keeps its war work even when a hall shows the same job; a hall board made after a rep's
+  leaves the reps' work out (Fill: atReps). If the hall's board was made first that period the same camp can show on both until the
+  next period (offers are never pulled off a board already up: slots would shift under an open window); M7 lets only one be taken.
+- AGREED DESIGN, NOT BUILT (2026-12-08, his ideas + mine): HALL OR FACTIONS. A job that fits both a hall board and nearby reps' boards
+  (only commonly hated enemies can: General takes bandits/outlaws and factions hostile to 3 in 4 guild factions; a faction only at war
+  with some never reaches a hall, already) rolls a home each period, order-independent: hall, or "the factions" = EVERY rep board that
+  can offer it (repeats on several rep boards allowed). "Care" = the LARGEST single bounty in the group from that faction (not the sum,
+  not merely having one: most bandits have one): none/<5,000 ~10% to the factions, 10,000 ~35%, 20,000 ~60%, 30,000+ ~80% (settings).
+  Take it at one board and every other board shows it greyed: "You took this from <faction>: abandon it there to take it here" (all
+  kinds, not just camps). His worry: variety of General work. Measure with the test command "variety 20" at the Border Zone outpost
+  before and after, plus a count of jobs moved and why; turn the weights down if hall variety drops. Waiting for his go to build.
 - HIS NEXT CONCERN (2026-12-08): quest VARIETY. He has never seen a Recover quest; real options nearby seem to crowd out other types.
   He wants variety without every type on every board every day (still random and unpredictable).
+  His call: LATER, after the audit. First read of the code (GuildSystem.Boards.cs MakeTab/Pick): real fights around fill a rank first
+  (each slot fights:item = RealFightWeight:1); all five item kinds share ItemShare 0.33 of Pick's turns, courier weighted up
+  (CourierWeight) among them; Recover also needs a lair camp of exactly that rank in reach. So Recover is the rarest by construction.
 - 0.24.7 SQUAD RULE CHANGED (his decision 2026-12-08: "taking quests with a group should be easier but technically less efficient"): each
   extra character adds +15% enemies (Difficulty.SquadGrowth/SquadSize, rounded, caps 8 capture / 15 kill; a small group may not grow),
   and cats AND rep follow that same factor (rep was +25% a head; enemies were x party size, so 2 people met twice the enemies). Couriers:
