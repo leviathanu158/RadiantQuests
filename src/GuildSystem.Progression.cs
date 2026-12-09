@@ -16,9 +16,9 @@ public sealed record RewardChoice(string Key, string Label, string Group);
 
 public sealed partial class GuildSystem
 {
-    /// <summary>The titles, E to SS (his call: wasteland flavour).</summary>
+    /// <summary>The titles, E to SS (his titles, 2026-12-09: replaced the first set).</summary>
     public static readonly string[] Titles =
-        ["Dust Walker", "Sellsword", "Road Hound", "Wasteland Stalker", "Iron Warden", "Scourge of the Sands", "Legend of the Wastes"];
+        ["Rookie", "Drifter", "Outrider", "Sellsword", "Veteran", "Guild Champion", "Living Legend"];   // (his titles, 2026-12-09)
 
     public static string Title(int rank) => Titles[Math.Clamp(rank, 0, Titles.Length - 1)];
 
