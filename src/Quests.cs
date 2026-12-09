@@ -625,6 +625,11 @@ public sealed class GuildState
     /// <summary>Groups the mod brought in, by platoon key: the game hour of their last defeat (they leave some hours after it).</summary>
     public Dictionary<ulong, double> SpawnDefeats = [];
     /// <summary>
+    /// Your side's last standing blow on each character struck lately (lasting id -> game hour): saved, so a target hit just before a save
+    /// that falls after the load still counts as yours (audit M36; the live list is by character id, which a load does not keep).
+    /// </summary>
+    public Dictionary<ulong, double> Hits = [];
+    /// <summary>
     /// Brought-in groups to take out of the world at the next cleanup whatever is near (a capture handed in: "taken away"). Removal is only
     /// allowed in the world's slow step, not where a hand-in runs (step 7 of the audit, 2026-12-08: he stayed lying there for hours).
     /// </summary>
@@ -657,6 +662,8 @@ public sealed class GuildState
 
     public void Hash(ref StateHasher h)
     {
+        h.Add(Hits.Count);
+        foreach (var (k, v) in Hits.OrderBy(kv => kv.Key)) { h.Add(k); h.Add(v); }
         h.Add(RemoveNow.Count);
         foreach (var k in RemoveNow) h.Add(k);
         h.Add(Lifetime);

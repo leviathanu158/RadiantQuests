@@ -45,6 +45,7 @@ public sealed partial class GuildSystem : ICombatHitObserver
         }
         _hits[hit.Victim] = world.Tick;
         Access.Remember(world, hit.Victim);
+        if (Access.LastingOf(world, hit.Victim) is var lasting && lasting != 0) _s.Hits[lasting] = world.GameHours;
         // A capture's wanted man struck by your side: his death soon after is yours (audit M2; Counts is false for him, he is wanted alive).
         foreach (var cq in _s.Quests)
             if (cq.Kind == CaptureQuest.KindId && cq.WantedLasting != 0 && Access.LastingOf(world, hit.Victim) == cq.WantedLasting)
@@ -89,6 +90,10 @@ public sealed partial class GuildSystem : ICombatHitObserver
     void CheckDefeats(World world)
     {
         _lastDefeats = world.Tick;
+        // (Characters come back some hundred ticks after a load: the saved blows are matched to them as they appear, for a minute.)
+        if (world.Tick <= _restoreUntil) RestoreHits(world);
+        double window = DefeatWindow * HoursPerTick(world);
+        foreach (var k in _s.Hits.Where(kv => world.GameHours - kv.Value > window).Select(kv => kv.Key).ToList()) _s.Hits.Remove(k);
         if (_hits.Count == 0) return;
         foreach (var (c, tick) in _hits.OrderBy(kv => kv.Key.Slot).ThenBy(kv => kv.Key.Generation).ToList())
         {
@@ -119,6 +124,30 @@ public sealed partial class GuildSystem : ICombatHitObserver
             return;
         }
         if (Access.Person(world, death.Victim) is { } p) Defeat(world, p, tick);
+    }
+
+    /// <summary>Game hours in one tick (Meitou's own clock: 11 game hours to 1200 real seconds at speed 1).</summary>
+    static double HoursPerTick(World world) => world.TickSeconds * 11.0 / 1200.0;
+
+    /// <summary>
+    /// After a load: the blows of the last minutes come back from the save (by lasting id; ticks start again after a load, so their age is
+    /// taken from the game hours) - audit M36.
+    /// </summary>
+    /// <summary>Until when (tick) the saved blows are still being matched after a load (-1: not after a load).</summary>
+    long _restoreUntil = -1;
+
+    void RestoreHits(World world)
+    {
+        int before = _hits.Count;
+        double perTick = HoursPerTick(world), window = DefeatWindow * perTick;
+        foreach (var (lasting, hours) in _s.Hits.OrderBy(kv => kv.Key))
+        {
+            double ago = world.GameHours - hours;
+            if (ago < 0 || ago > window) continue;
+            var c = world.LastingIds.Find(new LastingId(lasting));
+            if (!c.IsNone && !_hits.ContainsKey(c)) _hits[c] = world.Tick - (long)Math.Round(ago / perTick);
+        }
+        if (_hits.Count > before) RadiantQuestsMod.Log($"recent blows kept from the save: {_hits.Count - before} more");
     }
 
     /// <summary><paramref name="p"/> is defeated by your side (last standing blow at <paramref name="hitTick"/>): counts once per quest it matches.</summary>

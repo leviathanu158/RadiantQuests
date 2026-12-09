@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.25.4)
+RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.25.5)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-08, version 0.25.4 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-08, version 0.25.5 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -422,8 +422,11 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   HIS CALL (2026-12-08): LEAVE AS IS (the 10% base share applies to animals and item work too; reps keep some of each).
 - H5c CHECKED 2026-12-08 on a save copy (C:\Kenshi_Meitou\saveqh5ctest, made for the test, his OK; can be deleted): a moved hall's
   old buildings are NOT brought back by a save (Meitou drops building states whose ids left the level). Not a problem; picks restored.
-- AUDIT STEP 9 SKIPPED (his decision 7: no multiplayer). M36's single-player part (a blow just before a save not counted after the
-  load) was built, then dropped at his word ("such an edge case"). Don't redo it. Next: step 10 (cleanup).
+- 0.25.5 AUDIT STEP 9 SKIPPED (his decision 7: no multiplayer) except M36's single-player part, KEPT at his word ("keep the change,
+  it's just not worth spending a bunch of time testing"): GuildState.Hits (lasting id -> game hour, hashed) saves your side's recent
+  blows; after a load they are matched back to their characters for a minute (_restoreUntil; characters appear ~300 ticks after a
+  load). Seen: the blow written in the save. Not seen: the match after a reload (agent-spawned and guild NPCs made poor targets).
+  mod-check PASS. Next: step 10 (cleanup).
 - 0.25.4 (2026-12-08): AUDIT STEP 8 DONE (interface; built, started once with no errors, mod-check PASS; THE LOOK: HE CHECKS):
   M26 the store, pick, party and side windows keep their place (WindowLayout defaults) and first open beside the guild window; the
   hand-in (pick) window has its own overlay root on UiOverlayLayer.Popup (over the inventory); Esc can't be used (Meitou refuses it

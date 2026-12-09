@@ -477,6 +477,7 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
         // (Each step on its own: a throw here would stop the guild for the whole session - audit H4.)
         Guarded("ready: migrate", MigrateProgression);
         Guarded("ready: occupations", () => HoldOccupations(world));
+        if (fromSave) _restoreUntil = world.Tick + 1800;   // (the saved blows come back once their characters are in the world again)
         Guarded("ready: clerks", () => ScanClerks(world));
         Guarded("ready: publish", () => Publish(world));
         RadiantQuestsMod.Detail($"world ready ({(fromSave ? "save" : "new game")}): {_s.Quests.Count} quests, rep {_s.Lifetime}/{_s.Balance}, "
@@ -2033,6 +2034,7 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
             _s.SeenDefenders = new Dictionary<int, int>(_s.SeenDefenders ?? []);
             _s.SpawnDefeats ??= [];
             _s.RemoveNow ??= [];
+            _s.Hits ??= [];
             _s.SpawnChecks ??= [];
             _s.SpawnStrikes = new Dictionary<string, int>(_s.SpawnStrikes ?? [], StringComparer.Ordinal);
             _s.Stores = new Dictionary<string, Store>(_s.Stores ?? [], StringComparer.Ordinal);

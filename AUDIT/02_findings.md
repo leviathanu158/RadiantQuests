@@ -92,8 +92,9 @@ Esc not possible for mods (his call: the x buttons are enough; the guild window'
 against Meitou 0.27.1-nightly.20261208.2; game start with the windows opened: no errors; mod-check PASS. The look: his to check.
 
 **Step 9 (2026-12-08): skipped by his decision 7** (no multiplayer work). The one single-player part (M36: a blow landed just before a
-save, the target falling after the load, is not counted as yours) was built and then dropped at his word: "such an edge case that it's
-not really worth correcting for". Next: step 10 (cleanup).
+save, the target falling after the load, is not counted as yours) is built in 0.25.5 (GuildState.Hits by lasting id and game hour,
+matched back for a minute after a load). His call: keep it, no long test ("if what's implemented should work, leave it"); saving the
+blow was seen in a save file, the reload match was not seen. mod-check PASS. Next: step 10 (cleanup).
 
 - NEW finding (not fixed): boards are kept one per place (Board.Site); two factions' reps in one town would share one board and its
   giver. Rare (reps are each faction's nearest town), noted for later. (some of step 4 and 5 can go ahead without them).
