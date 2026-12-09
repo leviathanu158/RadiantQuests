@@ -36,7 +36,16 @@ public static class WindowLayout
         ["tracker"] = new() { W = 420, H = 230, Font = 1 },
         ["guild"] = new() { W = 940, H = 790 },
         ["journal"] = new() { W = 940, H = 640 },
+        // (The side windows are kept too: before, only the three above were read back, so these always opened centred over the guild
+        // window - audit M26.)
+        ["store"] = new() { W = 620, H = 600 },
+        ["pick"] = new() { W = 460, H = 120 },
+        ["party"] = new() { W = 560, H = 330 },
+        ["guildside"] = new() { W = 520, H = 320 },
     };
+
+    /// <summary>The windows that open beside the guild window the first time (not over it).</summary>
+    static readonly HashSet<string> s_beside = new(StringComparer.Ordinal) { "store", "pick", "party", "guildside" };
 
     static string? Path => RadiantQuestsMod.Context?.Folder is { } folder ? System.IO.Path.Combine(folder, "window-layout.json") : null;
 
@@ -74,6 +83,14 @@ public static class WindowLayout
         {
             w.X = name == "tracker" ? screen.Width - w.W - 12 : (screen.Width - w.W) / 2;
             w.Y = name == "tracker" ? screen.Height * 0.22f : (screen.Height - w.H) / 2;
+            // A side window first opens beside the guild window (right of it where it fits, else left), at its top.
+            if (s_beside.Contains(name) && Get("guild") is { X: >= 0 } guild)
+            {
+                float right = guild.X + guild.W + 8, left = guild.X - w.W - 8;
+                if (right + w.W <= screen.Width) w.X = right;
+                else if (left >= 0) w.X = left;
+                w.Y = guild.Y;
+            }
         }
         w.X = Math.Clamp(w.X, 0, Math.Max(0, screen.Width - Math.Min(w.W, 120)));
         w.Y = Math.Clamp(w.Y, 0, Math.Max(0, screen.Height - 40));

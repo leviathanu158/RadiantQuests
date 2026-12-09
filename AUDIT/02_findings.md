@@ -85,6 +85,12 @@ from before these fixes.
   last fight, out of your sight); failed accepts release theirs (M1); removed quest types release theirs (M13).
 - Tested: feature.ps1 -Parts capture,capturekill all PASS. mod-check PASS.
 
+**0.25.3-0.25.4 (2026-12-08): plan step 8 done.** M20 official paused step (IPausedCommand/Handler, Harmony patch gone); M21 reply
+source pure (menu-row talks end in the frame hook); M22 interface state reset per world; M25 Abandon, New quests and reward picks need a
+second click that shows the cost; M26 side windows kept and opened beside the guild window, the hand-in window above the inventory,
+Esc not possible for mods (his call: the x buttons are enough; the guild window's x closes everything cleanly); L9-L14 fixed. Built
+against Meitou 0.27.1-nightly.20261208.2; game start with the windows opened: no errors; mod-check PASS. The look: his to check.
+
 - NEW finding (not fixed): boards are kept one per place (Board.Site); two factions' reps in one town would share one board and its
   giver. Rare (reps are each faction's nearest town), noted for later. (some of step 4 and 5 can go ahead without them).
 

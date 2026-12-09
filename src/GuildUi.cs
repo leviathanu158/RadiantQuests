@@ -110,6 +110,19 @@ public sealed class GuildUi : IUiExtension
         catch { s_yours = []; }
     }
 
+    /// <summary>Every guild window closes (the journal key uses it; Esc is Meitou's own, and his call 2026-12-08: the x buttons are enough).</summary>
+    internal static void CloseWindows()
+    {
+        if (s_open && s_pickQuest >= 0 && s_pickClosed != s_pickQuest) Send(new CancelHandIn(s_pickQuest) { Tick = Tick });
+        s_open = false;
+        s_journal = false;
+        s_storeOpen = false;
+        s_storeOnly = false;
+        s_partySlot = -1;
+        s_pickClosed = s_pickQuest;
+        s_hint = null;
+    }
+
     /// <summary>The armed button (its action and argument) and until when (host clock): the next click on it within that time does it.</summary>
     static (string Key, long Until) s_armed;
 
@@ -247,7 +260,8 @@ public sealed class GuildUi : IUiExtension
         _toast = r.RegisterStyle("toast", new UiStyle { Background = new(0, 0, 0, 0.72f), Text = gold, TextAlign = "Center" });
         _tracker = r.RegisterStyle("tracker", new UiStyle { Background = new(0, 0, 0, 0.55f) });
 
-        _close = r.RegisterAction("close", _ => { s_open = false; s_partySlot = -1; });
+        // (The guild window's x closes all of it cleanly: an open hand-in list in the game too, the store, the squad picker.)
+        _close = r.RegisterAction("close", _ => CloseWindows());
         // The clerk points you to the faction's representative (his rule, 2026-11-30): who, and a marker on the map for a while.
         _findRep = r.RegisterAction("findrep", a =>
         {
@@ -324,9 +338,10 @@ public sealed class GuildUi : IUiExtension
         });
         _partyToggle = r.RegisterAction("partytoggle", a =>
         {
-            if (!int.TryParse(a.Argument, out int at)) return;
-            var who = YoursBy(GuildSystem.View?.Clerks.GetValueOrDefault(s_clerk)).ElementAtOrDefault(at).Id;
-            if (who.IsNone) return;
+            // (By the character, not the place in the list: someone walking in or out shifted the list - audit L14.)
+            var who = YoursBy(GuildSystem.View?.Clerks.GetValueOrDefault(s_clerk)).Select(y => y.Id).Where(id => id.ToString() == a.Argument)
+                .DefaultIfEmpty(Meitou.Simulation.CharacterId.None).First();
+            if (who.IsNone) return;   // (an empty id is slot 0: a real character - never fall back to it)
             if (!s_party.Remove(who))
             {
                 if (s_party.Count >= GuildSystem.MostParty) { RadiantQuestsMod.Toast($"A squad contract takes at most {GuildSystem.MostParty}."); return; }
@@ -423,6 +438,8 @@ public sealed class GuildUi : IUiExtension
         r.AddDialogueReplies(Replies);
         r.AddMapMarkers(Markers);
         r.Contribute(UiSlots.Overlay, Overlay, order: 50);
+        // The hand-in window over the game's windows (audit M26: it drew under the inventory its items are picked in).
+        r.Contribute(UiSlots.Overlay, PickOverlay, order: 51);
         // No button of its own on the HUD (his rule, 2026-11-23: many mods adding buttons would clutter it): the journal opens with its key
         // (G) or from the quest tracker's title, which shows only while you hold quests.
     }
@@ -476,7 +493,12 @@ public sealed class GuildUi : IUiExtension
     internal static void Close() { s_open = false; s_partySlot = -1; }
 
     /// <summary>Opens or closes the quest journal (the key, the tracker's title).</summary>
-    internal static void ToggleJournal() => s_journal = !s_journal;
+    /// <summary>The journal key: open it (closing the guild window, which hid it - audit L12), or close it.</summary>
+    internal static void ToggleJournal()
+    {
+        if (s_open) { CloseWindows(); s_journal = true; return; }
+        s_journal = !s_journal;
+    }
 
     internal static bool IsOpen => s_open;
 
@@ -604,7 +626,7 @@ public sealed class GuildUi : IUiExtension
             : relation < RadiantQuestsMod.Settings.RepMinRelation
                 ? $"{rep.Name}: \"After what's passed between you and {rep.FactionName}? Mend that first, then we'll talk contracts.\""
                 : null;
-        if (no is not null) { Notices.Post(no); RadiantQuestsMod.Toast(no); return; }
+        if (no is not null) { Notices.Post(no); return; }   // (once: it showed twice, as a notice and a toast - audit L10)
         OpenAt(rep);
     }
 
@@ -679,7 +701,7 @@ public sealed class GuildUi : IUiExtension
                     else Part(root, "guild window", () => Window(f, view), CloseAll);
                     if (s_storeOnly) { }
                     else if (s_partySlot >= 0) Part(root, "squad picker", () => PartyWindow(f, view), () => s_partySlot = -1);
-                    else if (PickShown(view)) Part(root, "hand-in window", () => PickWindow(f, view), () => { s_pickClosed = s_pickQuest; Send(new CancelHandIn(s_pickQuest) { Tick = Tick }); });
+                    else if (PickShown(view)) { }   // (its own overlay root, above the inventory: PickOverlay)
                     else if (s_storeOpen) Part(root, "store window", () => StoreWindow(f, view), () => s_storeOpen = false);
                     else if (view.TrialDue.Length > 0 || view.RewardsDue.Count > 0) Part(root, "trial and rewards window", () => GuildSideWindow(f, view));
                 }
@@ -981,7 +1003,9 @@ public sealed class GuildUi : IUiExtension
         {
             var row = Row($"rq-q{q.Id}", line, _row);
             // General work at any guild clerk; faction work where it was taken; a courier at its destination.
-            bool here = q.Kind == ItemQuestKinds.Courier || q.General || q.Site == s_site;
+            bool atRep = view.Clerks.GetValueOrDefault(s_clerk)?.Rep == true;
+            // (General work at any guild clerk, not at a faction's rep: the button was on there and the hand-in refused - audit L11.)
+            bool here = q.Kind == ItemQuestKinds.Courier || (q.General ? !atRep : q.Site == s_site);
             string state = q.Done ? (here ? "done, hand it in" : $"done, hand it in at {q.Town}") : $"{q.Have}/{q.Need}, {Left(q.HoursLeft)}"
                 + (here ? "" : $", taken in {q.Town}");
             float extra = (q.RumourCost > 0 ? 184 + 110 : 0) + (q.ExtendCost > 0 ? 150 : 0);
@@ -1299,7 +1323,7 @@ public sealed class GuildUi : IUiExtension
                 Placement = new UiPlacement(tile, tile + nameH),
                 Style = on ? _tileOn : _tile,
                 Action = _partyToggle,
-                Argument = i.ToString(),
+                Argument = by[i].Id.ToString(),
                 Pointer = UiPointerEvents.Release,
                 Flow = UiFlow.Absolute,
                 Opacity = on ? 1 : 0.55f,
@@ -1322,6 +1346,23 @@ public sealed class GuildUi : IUiExtension
         if (by.Count == 0) grid.Children.Add(Label("rq-party-none", "None of yours stand by the clerk.", _dim[lv], line));
         body.Children.Add(grid);
         return w;
+    }
+
+    /// <summary>The hand-in window's own overlay root, on the Popup layer (over the game's windows): null while it isn't shown.</summary>
+    UiNode? PickOverlay(UiFrameContext f)
+    {
+        try
+        {
+            if (!s_open || s_storeOnly || s_partySlot >= 0 || GuildSystem.View is not { } view || !view.Clerks.ContainsKey(s_clerk) || !PickShown(view)) return null;
+            var root = new UiNode("rq-pick-root") { Placement = UiPlacement.Fill, Pickable = false, Layer = UiOverlayLayer.Popup };
+            Part(root, "hand-in window", () => PickWindow(f, view), () => { s_pickClosed = s_pickQuest; Send(new CancelHandIn(s_pickQuest) { Tick = Tick }); });
+            return root;
+        }
+        catch (Exception e)
+        {
+            RadiantQuestsMod.LogException("the hand-in window", e);
+            return null;
+        }
     }
 
     UiNode PickWindow(UiFrameContext f, GuildView view)
@@ -1394,7 +1435,7 @@ public sealed class GuildUi : IUiExtension
         var w = Frame("rq-journal", "journal", win, $"Guild quests  -  rank {Ranks.Name(view.Rank)}{(view.Member ? $", {GuildSystem.Title(view.Rank)}" : "")}   ·   {view.Quests.Count} taken", _journal, out var body);
         float headH = Math.Max(32, 30 * s);
         var list = Scroll("rq-j-list", Math.Max(60, win.H - 12 * 2 - headH - 6 - 18 - 6), line + small + 12);
-        if (view.Quests.Count == 0) list.Children.Add(Label("rq-j-none", "No quests. Talk to a bartender (right click > Adventurers' Guild).", _dim[lv], line));
+        if (view.Quests.Count == 0) list.Children.Add(Label("rq-j-none", "No quests. Talk to a Guild Clerk at a guild hall or outpost (right click > Adventurers' Guild).", _dim[lv], line));
         foreach (var q in view.Quests)
         {
             bool rumour = q.Rumour.Length > 0 && !q.Done;
