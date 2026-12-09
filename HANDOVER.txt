@@ -436,6 +436,11 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   7 NEW JOB TYPES: YES to escort (trader/traveller), rescue a prisoner, defend an outpost from a raid. NO to scouting a ruin.
   8 "STARTS A WAR" label: change it to say attacking them turns the faction against you. QUARTERMASTER: keep the general trader stock
     but add guild-themed goods (bandages, food, basic arms) on top.
+- HALLS ACROSS UPDATES (his view 2026-12-09): the one-time move from the redesign is fine. Picks live in the mod folder
+  (leveldata\radiantquests-halls.picks.json), not in the save; if a Workshop update wipes it, the same mod list must give the same
+  halls again (the placer is deterministic: same plan + same mod list = same spots). A player who changes the mod list drastically
+  mid-save is on their own. RULE for future updates: keep setup names and halls.json spots stable; renaming a setup or remaking the spot
+  search moves halls in existing saves - only on purpose, and say so in the patch notes. Still unchecked: whether Steam keeps the file.
 - 0.27.1 (2026-12-09): YARD DRESSING + DOME ROOM (his feedback on the 0.27.0 screenshots: "all look good", but add windmills, outdoor
   storage, small things that make the halls feel alive; one pair of domes too close, their ramps nearly touching). HallDesigns.Plan.Props:
   per look a list of vanilla props (Wind Generator 1999-gamedata.base, Wind Generator II 42188-rebirth, Small Wind Generator
