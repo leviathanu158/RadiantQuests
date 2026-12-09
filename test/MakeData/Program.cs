@@ -199,6 +199,24 @@ if (args.Contains("--pitch"))
     }
     return 0;
 }
+// "--props": base-game outdoor props (wind generators, storage, crates, barrels, fires...) with how often the base game places them and
+// their size, for the halls' dressing. Prints only.
+if (args.Contains("--props"))
+{
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    string root = Path.GetDirectoryName(inst.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
+    var sdb = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(inst));
+    var level = Meitou.Data.World.WorldLevelData.LoadBaseGame(inst);
+    var counts = level.Buildings().Where(b => b.Position.Y > -1000).GroupBy(b => b.BuildingId).ToDictionary(g => g.Key, g => g.Count());
+    var rx = new System.Text.RegularExpressions.Regex("Wind|Generator|Storage|Crate|Barrel|Box|Campfire|Fire|Water|Well|Tank|Stall|Sign|Banner|Rack|Dummy|Lamp|Light|Tent|Shelter|Bench|Table|Junk|Scrap|Outhouse|Trough|Cart|Pole");
+    foreach (var (id, n) in counts.OrderByDescending(kv => kv.Value))
+    {
+        if (sdb.Find(id) is not { } r || !rx.IsMatch(r.Name) || n < (args.Contains("--all") ? 1 : 8)) continue;
+        var f = HallSites.FootprintOf(sdb, root, id);
+        Console.WriteLine($"{n,5}  {r.Name,-36} {id,-26} {f.Max(p => p.X) - f.Min(p => p.X):0} x {f.Max(p => p.Y) - f.Min(p => p.Y):0}  interior:{r.GetBool("is interior")}");
+    }
+    return 0;
+}
 // "--designs <html>": the hall redesign's drafts drawn top-down (HallDesigns). Writes the page only.
 if (args.Contains("--designs"))
 {

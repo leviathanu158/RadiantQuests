@@ -13,11 +13,18 @@ static class HallDesigns
         Bughouse = "3795-TwoStorey.mod", DomeI = "48729-rebirth.mod", DomeIII = "727-gamedata.base", DomeII = "48727-rebirth.mod",
         Watchtower = "4104-D-TwoStorey.mod";
 
+    // Yard dressing (his request 2026-12-09: windmills, outdoor storage, small things that make a hall feel alive; vanilla only).
+    const string WindGen = "1999-gamedata.base", WindGenII = "42188-rebirth.mod", SmallWind = "40636-Newwworld.mod", StoreBoxes = "5193-TwoStorey.mod",
+        StoreMaterials = "2940-gamedata.base", StoreSteel = "2941-gamedata.base", BarrelA = "654-gamedata.base", BarrelB = "869-gamedata.base",
+        Dummy = "1896-gamedata.base", Campfire = "16848-nodes_otto1.mod", Well = "1921-gamedata.base", WaterTower = "1950-gamedata.base",
+        Outhouse = "40560-Newwworld.mod";
+
     /// <summary>A house to fit: building, role, size order is the fitter's (biggest first). Fixed = a set spot (X, Z, Turn) kept as is.</summary>
     public record Want(string Building, string Role, string Interior = "", float X = 0, float Z = 0, float Turn = 0, bool Fixed = false);
 
     /// <summary>A draft: name, the base-game ring it borrows (centre and reach; null = an unwalled outpost), what goes in, a note for him.</summary>
-    public record Plan(string Name, Vector2? Ring, float Reach, Want[] Houses, string Note, int Seed = 1, WallKind? Walls = null, Vector2[]? Shape = null, int GateEdge = 0);
+    public record Plan(string Name, Vector2? Ring, float Reach, Want[] Houses, string Note, int Seed = 1, WallKind? Walls = null, Vector2[]? Shape = null, int GateEdge = 0,
+        string[]? Props = null);
 
     /// <summary>A wall family, laid as the base game lays it (MakeData --pitch, measured from every base-game placement): the long piece and
     /// its step (where the next piece starts, along the piece's own +Z), the short filler and its step, the gate (in line with the wall, its
@@ -42,25 +49,25 @@ static class HallDesigns
         [
             new(LHouse, "Guild hall", Fixed: true), new(OldStormHouse, "Quartermaster", Fixed: true),
             new(SmallShack, "Cages", X: -250, Z: -140, Fixed: true), new(SmallShack, "Barracks", X: 110, Z: -50, Fixed: true),
-        ], "Unchanged: L-House hall and Old Storm House store where the Waystation has them, in its Wall II ring."),
+        ], "Unchanged: L-House hall and Old Storm House store where the Waystation has them, in its Wall II ring.", Props: [StoreBoxes, BarrelA, BarrelB, Dummy, Dummy, Campfire]),
         new("Hall 2: Stone keep", null, 670,
         [ new(Snailhouse, "Guild hall", "Bar"), new(StormHouse, "Quartermaster", "Mechanical Shop"), new(Longhouse, "Barracks", "Barracks"),
           new(SmallShack, "Cages", "Cages"), new(Watchtower, "Watchtower") ],
             "Snailhouse hall, Storm House store, Longhouse barracks, a watchtower, inside a tall Wall IV octagon.",
-            Walls: WallIV, Shape: Poly(8, 630, 22.5f), GateEdge: 6),
+            Walls: WallIV, Shape: Poly(8, 630, 22.5f), GateEdge: 6, Props: [WindGen, WindGen, StoreBoxes, StoreSteel, BarrelA, BarrelA, Dummy, Dummy, Dummy, Campfire]),
         new("Hall 3: Stockade", null, 520,
         [ new(StormHouse, "Guild hall", "Bar"), new(OldStormHouse, "Quartermaster", "Mechanical Shop"), new(Bughouse, "Barracks", "Barracks"),
           new(SmallShack, "Cages", "Cages"), new(Watchtower, "Watchtower") ],
             "Storm House hall, Old Storm House store, Bughouse barracks, a watchtower, inside a scrap-metal pentagon.",
-            Walls: Makeshift, Shape: Poly(5, 490, 90), GateEdge: 2),
+            Walls: Makeshift, Shape: Poly(5, 490, 90), GateEdge: 2, Props: [WindGenII, WindGenII, StoreMaterials, BarrelA, BarrelB, Outhouse, Dummy, Dummy, Campfire]),
         new("Hall 4: Swamp fort", null, 480,
         [ new(SwampDome, "Guild hall", "Bar"), new(SwampStore, "Quartermaster", "Shop"), new(SwampHouse, "Barracks", "Residential"), new(SmallShack, "Cages", "Cages") ],
             "Swamp Dome hall, Swamp Store, Swamp House barracks, inside a round swamp fence (12 sides, a little uneven).",
-            Walls: SwampFence, Shape: [.. Poly(12, 440).Select((v, i) => v * (i % 3 == 0 ? 1.06f : i % 3 == 1 ? 0.95f : 1f))], GateEdge: 9),
+            Walls: SwampFence, Shape: [.. Poly(12, 440).Select((v, i) => v * (i % 3 == 0 ? 1.06f : i % 3 == 1 ? 0.95f : 1f))], GateEdge: 9, Props: [SmallWind, SmallWind, StoreBoxes, BarrelB, BarrelB, Well, Campfire]),
         new("Hall 5: Dome fort", null, 600,
         [ new(DomeI, "Guild hall", "Bar"), new(DomeIII, "Quartermaster", "General Shop"), new(DomeII, "Barracks", "Barracks"), new(SmallShack, "Cages", "Cages") ],
             "Second Empire domes (hall, store, barracks) inside an L-shaped Wall III fort.",
-            Walls: WallIII, Shape: [new(-540, -440), new(540, -440), new(540, 90), new(140, 90), new(140, 460), new(-540, 460)], GateEdge: 1),
+            Walls: WallIII, Shape: [new(-540, -440), new(540, -440), new(540, 90), new(140, 90), new(140, 460), new(-540, 460)], GateEdge: 1, Props: [WindGen, WindGen, WaterTower, StoreBoxes, StoreSteel, Dummy, Dummy, BarrelA]),
     ];
 
     public static readonly Plan[] Outposts =
@@ -68,14 +75,16 @@ static class HallDesigns
         new("Outpost A: Trail post", null, 330,
         [ new(StormHouse, "Clerk", "Residential Small"), new(OldStormHouse, "Quartermaster", "Mechanical Shop"), new(SmallShack, "Cages", "Cages"),
           new(Watchtower, "Watchtower", "Barracks") ],
-            "Storm House clerk, Old Storm House store, cage shack, a watchtower for the guards."),
+            "Storm House clerk, Old Storm House store, cage shack, a watchtower for the guards.", Props: [SmallWind, BarrelA, BarrelB, Campfire, StoreBoxes]),
         new("Outpost B: Swamp post", null, 340,
         [ new(SwampHouse, "Clerk", "Residential"), new(SwampStore, "Quartermaster", "Shop"), new(SmallShack, "Cages", "Cages"), new(Watchtower, "Watchtower", "Barracks") ],
-            "Swamp House clerk, Swamp Store, cage shack, a watchtower for the guards."),
+            "Swamp House clerk, Swamp Store, cage shack, a watchtower for the guards.", Props: [SmallWind, BarrelB, Campfire, StoreMaterials]),
         new("Outpost C: Dome post", null, 380,
         [ new(DomeI, "Clerk", "Outpost"), new(DomeIII, "Quartermaster", "General Shop"), new(SmallShack, "Cages", "Cages"), new(Watchtower, "Watchtower", "Barracks") ],
-            "Second Empire domes (clerk, store), cage shack, a watchtower for the guards."),
+            "Second Empire domes (clerk, store), cage shack, a watchtower for the guards.", Props: [WindGen, BarrelA, Campfire, StoreSteel]),
     ];
+
+    static readonly HashSet<string> Domes = [DomeI, DomeII, DomeIII];
 
     static readonly string[] RingKinds = ["Wall", "Gate", "Fence", "Walkboard", "Ramp", "Connector", "Turret", "Crossbow", "Light", "Searchlight", "Spotlight"];
 
@@ -245,7 +254,9 @@ static class HallDesigns
                         if (!w.Fixed)
                         {
                             if (!box.Corners().All(In)) continue;
-                            if (boxes.Any(o => box.Hits(o, 25))) continue;
+                            // (The domes' entrance ramps reach past their outline: they keep more room - his report 2026-12-09.)
+                            float pad = Domes.Contains(w.Building) ? 35 : 0;
+                            if (boxes.Select((o, i) => (o, i)).Any(x => box.Hits(x.o, 25 + pad + (Domes.Contains(placed[x.i].W.Building) ? 35 : 0)))) continue;
                             if (gate is { } g && box.Corners().Append(box.C).Any(p => Vector2.Distance(p, g) < 130)) continue;
                             if (gateBox is { } gb && box.Hits(gb, 60)) continue;
                         }
@@ -254,9 +265,31 @@ static class HallDesigns
                     if (!done) { ok = false; stuck[w.Role] = stuck.GetValueOrDefault(w.Role) + 1; break; }
                 }
                 if (!ok) continue;
+                // The yard dressing: each beside a random house (40-160 out from it), inside the walls, clear of the rest and the gate; one
+                // that finds no room is left out.
+                // (Also clear of the ring's own pieces - ramps, lights, connectors - and of a borrowed frame's other buildings.)
+                var solid = ring.Where(r => r.Kind != "wall").Select(r => BoxOf(r.Foot, r.At, 2 * MathF.Atan2(r.Turn.Y, r.Turn.W)))
+                    .Concat(vanilla.Select(v => BoxOf(Foot(v.Building), v.At, 2 * MathF.Atan2(v.Q.Y, v.Q.W)))).ToList();
+                foreach (var prop in plan.Props ?? [])
+                {
+                    var pf = Foot(prop);
+                    for (int t = 0; t < 400; t++)
+                    {
+                        var host = placed[rnd.Next(placed.Count)];
+                        var hb = boxes[placed.IndexOf(host)];
+                        float ang = (float)(rnd.NextDouble() * MathF.PI * 2), dist = MathF.Max(hb.Hx, hb.Hz) + 40 + (float)rnd.NextDouble() * 120;
+                        var at = hb.C + new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * dist;
+                        float a = (float)(rnd.NextDouble() * MathF.PI * 2);
+                        var box = BoxOf(pf, at, a);
+                        if (!box.Corners().All(In) || boxes.Any(o => box.Hits(o, 15)) || solid.Any(o => box.Hits(o, 10))) continue;
+                        if (gateBox is { } gb2 && box.Hits(gb2, 40)) continue;
+                        placed.Add((new Want(prop, "Prop"), at, a)); boxes.Add(box);
+                        break;
+                    }
+                }
                 // Score: the smallest gap between houses (roomy is better), a little spread from the centre.
                 float score = 0;
-                var free = placed.Where(p => !p.W.Fixed).ToList();
+                var free = placed.Where(p => !p.W.Fixed && p.W.Role != "Prop").ToList();
                 if (free.Count > 1) score = free.SelectMany((p, i) => free.Skip(i + 1).Select(q => Vector2.Distance(p.At, q.At))).Min();
                 if (score > bestScore) { bestScore = score; best = placed; }
             }
@@ -270,7 +303,7 @@ static class HallDesigns
     {
         string root = Path.GetDirectoryName(install.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
         var db = GameDatabase.Load(LoadOrder.BaseGame(install));
-        string KindOf(string role) => role == "Cages" ? "cage" : role == "Watchtower" ? "tower" : "house";
+        string KindOf(string role) => role == "Cages" ? "cage" : role == "Watchtower" ? "tower" : role == "Prop" ? "prop" : "house";
         var figs = new List<string>();
         foreach (var (plan, ring, best) in FitAll(install, db))
         {

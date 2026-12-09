@@ -109,11 +109,26 @@ static class HallStyles
         string path = Path.Combine(dir, HallPlan.FileName);
         if (HallPlan.Load(path) is not { } plan) { Console.WriteLine($"{path} missing: run with --halls"); return; }
         var (styleLayouts, styles) = Build(install, db);
-        var layouts = plan.Layouts.Where(l => l.Name is "Walled compound" or "Open camp").Concat(styleLayouts).ToList();
+        // (The first hall's compound gets its yard dressing here, from Hall 1's draft: its offsets are the compound's own. Old dressing is
+        // taken off first, so a rerun doesn't add it twice. The open camp keeps its four houses: its houses stand elsewhere.)
+        var hall1 = Hall1Props(install, db);
+        var layouts = plan.Layouts.Where(l => l.Name is "Walled compound" or "Open camp")
+            .Select(l => l.Name == "Walled compound" ? l with { Pieces = [.. l.Pieces.Where(p => p.Name != YardName), .. hall1] } : l)
+            .Concat(styleLayouts).ToList();
         // (No regional looks any more: the faction and region tables are left empty.)
         var updated = plan with { Layouts = layouts, Styles = styles, FactionStyles = null, RegionStyles = null };
         updated.Save(path);
         Console.WriteLine($"{path}: {layouts.Count} setups, {styles.Count} styles");
+    }
+
+    const string YardName = "Guild Yard";
+
+    static List<HallPiece> Hall1Props(GameInstall install, GameDatabase db)
+    {
+        string kenshiRoot = Path.GetDirectoryName(install.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
+        var f = HallDesigns.FitAll(install, db).First(x => x.Plan.Name == HallDesigns.Halls[0].Name);
+        return [.. (f.Houses ?? []).Where(h => h.W.Role == "Prop").Select(h => new HallPiece(h.W.Building, h.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, h.A),
+            YardName, HallPieceKind.House, HallSites.FootprintOf(db, kenshiRoot, h.W.Building), Nudge: 30, Designed: true))];
     }
 
     /// <summary>The new looks' walled halls (the spot search tries them beside the first hall's, so spots that suit them are found too).</summary>
@@ -141,6 +156,7 @@ static class HallStyles
             ("Cages", _) => "Guild Cages",
             ("Barracks", _) => "Guild Barracks",
             ("Watchtower", true) => "Guild Outpost Barracks",
+            ("Prop", _) => YardName,
             _ => "Guild Watchtower",
         };
         List<HallPiece> Houses(HallDesigns.Fitted f, bool outpost, bool walled) =>

@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-09, version 0.27.0)
+RADIANT QUESTS - HANDOVER (updated 2026-12-09, version 0.27.1)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-09, version 0.27.0 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-09, version 0.27.1 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -436,6 +436,15 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   7 NEW JOB TYPES: YES to escort (trader/traveller), rescue a prisoner, defend an outpost from a raid. NO to scouting a ruin.
   8 "STARTS A WAR" label: change it to say attacking them turns the faction against you. QUARTERMASTER: keep the general trader stock
     but add guild-themed goods (bandages, food, basic arms) on top.
+- 0.27.1 (2026-12-09): YARD DRESSING + DOME ROOM (his feedback on the 0.27.0 screenshots: "all look good", but add windmills, outdoor
+  storage, small things that make the halls feel alive; one pair of domes too close, their ramps nearly touching). HallDesigns.Plan.Props:
+  per look a list of vanilla props (Wind Generator 1999-gamedata.base, Wind Generator II 42188-rebirth, Small Wind Generator
+  40636-Newwworld, General Storage Boxes 5193-TwoStorey, Storage: Building Materials 2940 / Steel Bars 2941, Barrel A 654 / B 869,
+  Training Dummy MkIII 1896, Campfire 16848-nodes_otto1, Well 1921, Water Tower 1950, Outhouse 40560), each set 40-160 out from a
+  random house, inside the walls, clear of houses, the gate and the ring's own pieces (one with no room is left out); 4-10 per look.
+  The Waystation compound gets its dressing in HallStyles.UpdatePlan (pieces named "Guild Yard", replaced on each run; the open camp has
+  none). Domes (s-I/II/III) keep 35 more room each (their ramps reach past the outline); other spacing unchanged (he said it was fine).
+  MakeData --props lists the base game's props by use. Shot again in game (design\*.jpg); mod-check PASS, no mod errors.
 - 0.27.0 (2026-12-09): HALL REDESIGN BUILT IN GAME (decision #8; his call: "just build them in game", vanilla assets only, no cannibal
   themes). 5 hall looks x 3: Traders (Waystation compound / open camp, unchanged), Keep (Wall IV octagon), Stockade (makeshift
   pentagon), Swamp (12-sided swamp fence), Dome (L-shaped Wall III). Setups "<look> fort" (walled) and "<look> camp" (same houses, no
