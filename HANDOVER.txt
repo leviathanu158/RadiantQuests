@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.24.9)
+RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.25.0)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-08, version 0.24.9 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-08, version 0.25.0 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -399,14 +399,27 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   WAR WORK FIRST (his rule, 2026-12-08): a rep keeps its war work even when a hall shows the same job; a hall board made after a rep's
   leaves the reps' work out (Fill: atReps). If the hall's board was made first that period the same camp can show on both until the
   next period (offers are never pulled off a board already up: slots would shift under an open window); M7 lets only one be taken.
-- AGREED DESIGN, NOT BUILT (2026-12-08, his ideas + mine): HALL OR FACTIONS. A job that fits both a hall board and nearby reps' boards
+- 0.25.0 BUILT (his go "Build it now"): HALL OR FACTIONS (GuildSystem.Share.cs; settings Faction share of shared work 0.10, ... most
+  wanted 0.80, Bounty factions start caring at 5000, care most at 30000). The design as agreed: A job that fits both a hall board and nearby reps' boards
   (only commonly hated enemies can: General takes bandits/outlaws and factions hostile to 3 in 4 guild factions; a faction only at war
   with some never reaches a hall, already) rolls a home each period, order-independent: hall, or "the factions" = EVERY rep board that
   can offer it (repeats on several rep boards allowed). "Care" = the LARGEST single bounty in the group from that faction (not the sum,
   not merely having one: most bandits have one): none/<5,000 ~10% to the factions, 10,000 ~35%, 20,000 ~60%, 30,000+ ~80% (settings).
   Take it at one board and every other board shows it greyed: "You took this from <faction>: abandon it there to take it here" (all
   kinds, not just camps). His worry: variety of General work. Measure with the test command "variety 20" at the Border Zone outpost
-  before and after, plus a count of jobs moved and why; turn the weights down if hall variety drops. Waiting for his go to build.
+  before and after, plus a count of jobs moved and why; turn the weights down if hall variety drops.
+  Built details: bounties from CHARACTER records (bounty chance/amount/factions, booked under the faction's legal system, as Meitou's
+  SpawnBounties), per squad template; real groups by their template, camps by their residents, brought-in fights by the faction's
+  least-wanted template. Factions that could post a job: owners of towns/villages (game data, not load state) within TargetRange of
+  the job, rank C+. Quest.JobKey (hashed) = KeyOf(offer); TakenAs greys the same job elsewhere (OfferView.Elsewhere, GuildUi "Taken" with
+  a hover hint; dialogue leaves it out); Accept refuses it with "You took this from X: abandon it there to take it here."
+  TESTED: feature.ps1 boards all PASS (rep in The Hub: Dust King Tower, 2 Recovers, Hunt 9 White Wolf; nothing on both). mod-check PASS.
+  VARIETY at the Border Zone outpost, 20 days, rank A (before -> after; different jobs / offers a board):
+    E 69 / 5.1 -> 69 / 5.1, D 65 / 5.3 -> 65 / 5.3 (reps give no E/D work: unchanged)
+    C 74 / 5.2 -> 80 / 5.3 (Dust King Tower was there 20 of 20 days; now with the faction; more kinds; Recover 10 -> 1: camps' Recovers
+      lean to the factions because camp people carry bounties)
+    B 65 / 5.8 -> 56 / 5.3, A 41 / 3.0 -> 34 / 2.7, S 7 -> 4 different (the 10% base share also takes animals and item work)
+  OPEN for him: whether the base share should apply to animals and item work at all (they carry no bounty).
 - HIS NEXT CONCERN (2026-12-08): quest VARIETY. He has never seen a Recover quest; real options nearby seem to crowd out other types.
   He wants variety without every type on every board every day (still random and unpredictable).
   His call: LATER, after the audit. First read of the code (GuildSystem.Boards.cs MakeTab/Pick): real fights around fill a rank first

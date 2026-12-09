@@ -310,6 +310,8 @@ public sealed class Quest
     /// <summary>A capture quest's wanted man (his lasting id, 0 until first seen) and his bounty in cats (0: the quest's word only).</summary>
     public ulong WantedLasting;
     public int Bounty;
+    /// <summary>The board job it was taken as (KeyOf the offer): the same job on another board is greyed while this quest runs.</summary>
+    public string JobKey = "";
     /// <summary>When your side last struck him, and last carried him (ticks, -1 never): his death or his arrest is yours only then (audit M2, M3).</summary>
     public long WantedHit = -1, WantedCarried = -1;
     /// <summary>
@@ -557,6 +559,7 @@ public sealed class Quest
         h.Add(Rng.StableHash(HuntName));
         h.Add(WantedLasting);
         h.Add(Bounty);
+        h.Add(Rng.StableHash(JobKey));
         h.Add(WantedHit);
         h.Add(WantedCarried);
         h.Add(RallyX);

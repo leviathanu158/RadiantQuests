@@ -53,6 +53,8 @@ public sealed record OfferView(int Slot, string Text, int Rank, long Cats, int R
 {
     /// <summary>The offer can be taken "Alone" or "With squad" (squad contracts).</summary>
     public bool Squads { get; init; }
+    /// <summary>Who you took this same job from at another board ("" not taken): shown greyed here (his rule, 2026-12-08).</summary>
+    public string Elsewhere { get; init; } = "";
 }
 
 public sealed record BoardView(int Site, long Day, IReadOnlyList<OfferView> Offers, IReadOnlyList<OfferView> FactionOffers, int RerollCost = 0);
@@ -720,6 +722,12 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         var offer = offers[a.Slot];
         int rank = a.Faction ? RankWith(clerk.Faction) : Rank;
         if (offer.Taken) return;
+        // The same job taken at another board (his rule, 2026-12-08): one at a time.
+        if (TakenAs(offer) is { } other)
+        {
+            RadiantQuestsMod.Toast($"You took this from {GiverName(other)}: abandon it there to take it here.");
+            return;
+        }
         // A faction gives you its own work only once the guild vouches for you (his rule, 2026-11-24).
         if (a.Faction && offer.Rank < _set.FactionFromRank) return;   // from a board made before the rule: never taken
         if (a.Faction && Rank < _set.FactionFromRank)
@@ -754,6 +762,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             Cats = payCats,
             Rep = payRep,
             GiverFaction = clerk.Faction,
+            JobKey = KeyOf(offer),
             Site = clerk.Site,
             General = !a.Faction,
             Deadline = offer.Hours < 0 ? double.MaxValue : world.GameHours + (offer.Hours > 0 ? offer.Hours : _set.KillHours),
@@ -1890,7 +1899,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             string limit = (o.Note.Length > 0 ? $"  ({o.Note})" : "") + (o.Hours < 0 ? "  (no time limit)" : o.Hours > 0 ? $"  ({o.Hours / 24:0.#} days)" : "");
             return new OfferView(o.Slot, o.Describe() + limit, o.Rank, cats,
                 rep, o.Taken, o.Rank > myRank, o.Relation, Difficulty.Band(o.Score, o.Rank))
-                { Squads = QuestTypes.Of(o.Kind)?.Squads == true };
+                { Squads = QuestTypes.Of(o.Kind)?.Squads == true, Elsewhere = !o.Taken && TakenAs(o) is { } other ? GiverName(other) : "" };
         }
         foreach (var b in _s.Boards)
         {

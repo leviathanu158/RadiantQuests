@@ -125,32 +125,34 @@ public sealed partial class GuildSystem
         foreach (var o in board.Offers.Concat(board.FactionOffers).Where(o => o.Taken)) used.Add(KeyOf(o));
         var allGroups = _set.DangerShare > 0 ? Access.Groups(world) : [];
         // Only the tab its contact shows (audit H9; halls only since 0.24): a guild hall's board is General work only, a faction
-        // representative's board that faction's work only (its war work, and the general kinds as its own: below). Both tabs were made and shared quests split 60/40, so 40-60% of them landed on a
-        // tab nobody could see.
+        // representative's board that faction's work only (its war work, and the general kinds as its own: below). Both tabs were made
+        // and shared quests split 60/40, so 40-60% of them landed on a tab nobody could see.
         bool hall = HallBoard(board);
         bool faction = !hall && giver >= 0 && _set.FactionQuests;
         _boardSite = board.Site;
         var generalPools = hall ? Pools(world, survey, Tab.General, giver, board.GiverFaction, dice, allGroups, board.Site) : null;
+        var factionPools = faction ? Pools(world, survey, Tab.Faction, giver, board.GiverFaction, dice, allGroups, board.Site) : null;
+        // Hall or factions (his design, 2026-12-08; GuildSystem.Share.cs): a job both a hall and nearby reps could offer rolls its home once
+        // a period, the same on every board: the hall, or every rep board that can offer it (bounty-weighted). A faction's own war enemies
+        // never reach a hall, so they always stay with the reps.
+        var rolled = new Dictionary<string, bool>(StringComparer.Ordinal);
+        bool Factions(Offer o) => rolled.TryGetValue(KeyOf(o), out bool v) ? v : rolled[KeyOf(o)] = ToFactions(world, o, board.Day, survey.At);
         if (generalPools is not null)
         {
-            // War work first (his rule, 2026-12-08): a job a rep's board already offers this period stays the rep's.
-            var atReps = new HashSet<string>(_s.Boards.Where(b => b.Day == board.Day && !HallBoard(b)).SelectMany(b => b.FactionOffers).Select(KeyOf),
-                StringComparer.Ordinal);
-            foreach (var pool in generalPools) pool.RemoveAll(c => atReps.Contains(KeyOf(c.Offer)));
+            int moved = 0;
+            foreach (var pool in generalPools) moved += pool.RemoveAll(c => Factions(c.Offer));
+            RadiantQuestsMod.Detail($"board for {TownName(board.Site)}: {moved} shared jobs went to the factions today");
         }
-        var factionPools = faction ? Pools(world, survey, Tab.Faction, giver, board.GiverFaction, dice, allGroups, board.Site) : null;
-        // A rep also gives the general kinds of work as its faction's own (his rule, 2026-12-08: faction standing can grow without a war),
-        // never a job a guild hall's board already shows this period (the same target or group). Its war work comes first (his rule): kept
-        // even when a hall shows the same job, and a hall board made later leaves the reps' war work out (below).
         if (factionPools is not null)
         {
-            var atHalls = new HashSet<string>(_s.Boards.Where(b => b.Day == board.Day && HallBoard(b)).SelectMany(b => b.Offers).Select(KeyOf),
-                StringComparer.Ordinal);
+            // The rep's work: its war work, plus the general kinds as its own (his rule: faction standing grows without a war) - but a job a
+            // hall could offer too only when the roll gave it to the factions.
             var general = Pools(world, survey, Tab.General, giver, board.GiverFaction, dice, allGroups, board.Site);
             for (int r = 0; r < factionPools.Length; r++)
             {
+                factionPools[r].RemoveAll(c => HallWork(c.Offer) && !Factions(c.Offer));
                 var have = new HashSet<string>(factionPools[r].Select(c => KeyOf(c.Offer)), StringComparer.Ordinal);
-                factionPools[r].AddRange(general[r].Where(c => !atHalls.Contains(KeyOf(c.Offer)) && have.Add(KeyOf(c.Offer))));
+                factionPools[r].AddRange(general[r].Where(c => (!HallWork(c.Offer) || Factions(c.Offer)) && have.Add(KeyOf(c.Offer))));
             }
         }
         var notGeneral = new HashSet<string>(StringComparer.Ordinal);

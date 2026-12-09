@@ -182,6 +182,22 @@ public sealed class GuildSettings
         Hint = "How much more often item work is a courier job than each other kind of item work. 1: the same; 2: twice as often.")]
     public double CourierWeight { get; set; } = 2;
 
+    [Setting("Faction share of shared work", Min = 0, Max = 1, Step = 0.05, SubGroup = "Boards",
+        Hint = "A job a guild hall and nearby faction reps could all offer goes to the factions this often when nobody there has a notable bounty.")]
+    public double FactionShareBase { get; set; } = 0.10;
+
+    [Setting("Faction share, most wanted", Min = 0, Max = 1, Step = 0.05, SubGroup = "Boards",
+        Hint = "How often such a job goes to the factions when someone in it has a bounty from them at or above the high bounty below.")]
+    public double FactionShareMost { get; set; } = 0.80;
+
+    [Setting("Bounty factions start caring at", Min = 0, Max = 100000, Step = 1000, SubGroup = "Boards",
+        Hint = "A bounty (cats) below this makes no difference to where a shared job goes.")]
+    public int FactionCareLow { get; set; } = 5000;
+
+    [Setting("Bounty factions care most at", Min = 1000, Max = 200000, Step = 1000, SubGroup = "Boards",
+        Hint = "A bounty (cats) at or above this gives a shared job the highest faction share.")]
+    public int FactionCareHigh { get; set; } = 30000;
+
     [Setting("Food in supply quests", Hint = "Supply quests may ask for food and meat. Your squad eats food it carries when hungry, so keep other food on them or an order may be eaten on the way.")]
     public bool SupplyFood { get; set; } = true;
 

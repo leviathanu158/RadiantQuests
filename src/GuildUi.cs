@@ -872,8 +872,21 @@ public sealed class GuildUi : IUiExtension
             var row = Row($"rq-o{o.Slot}", line, _row);
             string pay = o.Rep > 0 ? $"{o.Cats} cats, {o.Rep} rep" + (factionTab ? $" + {o.Rep} points" + (o.Relation > 0 ? $", relations +{o.Relation}" : "") : "") : $"{o.Cats} cats, no rep (below your rank)";
             string band = o.Band.Length > 0 ? $"{o.Band}:  " : "";
-            row.Children.Add(Label($"rq-ot{o.Slot}", $"  {band}{o.Text}   ·   {pay}", _text[lv], line, new UiLength((o.Squads && !o.Locked ? -230 : -130) * s, 1)));
-            if (o.Squads && !o.Locked)
+            bool elsewhere = o.Elsewhere.Length > 0;
+            row.Children.Add(Label($"rq-ot{o.Slot}", $"  {band}{o.Text}   ·   {pay}", elsewhere ? _dim[lv] : _text[lv], line,
+                new UiLength((o.Squads && !o.Locked && !elsewhere ? -230 : -130) * s, 1)));
+            // The same job taken at another board (his rule, 2026-12-08): greyed, saying where (hover).
+            if (elsewhere)
+                row.Children.Add(new UiNode($"rq-oa{o.Slot}", UiNodeKind.Button)
+                {
+                    Placement = new UiPlacement(120 * s, line),
+                    Style = _buttonGrey[lv],
+                    Text = "Taken",
+                    Action = _hint,
+                    Argument = $"You took this from {o.Elsewhere}: abandon it there to take it here.",
+                    Pointer = UiPointerEvents.Hover,
+                });
+            else if (o.Squads && !o.Locked)
             {
                 // Squad contracts (his design, 2026-11-30): two clearly different buttons; "Alone" only with exactly one of yours here.
                 // "Squad...": opens the squad picker (portraits of yours by the clerk; choose 2 to 10).

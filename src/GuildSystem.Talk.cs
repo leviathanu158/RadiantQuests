@@ -58,7 +58,7 @@ public sealed partial class GuildSystem
         var at = BoardClerk(clerk);
         long period = Period(world);
         if (_s.Boards.FirstOrDefault(b => b.Site == at.Site && b.Day == period) is not { } board) return [];
-        return board.Offers.Where(o => !o.Taken && o.Trial == 0);
+        return board.Offers.Where(o => !o.Taken && o.Trial == 0 && TakenAs(o) is null);
     }
 
     /// <summary>Condition: the board has work of rank <c>tag</c> (so its reply shows).</summary>
