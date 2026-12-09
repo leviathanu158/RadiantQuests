@@ -1348,21 +1348,21 @@ public sealed class GuildUi : IUiExtension
         return w;
     }
 
-    /// <summary>The hand-in window's own overlay root, on the Popup layer (over the game's windows): null while it isn't shown.</summary>
-    UiNode? PickOverlay(UiFrameContext f)
+    /// <summary>The hand-in window's own overlay root, on the Popup layer (over the game's windows): empty while it isn't shown (Meitou takes
+    /// no null from an overlay: it would fail and be logged every frame).</summary>
+    UiNode PickOverlay(UiFrameContext f)
     {
+        var root = new UiNode("rq-pick-root") { Placement = UiPlacement.Fill, Pickable = false, Layer = UiOverlayLayer.Popup };
         try
         {
-            if (!s_open || s_storeOnly || s_partySlot >= 0 || GuildSystem.View is not { } view || !view.Clerks.ContainsKey(s_clerk) || !PickShown(view)) return null;
-            var root = new UiNode("rq-pick-root") { Placement = UiPlacement.Fill, Pickable = false, Layer = UiOverlayLayer.Popup };
+            if (!s_open || s_storeOnly || s_partySlot >= 0 || GuildSystem.View is not { } view || !view.Clerks.ContainsKey(s_clerk) || !PickShown(view)) return root;
             Part(root, "hand-in window", () => PickWindow(f, view), () => { s_pickClosed = s_pickQuest; Send(new CancelHandIn(s_pickQuest) { Tick = Tick }); });
-            return root;
         }
         catch (Exception e)
         {
             RadiantQuestsMod.LogException("the hand-in window", e);
-            return null;
         }
+        return root;
     }
 
     UiNode PickWindow(UiFrameContext f, GuildView view)
