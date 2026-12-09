@@ -142,6 +142,9 @@ static class GuildHall
         outpost.Strings["unexplored name"] = "Adventurers' Guild Outpost";
         outpost.References["residents"] = [new FcsReference(HallRules.OutpostClerkId, 1, 1, 0), new FcsReference(HallRules.OutpostGuardsId, 1, 2, 0)];
         outpost.References.Remove("bar squads");   // a clerk's post, not a bar: no drifters drinking
+        // (The hall's lists replaced the Waystation's, but the hall has no "default resident" list, so the outpost kept the Waystation's
+        // own - a record of another mod: audit M33. Every style's outpost is made from this one.)
+        outpost.References.Remove("default resident");
         return [faction, secretary, quartermaster, cageKeeper, guards, town, outClerk, outGuards, outpost];
     }
 

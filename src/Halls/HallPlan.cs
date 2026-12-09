@@ -26,19 +26,35 @@ public sealed record HallPick(int Number, bool Outpost, string Region, float X, 
     /// <summary>The picks file's name in the level folder.</summary>
     public const string FileName = "radiantquests-halls.picks.json";
 
-    public static List<HallPick> Load(string path)
+    /// <summary>
+    /// Last time's picks and the next free hall number: numbers are never used twice (audit H5b: a new hall that took a dropped hall's number
+    /// took over its town id, so a save's town state for the old place attached to the new one). The file before this was a bare list.
+    /// </summary>
+    public static (List<HallPick> Picks, int Next) Load(string path)
     {
         try
         {
-            return File.Exists(path) ? JsonSerializer.Deserialize<List<HallPick>>(File.ReadAllText(path)) ?? [] : [];
+            if (!File.Exists(path)) return ([], 1);
+            string text = File.ReadAllText(path);
+            if (text.TrimStart().StartsWith('['))
+            {
+                var old = JsonSerializer.Deserialize<List<HallPick>>(text) ?? [];
+                return (old, old.Count == 0 ? 1 : old.Max(p => p.Number) + 1);
+            }
+            var file = JsonSerializer.Deserialize<PicksFile>(text);
+            var picks = file?.Picks ?? [];
+            return (picks, Math.Max(file?.Next ?? 1, picks.Count == 0 ? 1 : picks.Max(p => p.Number) + 1));
         }
         catch (JsonException)
         {
-            return [];
+            return ([], 1);
         }
     }
 
-    public static void Save(string path, IEnumerable<HallPick> picks) => File.WriteAllText(path, JsonSerializer.Serialize(picks.ToList()));
+    public static void Save(string path, IEnumerable<HallPick> picks, int next) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(new PicksFile(next, picks.ToList())));
+
+    sealed record PicksFile(int Next, List<HallPick> Picks);
 }
 
 /// <summary>

@@ -117,7 +117,12 @@ Get-ChildItem $stage -File | Where-Object { $_.Name -ne "overrides.json" -or -no
     ForEach-Object { Copy-Item $_.FullName $target -Force }
 # The level files (the guild hall): the installed folder mirrors the staged one, so a hall taken out of the mod leaves no stale file.
 $targetLevel = Join-Path $target "leveldata"
+# The hall picks are kept (his call, 2026-12-08: halls stay where they are across updates; audit H5e). Everything else there is made again
+# at the next start from the mod list.
+$picksFile = Join-Path $targetLevel "radiantquests-halls.picks.json"
+$picksKept = if (Test-Path $picksFile) { [System.IO.File]::ReadAllBytes($picksFile) } else { $null }
 if (Test-Path $targetLevel) { Remove-Item $targetLevel -Recurse -Force }
 if (Test-Path $stageLevel) { Copy-Item $stageLevel $targetLevel -Recurse -Force }
+if ($picksKept) { New-Item -ItemType Directory -Force $targetLevel | Out-Null; [System.IO.File]::WriteAllBytes($picksFile, $picksKept) }
 Say "Installed to $target" Green
 Say "Now open the Meitou launcher, tick RadiantQuests in the mod list, and press Play." Green

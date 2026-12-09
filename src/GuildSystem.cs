@@ -1962,6 +1962,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             stream.Write(raw, 0, raw.Length);
             return;
         }
+        KeepSiteKeys();
         JsonSerializer.Serialize(stream, _s, s_json);
     }
 
@@ -2007,6 +2008,8 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                 if (q.Deadline <= 0) q.Deadline = double.MaxValue;
             }
             // (After the lists are mended, so a missing one can't stop the migration: audit C1.)
+            _s.SiteKeys ??= [];
+            MapSavedSites();
             MigrateProgression();
             _dirty = true;
         }

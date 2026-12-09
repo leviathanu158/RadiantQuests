@@ -642,6 +642,11 @@ public sealed class GuildState
     public List<int> NoShopSites = [];
     /// <summary>The rep store of each faction (by faction id): its stock this period.</summary>
     public Dictionary<string, Store> Stores = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Saved only (not hashed): what each town list position used in this data was, as "TOWN record@x,z" (audit H5d). A mod list change
+    /// shifts the positions; on load every saved position is mapped to where that town is now. Empty in saves before 0.25.1.
+    /// </summary>
+    public Dictionary<int, string> SiteKeys = [];
 
     public long PointsWith(string faction) => FactionPoints.GetValueOrDefault(faction);
 

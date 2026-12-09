@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.25.0)
+RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.25.1)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-08, version 0.25.0 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-08, version 0.25.1 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -419,7 +419,13 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
     C 74 / 5.2 -> 80 / 5.3 (Dust King Tower was there 20 of 20 days; now with the faction; more kinds; Recover 10 -> 1: camps' Recovers
       lean to the factions because camp people carry bounties)
     B 65 / 5.8 -> 56 / 5.3, A 41 / 3.0 -> 34 / 2.7, S 7 -> 4 different (the 10% base share also takes animals and item work)
-  OPEN for him: whether the base share should apply to animals and item work at all (they carry no bounty).
+  HIS CALL (2026-12-08): LEAVE AS IS (the 10% base share applies to animals and item work too; reps keep some of each).
+- 0.25.1 AUDIT STEP 6 (hall stability) DONE except H5c, M31 and M32's spot fallback (see AUDIT_findings.md "Progress"). New:
+  GuildSystem.Sites.cs (GuildState.SiteKeys, saved only: positions mapped on load), picks file {Next, Picks}, HallsPhase.Placed,
+  HallPlacer.MissingBuilding, build.ps1 keeps radiantquests-halls.picks.json on install, data file remade (outpost default resident).
+- HALL PICKS LOCATION (his call 2026-12-08, audit decision 3 settled): INSIDE the mod folder, protected (build.ps1 no longer deletes them
+  on install). Nothing outside the mod folder can be cleaned up when the mod is deleted (Meitou keeps even a deleted mod's settings), and he
+  wants nothing left behind. A Workshop update may reset the picks: halls are then chosen again (same mod list = same halls).
 - HIS NEXT CONCERN (2026-12-08): quest VARIETY. He has never seen a Recover quest; real options nearby seem to crowd out other types.
   He wants variety without every type on every board every day (still random and unpredictable).
   His call: LATER, after the audit. First read of the code (GuildSystem.Boards.cs MakeTab/Pick): real fights around fill a rank first

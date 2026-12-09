@@ -48,12 +48,12 @@ public sealed class HallPlacer
     /// halls into, so last time's halls never block this time's), its heightmap, weather and regions.
     /// </summary>
     public static (List<HallToWrite> Halls, List<string> Report) Choose(HallPlan plan, GameDatabase db, GameInstall install, string ownLevels,
-        IReadOnlyList<HallPick>? previous = null)
+        IReadOnlyList<HallPick>? previous = null, int nextNumber = 1)
     {
         using var ground = TerrainHeightmap.Open(install);
         var placer = new HallPlacer(db, ground);
         placer.ReadLayers(install, ownLevels);
-        var halls = placer.Pick(plan, BiomeMap.Create(db, WeatherAreas.Load(install)), WeatherData.Load(db), previous ?? []);
+        var halls = placer.Pick(plan, BiomeMap.Create(db, WeatherAreas.Load(install)), WeatherData.Load(db), previous ?? [], nextNumber);
         return (halls, placer.Report);
     }
 
@@ -138,7 +138,7 @@ public sealed class HallPlacer
     /// (his design, 2026-12-02: halls that look like their region), a style already used MostSameStyle times last; the first BigHalls halls
     /// (the busiest regions) are big. A style's own setups are tried at every turn, the plan's setup of the spot at its own.
     /// </summary>
-    List<HallToWrite> Pick(HallPlan plan, BiomeMap map, WeatherData weather, IReadOnlyList<HallPick> previous)
+    List<HallToWrite> Pick(HallPlan plan, BiomeMap map, WeatherData weather, IReadOnlyList<HallPick> previous, int nextNumber)
     {
         var layouts = plan.Layouts.ToDictionary(l => l.Name, StringComparer.Ordinal);
         var styles = plan.Styles is { Count: > 0 } st ? st
@@ -185,7 +185,7 @@ public sealed class HallPlacer
                             : [.. Enumerable.Range(0, 8).Select(i => (spot.Yaw + i * 45) % 360)];
                         foreach (int yaw in turns)
                         {
-                            var (reason, placed) = Try(spot with { Yaw = yaw }, layout, halls);
+                            var (reason, placed) = Try(spot with { Yaw = yaw }, layout, halls, keptPosts);
                             if (reason is not null) { reasons[reason] = reasons.GetValueOrDefault(reason) + 1; continue; }
                             chosen = new HallToWrite(spot.Centre, _ground.BuildingGroundAt(spot.X, spot.Z), placed!, town)
                                 { Region = region.Id, Yaw = yaw, Layout = name, Style = style.Name };
@@ -212,9 +212,10 @@ public sealed class HallPlacer
         }
         halls.AddRange(keptPosts);
         PickOutposts(plan, map, weather, layouts, styles, halls);
-        // Numbers: a kept one keeps its own; a new one takes the lowest free (so a save's town state stays with its hall).
+        // Numbers: a kept one keeps its own; a new one takes a number never used before (audit H5b: a reused number carried a dropped
+        // hall's saved town state to a new place).
         var taken = halls.Where(h => h.Number > 0).Select(h => h.Number).ToHashSet();
-        int next = 1;
+        int next = Math.Max(1, nextNumber);
         for (int i = 0; i < halls.Count; i++)
         {
             if (halls[i].Number > 0) continue;
@@ -249,7 +250,7 @@ public sealed class HallPlacer
             if ((p.Outpost ? posts : halls).Count >= (p.Outpost ? HallRules.MostOutposts : HallRules.MostHalls)) continue;
             if (halls.Concat(posts).Any(h => h.Region == p.Region && h.Outpost == p.Outpost)) continue;
             var spot = new HallSpot(p.X, p.Z, p.Yaw, p.Layout, 0);
-            var (reason, placed) = p.Outpost ? TryOutpost(spot, layout) : Try(spot, layout, halls);
+            var (reason, placed) = p.Outpost ? TryOutpost(spot, layout) : Try(spot, layout, halls, posts);
             if (reason is not null)
             {
                 Report.Add($"{region.Name}: the {what} there can't stay ({reason}); picked again");
@@ -337,6 +338,7 @@ public sealed class HallPlacer
     (string? Reason, List<PlacedPiece>? Placed) TryOutpost(HallSpot spot, HallLayout layout)
     {
         var at = spot.Centre;
+        if (MissingBuilding(layout) is { } gone) return (gone, null);
         if (_towns.Any(t => Vector2.Distance(t, at) < HallRules.TownClearance)) return ("a town near", null);
         if (BuildingNear(at, HallRules.ClearanceOf(layout))) return ("another building in the way", null);
         var roads = _roads.Where(r => Vector2.DistanceSquared(r, at) < 1500f * 1500f).ToList();
@@ -344,14 +346,22 @@ public sealed class HallPlacer
         return placed is null ? (why, null) : (null, placed);
     }
 
+    /// <summary>
+    /// A setup whose building records the player's data no longer has (a building overhaul removed them; the setups are made offline from
+    /// the base game): never placed, another setup is tried (audit M30). Null when all are there.
+    /// </summary>
+    string? MissingBuilding(HallLayout layout) =>
+        layout.Pieces.Any(p => p.Target.Length > 0 && _db.Find(p.Target) is null) ? "a building of the setup is missing from the data" : null;
+
     /// <summary>Why a region gets no hall (harmful weather, overrun), or null.</summary>
     string? RegionRefusal(HallRegion region, BiomeMap map, WeatherData weather)
     {
         int g = -1;
         for (int i = 0; i < map.Groups.Count; i++)
             if (map.Groups[i].Id == region.Id) g = i;
+        // (A region the player's map no longer has - a map overhaul - gets no hall: its weather and nests can't be checked - audit M32.)
+        if (g < 0) return "the region is not on this map";
         if (!HallRules.WeatherAllows(weather, region.Id)) return "harmful weather";
-        if (g < 0) return null;
 
         int cells = 0;
         for (int z = 0; z < WeatherAreas.Cells; z++)
@@ -363,10 +373,13 @@ public sealed class HallPlacer
     }
 
     /// <summary>A spot's placed pieces, or why it won't do (near a hall or town, another building in the way, the ground).</summary>
-    (string? Reason, List<PlacedPiece>? Placed) Try(HallSpot spot, HallLayout layout, List<HallToWrite> halls)
+    (string? Reason, List<PlacedPiece>? Placed) Try(HallSpot spot, HallLayout layout, List<HallToWrite> halls, List<HallToWrite> posts)
     {
         var at = spot.Centre;
+        if (MissingBuilding(layout) is { } gone) return (gone, null);
         if (halls.Any(h => Vector2.Distance(h.Centre, at) < HallRules.HallSpacing)) return ("near another hall", null);
+        // (Outposts kept from last time are there already: a hall re-picked this time keeps the outposts' gap from them - audit H5a.)
+        if (posts.Any(p => Vector2.Distance(p.Centre, at) < HallRules.OutpostGap)) return ("near an outpost", null);
         if (_towns.Any(t => Vector2.Distance(t, at) < HallRules.TownClearance)) return ("a town near", null);
         if (BuildingNear(at, HallRules.ClearanceOf(layout))) return ("another building in the way", null);
         var roads = _roads.Where(r => Vector2.DistanceSquared(r, at) < 1500f * 1500f).ToList();

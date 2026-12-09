@@ -57,6 +57,21 @@ from before these fixes.
   extra danger (the camp counts as a camp). A nest's roaming animals stay huntable.
 - M7: a camp with a running Clear/raid quest is not offered again, and a second take is refused.
 - M8: a cleared camp pays your share (defeated by you / roster) unless you did most of it (3 in 4); none of yours: called off.
+**0.25.1 (2026-12-08): plan step 6 done, apart from what needs a check or a bigger job (below).**
+- H5a: kept outposts are in the spacing check (a re-picked hall keeps OutpostGap from them).
+- H5b: hall numbers are never used again (the picks file keeps the next free number; the old bare-list file is still read).
+- H5d: the save carries what each town list position was (placement's TOWN record @ x,z); a load maps every saved position (quests,
+  boards, offers, stores, occupations, defenders, shopless towns) to where that town is now (-1 when gone). Saving only reads.
+- H5e (his call): the picks stay inside the mod folder; build.ps1 keeps them on install. A Workshop update may still reset them.
+- H5f: the stamp has the mod's version and the heightmap file.
+- M30: a setup whose building records are missing is never placed. M32 (part): a region not on the player's map gets no hall.
+- M33: the outposts no longer keep the Waystation's "default resident" (data file remade).
+- M35: no hall map when no hall or outpost stands.
+- NOT DONE: H5c (a moved or dropped hall's buildings in an old save) needs an in-game check that moves a hall on a save; M31 (merge other
+  mods' level layers by id, as Meitou does) and M32's runtime spot fallback are bigger jobs that matter only with map overhaul mods.
+- Tested: game start keeps all 30 halls with their numbers, picks file survived the install (new format, next 31), hall map made, no
+  errors; offline preview: 30 halls and outposts as before. mod-check PASS.
+
 - NEW finding (not fixed): boards are kept one per place (Board.Site); two factions' reps in one town would share one board and its
   giver. Rare (reps are each faction's nearest town), noted for later. (some of step 4 and 5 can go ahead without them).
 

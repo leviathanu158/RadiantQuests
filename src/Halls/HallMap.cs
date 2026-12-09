@@ -24,6 +24,7 @@ public static class HallMap
     {
         var data = context.Data;
         if (data.Find(HallsPhase.TownId) is null) { context.Log("hall map: no hall town in the data, no map"); return; }
+        if (HallsPhase.Placed == 0) { context.Log("hall map: no hall or outpost stands this session, no map"); return; }
         // The maps already on sale (any vendor list's "maps"), by how many lists sell them.
         var lists = data.OfType(FcsRecordType.VendorList).OrderBy(r => r.StringId, StringComparer.Ordinal).ToList();
         var sold = new Dictionary<string, int>(StringComparer.Ordinal);
