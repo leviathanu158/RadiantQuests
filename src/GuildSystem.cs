@@ -31,6 +31,8 @@ public sealed record QuestView(int Id, string Text, int Rank, int Have, int Need
     string GiverName, IReadOnlyList<Vector2> Targets, string TargetId = "", string Band = "", string Town = "", int Relation = 0)
 {
     public string Kind { get; init; } = "";
+    /// <summary>What a second click on Abandon will do ("Sure? -24 rep"): shown on the first click (audit M25).</summary>
+    public string AbandonNote { get; init; } = "";
     /// <summary>The town (site) where it was taken and is handed in.</summary>
     public int Site { get; init; } = -1;
     /// <summary>The clerk's rumour of where to get its item ("" none), and what a better one costs now (0: none to buy).</summary>
@@ -100,7 +102,7 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public long TalkStamp { get; init; }
 }
 
-public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveData, ICharacterDeathObserver, IWorldReady
+public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IStateHashed, IModSaveData, ICharacterDeathObserver, IWorldReady
 {
     /// <summary>The newest view of the running world (the interface's thread reads it).</summary>
     static GuildView? s_view;
@@ -409,6 +411,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
                 RadiantQuestsMod.Log($"{c.GetType().Name} failed: {e.Message}");
             }
         }
+        // The window shows a button's result at once, paused or not (Meitou's paused step runs these inputs: IPausedCommandHandler, audit
+        // M20); an open hand-in list also after the game's own commands (items moved while paused keep their marks).
+        if (commands.Any(c => c is GuildCommand) || (PickOpen && commands.Count > 0)) Guarded("publish", () => Publish(world));
     }
 
     public void Schedule(World world)
@@ -902,6 +907,26 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         if (q.Trial > 0) TrialDone(q);
     }
 
+    /// <summary>Nothing of a fight can be found now (no target marked, none defeated): not your fault, so giving it up is free.
+    /// (Fights only: an item quest shows no marker by design, a supply quest's goods can always be bought.)</summary>
+    bool NothingFound(Quest q) => q.Kind is Catalog.Hunt or Catalog.Cull or GroupQuest.KindId or LairQuest.KindId
+        && !q.Done && q.Have == 0 && _markers.TryGetValue(q.Id, out var at) && at.Count == 0;
+
+    /// <summary>What abandoning a plain quest costs in guild rep (and faction points for faction work); 0 when nothing of it can be found.</summary>
+    int AbandonCostOf(Quest q) => NothingFound(q) ? 0 : (int)Math.Round(q.Rep * _set.AbandonCost * Math.Max(1, q.PenaltyMult));
+
+    /// <summary>What the Abandon button's second click will do, said on its first (audit M25: one click used to do it, unseen).</summary>
+    string AbandonNote(Quest q)
+    {
+        if (q.Trial > 0) return "Give up? Free";
+        if (q.Delivered > 0) return "Sure? Yours paid";
+        if (q.Kind == RaidQuest.KindId && !q.Launched) return "Put off? Free";
+        if (q.Kind == RaidQuest.KindId && !q.Done) return "Sure? Mission fails";
+        int cost = AbandonCostOf(q);
+        if (q.Done) return $"Done! Lose -{cost}?";
+        return cost > 0 ? $"Sure? -{cost} rep" : "Sure? Free";
+    }
+
     void AbandonQuest(World world, int id)
     {
         var q = _s.Quests.FirstOrDefault(x => x.Id == id);
@@ -925,12 +950,9 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             RaidFailed(world, q);
             return;
         }
-        // Nothing of it can be found now (no target marked, none defeated): not your fault, so giving it up is free.
-        // (Fights only: an item quest shows no marker by design, a supply quest's goods can always be bought.)
-        bool nothing = q.Kind is Catalog.Hunt or Catalog.Cull or GroupQuest.KindId or LairQuest.KindId
-            && !q.Done && q.Have == 0 && _markers.TryGetValue(q.Id, out var at) && at.Count == 0;
+        bool nothing = NothingFound(q);
         End(world, q);
-        int cost = nothing ? 0 : (int)Math.Round(q.Rep * _set.AbandonCost * Math.Max(1, q.PenaltyMult));
+        int cost = AbandonCostOf(q);
         RadiantQuestsMod.Toast($"Quest abandoned: {q.Describe()}." + (cost > 0 ? $" -{cost} guild rep" + (q.General ? "." : " and faction points.")
             : nothing ? " None could be found: no penalty." : ""));
         LoseRep(cost);
@@ -1912,7 +1934,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             { Kind = q.Kind, Site = q.Site, Rumour = q.Rumour, RumourCost = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourCost(q) : 0, MarkersHidden = q.MarkersHidden, Party = q.Party.Count, Fighters = q.Party.Union(q.Fighters).Count(),
                 RumourRep = HasRumours(q) && (q.RumourLevel < MostRumour || IsFight(q)) && !q.Done ? RumourRepCost(q) : 0,
                 ExtendCost = !q.Done && !q.Extended && q.Deadline < double.MaxValue / 2 ? ExtendCost(q) : 0,
-                Tracked = _markers.TryGetValue(q.Id, out var tracked) ? tracked.Count : 0, Delivered = q.Delivered }).ToList();
+                Tracked = _markers.TryGetValue(q.Id, out var tracked) ? tracked.Count : 0, Delivered = q.Delivered, AbandonNote = AbandonNote(q) }).ToList();
         var boards = new Dictionary<int, BoardView>();
         OfferView View(Offer o, int myRank)
         {

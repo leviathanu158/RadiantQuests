@@ -77,7 +77,7 @@ public sealed class RadiantQuestsMod : IMod, IModDataPhase
             if (!Settings.Debug) { Toast("Turn on the Debug setting first (Radiant Quests settings) to use this."); return; }
             Context?.Enqueue(new TestRep(Settings.RankSS + 1000) { Tick = Context.Tick });
         }, Meitou.Game.Host.Input.Key.F10);
-        Log(PausedCommands.Patch(c.Harmony));
+        Log("paused commands: on (Meitou's paused step)");
         Log(Notices.Patch(c.Harmony));
         try { Log(ItemTooltips.Find()); }
         catch (Exception e) { Log($"store tooltips: off ({e.GetType().Name}: {e.Message})"); }

@@ -38,7 +38,7 @@ public sealed class GuildUi : IUiExtension
     static readonly HashSet<string> s_picks = new(StringComparer.Ordinal);
     static int s_pickQuest = -1, s_pickClosed = -1;
     string _move = "", _resize = "", _scale = "", _hint = "", _findRep = "", _findReps = "", _acceptSquad = "", _partyToggle = "", _partyTake = "", _partyCancel = "";
-    /// <summary>The town whose representative the clerk pointed you to, and until when (host clock): a gold map marker on them.</summary>
+    /// <summary>The town whose representative the clerk pointed you to, and until when (game ticks; was the host clock - audit L13): a gold map marker on them.</summary>
     static int s_repMarkSite = -1;
 
     /// <summary>The guild hall whose known faction reps are marked on the map (until s_repMarkUntil), or -1.</summary>
@@ -53,10 +53,39 @@ public sealed class GuildUi : IUiExtension
     static volatile (Meitou.Simulation.CharacterId Id, string Name, Vector2 At)[] s_yours = [];
 
     /// <summary>Each frame: your characters, their names and places (the squad picker shows those standing by the clerk).</summary>
+    /// <summary>The world the interface state belongs to (ModFrame.WorldNumber): a load or new game starts it afresh (audit M22).</summary>
+    static int s_world = -1;
+
     internal static void Frame(Meitou.Modding.ModFrame f)
     {
         try
         {
+            if (f.WorldNumber != s_world)
+            {
+                s_world = f.WorldNumber;
+                ResetForNewWorld();
+            }
+            // A talk started from a menu row (audit M21: done here, not in the reply source): a townsperson asked about guild work ends the talk
+            // and the answer comes as a message; a clerk walked to ends it and opens the guild window.
+            if (f.Snapshot.Conversation is { } conv && GuildSystem.View is { } cv)
+            {
+                if (s_askingTo == conv.Npc && !cv.Clerks.ContainsKey(conv.Npc))
+                {
+                    s_askingTo = default;
+                    if (Tick <= s_askUntil)
+                    {
+                        Send(new Meitou.Simulation.Dialogue.EndConversation { Tick = Tick });
+                        Send(new AskTownsfolk(conv.Npc) { Tick = Tick });
+                    }
+                }
+                else if (s_walkingTo == conv.Npc && !s_open && cv.Clerks.TryGetValue(conv.Npc, out var walked))
+                {
+                    s_walkingTo = default;
+                    Send(new Meitou.Simulation.Dialogue.EndConversation { Tick = Tick });
+                    if (walked.Rep) MeetRep(cv, walked);
+                    else OpenAt(walked);
+                }
+            }
             s_yours = [.. f.Snapshot.Characters.Where(c => c.IsPlayer).Select(c => (c.Id, c.Name, new Vector2(c.Position.X, c.Position.Z)))];
             // New offers for the guild conversation: the reply buttons' texts are asked again.
             if (GuildSystem.View is { } v && v.TalkStamp != s_talkStamp)
@@ -79,6 +108,47 @@ public sealed class GuildUi : IUiExtension
             }
         }
         catch { s_yours = []; }
+    }
+
+    /// <summary>The armed button (its action and argument) and until when (host clock): the next click on it within that time does it.</summary>
+    static (string Key, long Until) s_armed;
+
+    /// <summary>A click on a costly action: true when it was armed just before (do it), else it is armed now (audit M25).</summary>
+    static bool Confirmed(string key)
+    {
+        if (s_armed.Key == key && Environment.TickCount64 <= s_armed.Until) { s_armed = default; return true; }
+        s_armed = (key, Environment.TickCount64 + 4000);
+        return false;
+    }
+
+    /// <summary>Whether the button for <paramref name="key"/> is armed now (it shows what the next click costs).</summary>
+    static bool Armed(string key) => s_armed.Key == key && Environment.TickCount64 <= s_armed.Until;
+
+    /// <summary>The interface state of the world before (windows, picks, walks, markers): gone with a load or a new game (audit M22).</summary>
+    static void ResetForNewWorld()
+    {
+        s_open = false;
+        s_journal = false;
+        s_storeOpen = false;
+        s_storeOnly = false;
+        s_storeSel = -1;
+        s_storeTip = null;
+        s_clerk = default;
+        s_site = -1;
+        s_walkingTo = default;
+        s_askingTo = default;
+        s_picks.Clear();
+        s_pickQuest = -1;
+        s_pickClosed = -1;
+        s_party.Clear();
+        s_partySlot = -1;
+        s_partyPickStamp = -1;
+        s_talkStamp = -1;
+        s_hint = null;
+        s_repMarkSite = -1;
+        s_repMarkHall = -1;
+        s_repMarkUntil = 0;
+        lock (s_toasts) s_toasts.Clear();
     }
 
     /// <summary>Your characters standing by <paramref name="clerk"/>, in a steady order.</summary>
@@ -182,14 +252,14 @@ public sealed class GuildUi : IUiExtension
         _findRep = r.RegisterAction("findrep", a =>
         {
             s_repMarkSite = s_site;
-            s_repMarkUntil = Environment.TickCount64 + 10 * 60 * 1000;
+            s_repMarkUntil = Tick + 10 * 60 * 30;
             RadiantQuestsMod.Toast(a.Argument);
         });
         // A guild hall points you to the faction reps it knows of: all marked on the map for a while (his rule, 2026-12-02).
         _findReps = r.RegisterAction("findreps", a =>
         {
             s_repMarkHall = s_site;
-            s_repMarkUntil = Environment.TickCount64 + 10 * 60 * 1000;
+            s_repMarkUntil = Tick + 10 * 60 * 30;
             RadiantQuestsMod.Toast(a.Argument);
         });
         _tab = r.RegisterAction("tab", a => { s_tab = a.Argument; s_partySlot = -1; });
@@ -272,7 +342,9 @@ public sealed class GuildUi : IUiExtension
             s_partySlot = -1;
         });
         _partyCancel = r.RegisterAction("partycancel", _ => s_partySlot = -1);
-        _reroll = r.RegisterAction("reroll", _ => Send(new RerollBoard(s_clerk) { Tick = Tick }));
+        // Costly one-click actions (audit M25): the first click arms the button, which then says what it costs; a second within a few
+        // seconds does it.
+        _reroll = r.RegisterAction("reroll", _ => { if (Confirmed("reroll")) Send(new RerollBoard(s_clerk) { Tick = Tick }); });
         _handIn = r.RegisterAction("handin", a =>
         {
             if (int.TryParse(a.Argument, out int id)) Send(new HandIn(s_clerk, id) { Tick = Tick });
@@ -325,7 +397,7 @@ public sealed class GuildUi : IUiExtension
         _reward = r.RegisterAction("reward", a =>
         {
             int bar = a.Argument.IndexOf('|');
-            if (bar > 0 && int.TryParse(a.Argument[..bar], out int rank))
+            if (bar > 0 && int.TryParse(a.Argument[..bar], out int rank) && Confirmed("reward:" + a.Argument))
                 Send(new ClaimRankReward(s_clerk, rank, a.Argument[(bar + 1)..]) { Tick = Tick });
         });
         _hide = r.RegisterAction("hide", a =>
@@ -334,7 +406,7 @@ public sealed class GuildUi : IUiExtension
         });
         _abandon = r.RegisterAction("abandon", a =>
         {
-            if (int.TryParse(a.Argument, out int id)) Send(new Abandon(id) { Tick = Tick });
+            if (int.TryParse(a.Argument, out int id) && Confirmed("abandon:" + id)) Send(new Abandon(id) { Tick = Tick });
         });
         // Moving and resizing (argument: the window's name), and text size ("tracker+" / "tracker-"). Kept on letting go.
         _move = r.RegisterAction("move", a => Pointer(a, (w, d) => { w.X += d.X; w.Y += d.Y; }));
@@ -467,7 +539,7 @@ public sealed class GuildUi : IUiExtension
                 }
                 m.Enqueue(new Meitou.Simulation.Dialogue.TalkOrder(who[0], t.Id) { Tick = m.Tick });
                 s_askingTo = t.Id;
-                s_askUntil = Environment.TickCount64 + 5 * 60 * 1000;
+                s_askUntil = Tick + 5 * 60 * 30;
             })];
         }
         var view = v;
@@ -482,7 +554,7 @@ public sealed class GuildUi : IUiExtension
             }
             m.Enqueue(new Meitou.Simulation.Dialogue.TalkOrder(selected[0], clerk.Id) { Tick = m.Tick });
             s_walkingTo = clerk.Id;
-            s_walkUntil = Environment.TickCount64 + 5 * 60 * 1000;
+            s_walkUntil = Tick + 5 * 60 * 30;
         })];
     }
 
@@ -507,26 +579,10 @@ public sealed class GuildUi : IUiExtension
             });
             yield break;
         }
-        if (!view.Clerks.ContainsKey(d.Conversation.Npc))
-        {
-            var npc = d.Conversation.Npc;
-            if (s_askingTo == npc && Environment.TickCount64 <= s_askUntil)
-            {
-                s_askingTo = default;
-                d.Leave();
-                Send(new AskTownsfolk(npc) { Tick = Tick });
-            }
-            yield break;
-        }
+        // (The talks started from the menu rows end by themselves in the frame hook: a reply source only answers what to offer - audit M21.)
+        if (!view.Clerks.ContainsKey(d.Conversation.Npc)) yield break;
         var clerk = view.Clerks[d.Conversation.Npc];
-        if (s_walkingTo == clerk.Id && !s_open)
-        {
-            s_walkingTo = default;
-            d.Leave();
-            if (clerk.Rep) MeetRep(view, clerk);
-            else OpenAt(clerk);
-            yield break;
-        }
+        if (s_walkingTo == clerk.Id && !s_open) yield break;
         yield return new UiDialogueReply(clerk.Rep ? $"The guild sent me. I'm here for {clerk.FactionName} contracts." : "I'm looking for guild work. (Adventurers' Guild)", () =>
         {
             d.Leave();
@@ -562,11 +618,11 @@ public sealed class GuildUi : IUiExtension
         foreach (var q in view.Quests.Where(q => !q.MarkersHidden))
             foreach (var at in q.Targets)
                 yield return new UiMapMarker(at, "Character", colour, q.Text, $"Guild quest\t{q.Text}\nProgress\t{q.Have}/{q.Need}", 0, 1.2f);
-        if (s_repMarkSite >= 0 && Environment.TickCount64 <= s_repMarkUntil
+        if (s_repMarkSite >= 0 && Tick <= s_repMarkUntil
             && view.Clerks.Values.FirstOrDefault(c => c.Rep && c.Site == s_repMarkSite) is { } rep)
             yield return new UiMapMarker(new Vector2(rep.Position.X, rep.Position.Z), "Character", new Vector4(0.95f, 0.78f, 0.25f, 1),
                 rep.Name, $"{rep.FactionName} representative\t{rep.Name}", 0, 1.2f);
-        if (s_repMarkHall >= 0 && Environment.TickCount64 <= s_repMarkUntil && view.HallReps.TryGetValue(s_repMarkHall, out var reps))
+        if (s_repMarkHall >= 0 && Tick <= s_repMarkUntil && view.HallReps.TryGetValue(s_repMarkHall, out var reps))
             foreach (var r in reps)
                 yield return new UiMapMarker(r.At, "Character", new Vector4(0.95f, 0.78f, 0.25f, 1), $"{r.FactionName} representative",
                     $"{r.FactionName} representative\t{r.TownName}", 0, 1.2f);
@@ -611,7 +667,7 @@ public sealed class GuildUi : IUiExtension
             var root = new UiNode("rq-root") { Placement = UiPlacement.Fill, Pickable = false };
             var view = GuildSystem.View;
             // Sent to talk to a clerk from the menu row: given up after a few minutes (another order, or the talk never started).
-            if (s_walkingTo != default && Environment.TickCount64 > s_walkUntil) s_walkingTo = default;
+            if (s_walkingTo != default && Tick > s_walkUntil) s_walkingTo = default;
             // Each window on its own (audit M23): one that fails is closed and logged, the tracker and the rest keep showing.
             if (view is not null && RadiantQuestsMod.Settings.Tracker && view.Quests.Count > 0 && !s_open && !s_journal) Part(root, "tracker", () => Tracker(f, view));
             if (s_open && view is not null)
@@ -835,7 +891,7 @@ public sealed class GuildUi : IUiExtension
         // The rep store (his design, 2026-11-29): its own tab.
         if (!atRep && !atHall) tabs.Children.Add(Button("rq-tab-s", "Store", _storeOpen, "", true, 120 * s, lv, s_storeOpen, line));
         if (!atRep && !storeTab && view.Boards.TryGetValue(s_site, out var bv))
-            tabs.Children.Add(Button("rq-reroll", $"New quests ({bv.RerollCost} rep)", _reroll, "", bv.RerollCost <= view.Balance, 220 * s, lv, false, line));
+            tabs.Children.Add(Button("rq-reroll", Armed("reroll") ? $"Sure? -{bv.RerollCost} rep" : $"New quests ({bv.RerollCost} rep)", _reroll, "", bv.RerollCost <= view.Balance, 220 * s, lv, Armed("reroll"), line));
         body.Children.Add(tabs);
 
 
@@ -945,7 +1001,7 @@ public sealed class GuildUi : IUiExtension
             // "Hand in part".)
             bool canHand = goods ? here && q.Have > q.Delivered : q.Done && here;
             row.Children.Add(Button($"rq-qh{q.Id}", "Hand in", goods ? _pickOpen : _handIn, q.Id.ToString(), canHand, 120 * s, lv, false, line));
-            row.Children.Add(Button($"rq-qx{q.Id}", "Abandon", _abandon, q.Id.ToString(), true, 120 * s, lv, false, line));
+            row.Children.Add(Button($"rq-qx{q.Id}", Armed("abandon:" + q.Id) ? q.AbandonNote : "Abandon", _abandon, q.Id.ToString(), true, 160 * s, lv, Armed("abandon:" + q.Id), line));
             mine.Children.Add(row);
         }
         body.Children.Add(mine);
@@ -1317,7 +1373,7 @@ public sealed class GuildUi : IUiExtension
                     var row = Row($"rq-side-r{group}{i}", line);
                     row.Children.Add(Label($"rq-side-rg{group}{i}", i == 0 ? group : "", _dim[lv], line, new UiLength(90 * s, 0)));
                     foreach (var c in picks.Skip(i).Take(3))
-                        row.Children.Add(Button($"rq-side-rc-{c.Key}", c.Label, _reward, $"{rank}|{c.Key}", true, 170 * s, lv, false, line));
+                        row.Children.Add(Button($"rq-side-rc-{c.Key}", Armed($"reward:{rank}|{c.Key}") ? "Sure? Take it" : c.Label, _reward, $"{rank}|{c.Key}", true, 170 * s, lv, Armed($"reward:{rank}|{c.Key}"), line));
                     list.Children.Add(row);
                 }
             }
@@ -1350,7 +1406,7 @@ public sealed class GuildUi : IUiExtension
                 new UiLength(-(marked ? 256 : 130) * s, 1)));
             if (marked)
                 top.Children.Add(Button($"rq-j{q.Id}h", q.MarkersHidden ? "Show" : "Hide", _hide, q.Id.ToString(), true, 120 * s, lv, q.MarkersHidden, line));
-            top.Children.Add(Button($"rq-j{q.Id}x", "Abandon", _abandon, q.Id.ToString(), true, 120 * s, lv, false, line));
+            top.Children.Add(Button($"rq-j{q.Id}x", Armed("abandon:" + q.Id) ? q.AbandonNote : "Abandon", _abandon, q.Id.ToString(), true, 160 * s, lv, Armed("abandon:" + q.Id), line));
             box.Children.Add(top);
             string who = q.General ? $"Guild work, taken in {q.Town}" : $"For {q.GiverName}, taken in {q.Town}";
             string pay = $"{q.Cats} cats, {q.Rep} rep" + (q.General ? "" : $" + {q.Rep} points" + (q.Relation > 0 ? $", relations +{q.Relation}" : ""));

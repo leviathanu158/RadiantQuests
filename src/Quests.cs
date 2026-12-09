@@ -766,10 +766,10 @@ public sealed class GuildState
 }
 
 // The interface's requests. The window only queues these; GuildSystem.Inputs applies them at the start of a tick, or between ticks while the
-// game is paused (PausedCommands), as the game's own windows' commands are.
+// game is paused (IPausedCommand: Meitou runs the guild's inputs in its paused step), as the game's own windows' commands are.
 
 /// <summary>Every guild command.</summary>
-public abstract record GuildCommand : SimCommand;
+public abstract record GuildCommand : SimCommand, IPausedCommand;
 
 /// <summary>Opened the guild window at <paramref name="Clerk"/>: make today's board for its town if there is none yet.</summary>
 public sealed record OpenBoard(CharacterId Clerk) : GuildCommand;
