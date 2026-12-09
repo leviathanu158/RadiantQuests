@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-09, version 0.26.0)
+RADIANT QUESTS - HANDOVER (updated 2026-12-09, version 0.27.0)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-09, version 0.26.0 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-09, version 0.27.0 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -436,6 +436,24 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   7 NEW JOB TYPES: YES to escort (trader/traveller), rescue a prisoner, defend an outpost from a raid. NO to scouting a ruin.
   8 "STARTS A WAR" label: change it to say attacking them turns the faction against you. QUARTERMASTER: keep the general trader stock
     but add guild-themed goods (bandages, food, basic arms) on top.
+- 0.27.0 (2026-12-09): HALL REDESIGN BUILT IN GAME (decision #8; his call: "just build them in game", vanilla assets only, no cannibal
+  themes). 5 hall looks x 3: Traders (Waystation compound / open camp, unchanged), Keep (Wall IV octagon), Stockade (makeshift
+  pentagon), Swamp (12-sided swamp fence), Dome (L-shaped Wall III). Setups "<look> fort" (walled) and "<look> camp" (same houses, no
+  walls). 3 outpost looks x 5: "Outpost" (Trail post: Storm House clerk, Old Storm House store), "Keep post" (Swamp House + Swamp Store),
+  "Stockade post" (Dome I + Dome III); each with the cage shack and a watchtower housing the guards; outposts now have a QUARTERMASTER
+  (StyleRole.OutpostStore, job "Guild Quartermaster") and the cage keeper. HallDesigns.cs (MakeData) holds the drafts and fits the houses
+  (seeded); HallStyles.cs turns them into setups/records; MakeData --designs draws them (design\hall-drafts.html).
+  WALLS are laid as the base game lays them (MakeData --pitch, measured from every base placement): each piece starts where the last ended,
+  along its own +Z; steps Wall II 167/short 42/gate 150, Wall III & IV 255/40/gate 217, makeshift & swamp fence 170/42/makeshift gate 154;
+  the gate is IN LINE with the wall (not across), connectors at the gate's ends (II/III/IV) and at the closing corner. (First try used the
+  mesh lengths and a gate across the wall: gaps and loose gates - he saw it.)
+  PLACER (HallPlacer): no regional votes; StylesFor spreads looks (MostSameStyle 3 halls, MostSameOutpost 5 outposts) and puts a look that
+  one of the 2 nearest halls (outposts) has last; the look is picked first, then tried WALLED at every spot, then unwalled. Every look at
+  every spot and turn. Result with his list: 15 halls (3 per look) + 15 outposts (5 per look); walled: Stockade, Dome, Swamp and Traders
+  mostly; the Keep's octagon (~1260 across) found no flat ground anywhere, so all Keeps are camps (open point: shrink it?). Old picks
+  whose setup name is gone are re-picked (names were changed so no old hall keeps an old crew in a new building).
+  Screenshots: design\*.jpg (dome-fort, stockade-fort(-2), swamp-fort, keep-camp, traders-compound, swamp-camp, outpost-A/B/C).
+  mod-check PASS. NOT checked: crews in every house (he checks in play), the new outposts' quartermaster stock.
 - 0.26.0 (2026-12-09): HAND-INS BY TALK (his decision #1) + decision 8 done. Hall/outpost clerks' greeting offers "I've finished some
   work." (every finished general non-goods job handed in at once via HandInQuest; answer "Good work. Here's what the guild owes you.
   Anything else?" back to the greeting choices) and up to 4 goods lines "About the job: <job> (have/need)" (general goods jobs with

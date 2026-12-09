@@ -33,7 +33,7 @@ public sealed record HallPiece(string Target, Vector2 Offset, Quaternion Rotatio
 public sealed record HallLayout(string Name, bool Walled, List<HallPiece> Pieces);
 
 /// <summary>The records of a hall style, by role (see HallRules.StyleRecord).</summary>
-public enum StyleRole { Town, BigTown, Clerk, Store, Cages, Guards, OutpostTown, OutpostClerk, OutpostGuards }
+public enum StyleRole { Town, BigTown, Clerk, Store, Cages, Guards, OutpostTown, OutpostClerk, OutpostGuards, OutpostStore }
 
 /// <summary>A placed piece: the BUILDING, its world X and Z, its height above its ground, its turn, its name.</summary>
 public sealed record PlacedPiece(string Target, Vector2 At, float Y, Quaternion Rotation, string Name);
@@ -66,6 +66,9 @@ public static class HallRules
 
     /// <summary>A style (or outpost look) used this often is passed over while another fits (his rule: not too many repeats).</summary>
     public const int MostSameStyle = 3;
+
+    /// <summary>His decision #8: 3 outpost looks x 5 = 15 outposts.</summary>
+    public const int MostSameOutpost = 5;
 
     /// <summary>How far round a spot towns vote for its style.</summary>
     public const float StyleReach = 40000;

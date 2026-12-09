@@ -521,6 +521,8 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
             jobs[Halls.HallRules.StyleRecord(s, Halls.StyleRole.Store)] = "Guild Quartermaster";
             jobs[Halls.HallRules.StyleRecord(s, Halls.StyleRole.OutpostClerk)] = "Guild Clerk";
         }
+        // (Outposts have a quartermaster too since the redesign, style 0's included.)
+        for (int s = 0; s <= 9; s++) jobs[Halls.HallRules.StyleRecord(s, Halls.StyleRole.OutpostStore)] = "Guild Quartermaster";
         return jobs;
     }
 
