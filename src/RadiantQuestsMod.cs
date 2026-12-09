@@ -67,6 +67,8 @@ public sealed class RadiantQuestsMod : IMod, IModDataPhase
         c.AddDialogueEffect(Talk.TalkIds.PickOffer, GuildSystem.PickOffer);
         c.AddDialogueEffect(Talk.TalkIds.TakeChosen, GuildSystem.TakeChosen);
         c.AddDialogueEffect(Talk.TalkIds.PartyPick, GuildSystem.PartyPick);
+        c.AddDialogueCondition(Talk.TalkIds.UsualHere, GuildSystem.UsualHere);
+        c.AddDialogueEffect(Talk.TalkIds.TakeUsual, GuildSystem.TakeUsual);
         c.AddUi(new GuildUi());
         c.AddFrame(GuildUi.Frame);
         // The quest journal: G by default (free in Meitou's and the mods' keys), rebindable on the Controls page.

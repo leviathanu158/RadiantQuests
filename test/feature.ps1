@@ -3,7 +3,7 @@
 # lines like scenario.ps1. Starts the game through quick.ps1 unless -NoStart; quits it at the end unless -KeepOpen.
 #   .\feature.ps1 -Parts capture,capturekill,courier
 #   .\feature.ps1 -Parts squad -NoStart -KeepOpen
-# Parts: boards, dialogue, capture, capturekill, group, lair, courier, ambush, squad (squad recruits up to 3 characters: keep it last).
+# Parts: boards, dialogue, usualcrew, capture, capturekill, group, lair, courier, ambush, squad (squad recruits up to 3 characters: keep it last).
 [CmdletBinding(PositionalBinding = $false)]
 param([string]$Save = "Newrqtest", [string[]]$Parts = @(), [switch]$NoStart, [switch]$KeepOpen)
 $ErrorActionPreference = "Continue"
@@ -146,6 +146,10 @@ if ($Parts -contains "dialogue") {
     Run 2
     $new = @(QuestIds | Where-Object { $before -notcontains $_ })
     Check "dialogue: a quest is taken by talking to the hall clerk" ($new.Count -ge 1) ("clicked: " + ($path -join ' > ') + "; new quests: " + ($new -join ','))
+    # His design (2026-12-07): the talk stays open after a take, back at that rank's list.
+    $after = Agent "ui-tree"
+    $left = @([regex]::Matches($after, '"label":"((?:[^"\\]|\\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') | ForEach-Object { $_.Groups[1].Value })
+    Check "dialogue: the talk stays open after a take (the rank's list again)" ($left.Count -gt 0 -and ($left -match 'Something else|Nothing for me')) ($left -join ' | ')
     foreach ($n in $new) { Rq @("abandon $n") | Out-Null }
 }
 
@@ -275,6 +279,39 @@ if ($Parts -contains "squad") {
         Check "squad quest: +15% fight and pay per extra character" ($party -ge 2 -and $x -ge 1 -and $x -le ($most + 0.34)) $sl
     } else { Check "squad quest: +15% fight and pay per extra character" $false "quest '$sq'; $(((LogAfter $m 'test offer') -join ' / '))" }
     if ($sq) { Rq @("abandon $sq") | Out-Null; Start-Sleep 1 }
+}
+
+if ($Parts -contains "usualcrew") {
+    # His design (2026-12-07): "All of us." -> "The usual crew." takes the job with last time's squad when all are here.
+    $m = Mark
+    Rq @("squadsize 3") | Out-Null; Run 2
+    Home
+    $sq = TakeAny "squad" "capture" @(2, 1, 0, 3)
+    if ($sq) { Rq @("abandon $sq") | Out-Null; Start-Sleep 1 }
+    Home; Rq @("close") | Out-Null
+    $before = QuestIds; $m2 = Mark
+    Agent "select c:0.0" | Out-Null; Agent "camera focus $clerkId" | Out-Null; Agent "look talk $clerkId" | Out-Null
+    $path = @(); $stage = 0
+    for ($step = 0; $step -lt 10; $step++) {
+        Run 2
+        $tree = Agent "ui-tree"
+        $choices = @([regex]::Matches($tree, '"label":"((?:[^"\]|\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') | ForEach-Object { [pscustomobject]@{ Label = $_.Groups[1].Value; Id = $_.Groups[2].Value } })
+        if ($choices.Count -eq 0) { continue }
+        $pick = $choices | Where-Object { $_.Label -match 'usual crew' } | Select-Object -First 1
+        if (-not $pick) { $pick = $choices | Where-Object { $_.Label -match 'All of us' } | Select-Object -First 1 }
+        if (-not $pick -and $stage -eq 0) { $pick = $choices | Where-Object { $_.Label -match '\d cats' } | Select-Object -First 1 }
+        if (-not $pick -and $stage -eq 0) { $pick = $choices | Where-Object { $_.Label -match 'Rank \w+ work' } | Select-Object -First 1 }
+        if (-not $pick -and $stage -eq 0) { $pick = $choices | Where-Object { $_.Label -match 'What work' } | Select-Object -First 1 }
+        if (-not $pick) { break }
+        $path += $pick.Label
+        if ($pick.Label -match 'usual crew') { $stage = 1 }
+        Agent "ui-click --id $($pick.Id)" | Out-Null
+    }
+    Run 2
+    $new = @(QuestIds | Where-Object { $before -notcontains $_ })
+    $sl = LogAfter $m2 'taken by a squad of' | Select-Object -Last 1
+    Check "remembered squad: 'The usual crew.' takes the job with last time's squad" ($new.Count -ge 1 -and $sl) ("clicked: " + ($path -join ' > ') + "; $sl")
+    foreach ($n in $new) { Rq @("abandon $n") | Out-Null }
 }
 
 # Accepts the mod refused this run released what they had set up, and no quest id was used twice (audit M1).

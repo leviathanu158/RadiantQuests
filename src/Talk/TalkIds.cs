@@ -55,8 +55,14 @@ public static class TalkIds
         ChooseWho = "89-RadiantQuests.mod", ActPickOffer = "90-RadiantQuests.mod", ActTakeChosen = "91-RadiantQuests.mod",
         ActPartyPick = "92-RadiantQuests.mod";
 
-    /// <summary>The last record id used (the data file's NextId is this + 1). 93-95: the guild outpost (Halls.HallsPhase.Outpost*).</summary>
-    public const int LastId = 95;
+    /// <summary>"All of us." then (his design, 2026-12-07): the clerk asks which; "The usual crew." (last time's squad, when all are here) takes
+    /// it at once, "Let me choose." opens the picker. Ids after the hall styles' 100-199.</summary>
+    public const string SquadWho = "200-RadiantQuests.mod", UsualCrew = "201-RadiantQuests.mod", LetMeChoose = "202-RadiantQuests.mod",
+        CondUsualHere = "203-RadiantQuests.mod", ActTakeUsual = "204-RadiantQuests.mod";
+
+    /// <summary>The last record id used (the data file's NextId is this + 1). 93-95: the guild outpost (Halls.HallsPhase.Outpost*); 100-199 the
+    /// hall styles (HallRules.LastRecordId); 200-204 the remembered squad's lines.</summary>
+    public const int LastId = 204;
 
     /// <summary>
     /// Dialogue codes (Meitou: a code another mod already holds refuses this mod as a whole, so they sit in an unusual range).
@@ -65,7 +71,7 @@ public static class TalkIds
     /// Effects: put the clerk's work up; take the offer in slot val0; pick rank val0; take the trial due; give up the running trial.
     /// </summary>
     public const int OfferOpen = 47301, TookIt = 47302, RankOffered = 47303, RankAllowed = 47304, TrialDueKind = 47305, TrialRunning = 47306,
-        SquadPossible = 47307;
+        SquadPossible = 47307, UsualHere = 47308;
     public const int OpenWork = 47310, TakeOffer = 47311, PickRank = 47312, TakeTrial = 47313, GiveUpTrial = 47314, PickOffer = 47315,
-        TakeChosen = 47316, PartyPick = 47317;
+        TakeChosen = 47316, PartyPick = 47317, TakeUsual = 47318;
 }

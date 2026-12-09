@@ -78,14 +78,22 @@ static class Talk
             records.Add(Condition(TalkIds.SquadConditions[k], $"RQ offer {k + 1} squad possible", TalkIds.SquadPossible, tag: k));
         }
         // The answer follows the take (the effect runs before the answer is picked): taken, or refused (the guild's message says why).
-        When(Line(TalkIds.TakeYes, "RQ take yes", Me, "Then it's yours. Don't make the guild regret it."), TalkIds.CondTookIt, 1);
-        When(Line(TalkIds.TakeNo, "RQ take no", Me, "Not that one. Not for you, not yet."), TalkIds.CondRefused, 0);
+        // (His design, 2026-12-07: the talk stays open, back at that rank's list, the job just taken gone from it.)
+        When(Line(TalkIds.TakeYes, "RQ take yes", Me, "Then it's yours. Don't make the guild regret it. Anything else?", offerChoices), TalkIds.CondTookIt, 1);
+        When(Line(TalkIds.TakeNo, "RQ take no", Me, "Not that one. Not for you, not yet.", offerChoices), TalkIds.CondRefused, 0);
         records.Add(Condition(TalkIds.CondTookIt, "RQ took it", TalkIds.TookIt, tag: 0));
         records.Add(Condition(TalkIds.CondRefused, "RQ refused", TalkIds.TookIt, tag: 0));
 
         Line(TalkIds.SquadAsk, "RQ squad ask", Me, "Just you, or the lot of you?", TalkIds.JustMe, TalkIds.AllOfUs);
         Does(Line(TalkIds.JustMe, "RQ just me", Target, "Just me.", TalkIds.TakeYes, TalkIds.TakeNo), TalkIds.ActTakeChosen);
-        Does(Line(TalkIds.AllOfUs, "RQ all of us", Target, "All of us.", TalkIds.ChooseWho), TalkIds.ActPartyPick);
+        // "All of us." (his design, 2026-12-07): the usual crew (last time's squad, all of them here) at once, or the picker.
+        Line(TalkIds.AllOfUs, "RQ all of us", Target, "All of us.", TalkIds.SquadWho);
+        Line(TalkIds.SquadWho, "RQ squad who", Me, "The same lot as last time, or others?", TalkIds.UsualCrew, TalkIds.LetMeChoose);
+        var usual = Line(TalkIds.UsualCrew, "RQ usual crew", Target, "The usual crew.", TalkIds.TakeYes, TalkIds.TakeNo);
+        When(usual, TalkIds.CondUsualHere);
+        Does(usual, TalkIds.ActTakeUsual);
+        records.Add(Condition(TalkIds.CondUsualHere, "RQ usual crew here", TalkIds.UsualHere, tag: 0));
+        Does(Line(TalkIds.LetMeChoose, "RQ let me choose", Target, "Let me choose.", TalkIds.ChooseWho), TalkIds.ActPartyPick);
         Line(TalkIds.ChooseWho, "RQ choose who", Me, "Choose who goes, then. I'll put the names down.");
 
         // Trials (his request, 2026-12-02: a line for the trial, and giving it up through the clerk).
@@ -119,6 +127,7 @@ static class Talk
         records.Add(Action(TalkIds.ActPickOffer, "RQ pick offer", effect: TalkIds.PickOffer));
         records.Add(Action(TalkIds.ActTakeChosen, "RQ take chosen", effect: TalkIds.TakeChosen));
         records.Add(Action(TalkIds.ActPartyPick, "RQ party pick", effect: TalkIds.PartyPick));
+        records.Add(Action(TalkIds.ActTakeUsual, "RQ take usual crew", effect: TalkIds.TakeUsual));
         return records;
     }
 

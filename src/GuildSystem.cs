@@ -22,6 +22,9 @@ public sealed record ClerkInfo(CharacterId Id, int Site, string Faction, string 
     /// work; the guild clerk gives the General work. A town with none: the clerk gives both, as before.
     /// </summary>
     public bool Rep { get; init; }
+    /// <summary>A town's barman standing in as its rep (his rule, 2026-12-07: a town with no suitable rep): still its keeper too (a courier's
+    /// fallback recipient).</summary>
+    public bool Keeper { get; init; }
     public string Name { get; init; } = "";
     /// <summary>How many of your characters stand near them now (a squad contract's party).</summary>
     public int Party { get; init; }
@@ -615,6 +618,14 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
             best[site] = (kind, slot, clerk with { Id = squad.Leader, Position = pos, Rep = true, Name = name.Length > 0 ? name : "their officer" });
         }
         foreach (var site in best.Keys.Order()) yield return best[site].Info;
+        // A town with no suitable rep (his rule, 2026-12-07): its barman (or trader, or headquarters' man, as the clerk scan found them) gives
+        // the faction's work instead. Faction work only: General work stays at the guild's halls and outposts.
+        foreach (var (site, keeper) in bySite.OrderBy(kv => kv.Key))
+        {
+            if (best.ContainsKey(site) || keeper.Faction == Halls.HallsPhase.FactionId) continue;
+            string name = (table.NameOf(keeper.Id) ?? "").Trim();
+            yield return keeper with { Rep = true, Keeper = true, Name = name.Length > 0 ? name : "the barman" };
+        }
     }
 
     /// <summary>How far round a guild hall it knows of faction representatives, and how many (his rule, 2026-12-02: only the ones that make
@@ -657,7 +668,7 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
     /// <summary>The town's representative now, or null (then its clerk gives the faction's work).</summary>
     /// <summary>A town's barman (or its trader or headquarters' man, as the clerk scan finds them): a courier's fallback recipient.</summary>
     public ClerkInfo? TownKeeper(int site) =>
-        _clerks.Values.Where(c => !c.Rep && c.Site == site && c.Faction != Halls.HallsPhase.FactionId).OrderBy(c => c.Id.Slot).FirstOrDefault();
+        _clerks.Values.Where(c => (!c.Rep || c.Keeper) && c.Site == site && c.Faction != Halls.HallsPhase.FactionId).OrderBy(c => c.Id.Slot).FirstOrDefault();
 
     ClerkInfo? RepAt(int site) => _clerks.Values.Where(c => c.Rep && c.Site == site).OrderBy(c => c.Id.Slot).FirstOrDefault();
 
@@ -812,6 +823,7 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
                 return;
             }
             q.Party = [.. party.Select(c => Access.LastingOf(world, c)).Where(x => x != 0)];
+            if (a.Squad && q.Party.Count >= 2) _s.LastParty = [.. q.Party];   // (remembered: "The usual crew." next time)
             if (a.Squad)
             {
                 double more = type.ScaleForSquad(q, offer, party.Count);
@@ -2034,6 +2046,7 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
             _s.SpawnDefeats ??= [];
             _s.RemoveNow ??= [];
             _s.Hits ??= [];
+            _s.LastParty ??= [];
             _s.SpawnChecks ??= [];
             _s.SpawnStrikes = new Dictionary<string, int>(_s.SpawnStrikes ?? [], StringComparer.Ordinal);
             _s.Stores = new Dictionary<string, Store>(_s.Stores ?? [], StringComparer.Ordinal);

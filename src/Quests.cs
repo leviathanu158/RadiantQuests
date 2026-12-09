@@ -626,6 +626,8 @@ public sealed class GuildState
     /// that falls after the load still counts as yours (audit M36; the live list is by character id, which a load does not keep).
     /// </summary>
     public Dictionary<ulong, double> Hits = [];
+    /// <summary>The last squad that took a job together (lasting ids): "The usual crew." in the talk (his design, 2026-12-07).</summary>
+    public List<ulong> LastParty = [];
     /// <summary>
     /// Brought-in groups to take out of the world at the next cleanup whatever is near (a capture handed in: "taken away"). Removal is only
     /// allowed in the world's slow step, not where a hand-in runs (step 7 of the audit, 2026-12-08: he stayed lying there for hours).
@@ -659,6 +661,8 @@ public sealed class GuildState
 
     public void Hash(ref StateHasher h)
     {
+        h.Add(LastParty.Count);
+        foreach (var x in LastParty) h.Add(x);
         h.Add(Hits.Count);
         foreach (var (k, v) in Hits.OrderBy(kv => kv.Key)) { h.Add(k); h.Add(v); }
         h.Add(RemoveNow.Count);

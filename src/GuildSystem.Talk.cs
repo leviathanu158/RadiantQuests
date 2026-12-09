@@ -7,6 +7,7 @@
 // Robustness: a world without this system, a clerk that isn't one, a missing board: the condition says no and the effect does nothing (logged).
 // The guild window stays reachable from the conversation (GuildUi's reply), so a broken line never locks a quest.
 using System.Runtime.CompilerServices;
+using System.Numerics;
 using Meitou.Simulation;
 using RadiantQuests.Talk;
 
@@ -100,9 +101,54 @@ public sealed partial class GuildSystem
             int before = g._s.NextId;
             g.Accept(act.World, new AcceptOffer(clerk.Id, site, g._chosenSlot) { Tick = act.World.Tick });
             g._tookIt = g._s.Quests.Any(x => x.Id == before);
+            g.RefreshTalkOffers(act.World, clerk);
             g.Publish(act.World);
         }
         catch (Exception e) { RadiantQuestsMod.LogException("talk: take chosen", e); }
+    }
+
+    /// <summary>Last time's squad, every one of them standing by <paramref name="clerk"/> now; null when not (or none remembered).</summary>
+    List<CharacterId>? UsualCrewHere(World world, ClerkInfo clerk)
+    {
+        if (_s.LastParty.Count < 2) return null;
+        var near = Access.YoursStanding(world, new Vector2(clerk.Position.X, clerk.Position.Z), PartyReach);
+        var crew = new List<CharacterId>();
+        foreach (ulong lasting in _s.LastParty)
+        {
+            var c = world.LastingIds.Find(new LastingId(lasting));
+            if (c.IsNone || !near.Contains(c)) return null;
+            crew.Add(c);
+        }
+        return crew;
+    }
+
+    /// <summary>Condition: last time's squad is all here ("The usual crew." is offered).</summary>
+    public static bool UsualHere(DialogueCheck check) =>
+        check.Matches(Of(check.World) is { } g && g.TalkClerk(check.Subject, check.Speaker) is { } clerk && g.UsualCrewHere(check.World, clerk) is not null);
+
+    /// <summary>Effect: "The usual crew." - the picked offer taken by last time's squad, as the picker's Take would.</summary>
+    public static void TakeUsual(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g) return;
+        try
+        {
+            g._tookIt = false;
+            if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk || g._chosenSlot < 0 || g.UsualCrewHere(act.World, clerk) is not { } crew) return;
+            int before = g._s.NextId;
+            g.Accept(act.World, new AcceptOffer(clerk.Id, g.BoardClerk(clerk).Site, g._chosenSlot, Squad: true, Chosen: crew) { Tick = act.World.Tick });
+            g._tookIt = g._s.Quests.Any(x => x.Id == before);
+            g.RefreshTalkOffers(act.World, clerk);
+            g.Publish(act.World);
+        }
+        catch (Exception e) { RadiantQuestsMod.LogException("talk: take with the usual crew", e); }
+    }
+
+    /// <summary>After a take the talk goes back to that rank's list (his design, 2026-12-07): its reply texts are made again, the job gone.</summary>
+    void RefreshTalkOffers(World world, ClerkInfo clerk)
+    {
+        if (_talkRank < 0) return;
+        _talkTexts = [.. TalkOffers(world, clerk).Select(TalkText)];
+        _talkStamp++;
     }
 
     /// <summary>Effect: "All of us." - the portrait picker opens for the picked offer when the talk ends (who goes is chosen every time).</summary>
@@ -215,6 +261,7 @@ public sealed partial class GuildSystem
             int before = g._s.NextId;
             g.Accept(act.World, new AcceptOffer(clerk.Id, g.BoardClerk(clerk).Site, offers[k].Slot) { Tick = act.World.Tick });
             g._tookIt = g._s.Quests.Any(x => x.Id == before);   // (a quest was really made - audit M17)
+            g.RefreshTalkOffers(act.World, clerk);
             g.Publish(act.World);
         }
         catch (Exception e) { RadiantQuestsMod.LogException("talk: take offer", e); }
