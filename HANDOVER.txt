@@ -446,6 +446,15 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
     idea, B+) not answered yet.
   TITLES used by clerks/reps in greetings: liked (immersion).
   THE WASTELAND REMEMBERS: he doesn't use it now: no tie-in.
+- GUILD ADVENTURER SQUADS, AGREED DESIGN (his answers 2026-12-09, NOT BUILT):
+  - Squads of the guild's own faction travel between halls and towns as ordinary Kenshi squads. NOT TOO COMMON. Their strength is a
+    random chance, NOT tied to the player's rank.
+  - Now and then one goes after a real job on a board and the game's AI fights it (a race; the existing rival-kills pay share applies).
+    His condition: only if it can be done RELIABLY, not buggy.
+  - The guild is its own faction: some jobs may also give a little GUILD FACTION RELATION; guild squads are friendly or unfriendly to you
+    by that relation (Kenshi's normal relation, separate from guild rep/rank).
+  - They HELP you in a fight only when friendly enough AND the fight is near them.
+  - Hostile/robber crews: NOT here; for the future dark guild.
 - RIVAL / OTHER ADVENTURERS (looked up 2026-12-09): only ever an IDEA from the Nov 30 session (guild faction: friendly adventurer squads
   roaming, rival squads sometimes taking your target first); he answered only that guild rep can't be a faction relation (it goes far past
   100). Never decided, never built. Built: "rival kills" (targets beaten by others cut the pay share, Quest.LostToOthers).
