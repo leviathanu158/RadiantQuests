@@ -436,6 +436,19 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   7 NEW JOB TYPES: YES to escort (trader/traveller), rescue a prisoner, defend an outpost from a raid. NO to scouting a ruin.
   8 "STARTS A WAR" label: change it to say attacking them turns the faction against you. QUARTERMASTER: keep the general trader stock
     but add guild-themed goods (bandages, food, basic arms) on top.
+- RANK IDEAS, HIS ANSWERS (2026-12-09, NOT BUILT):
+  RECRUITABLE ADVENTURER at A (or so) for rep: may be a character the mod CREATES, as long as it follows normal Kenshi logic (compatible
+    with mods) and an import removes it cleanly.
+  GUILD HIRELINGS: NO (halls already have mercenaries for hire; avoid redundant features).
+  NEW WORK UNLOCKS BY RANK: YES (e.g. escort from D, rescue from C, defending an outpost from B: "no one hires a brand new E adventurer
+    for an outpost defence").
+  HALL PRIVILEGES: YES: hall beds from rank C; later, HOUSING to buy by rank once the guild HQ is made; guards' help near halls (Claude's
+    idea, B+) not answered yet.
+  TITLES used by clerks/reps in greetings: liked (immersion).
+  THE WASTELAND REMEMBERS: he doesn't use it now: no tie-in.
+- RIVAL / OTHER ADVENTURERS (looked up 2026-12-09): only ever an IDEA from the Nov 30 session (guild faction: friendly adventurer squads
+  roaming, rival squads sometimes taking your target first); he answered only that guild rep can't be a faction relation (it goes far past
+  100). Never decided, never built. Built: "rival kills" (targets beaten by others cut the pay share, Quest.LostToOthers).
 - WORKSHOP UPLOADS (his request, 2026-12-09): the uploader (C:\KenshiDev\kenshi-workshop-pipeline, workshop-radiantquests.toml) copies
   the INSTALLED mod folder Kenshi\mods\RadiantQuests, which never holds AUDIT/HANDOVER/DESIGN (they live only in this repo). Its
   exclude list now also leaves out leveldata\ (each player's game makes it from their own mod list: shipping ours would give everyone
