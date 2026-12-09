@@ -90,6 +90,13 @@ static class GuildHall
         var quartermaster = Copy(db, MechanicalShop, QuartermasterId, "Guild Quartermaster");
         quartermaster.Strings["building name"] = "Guild Quartermaster";
         Set(quartermaster, "faction", FactionId);
+        // Guild goods on top of the trading post's general stock (his call, 2026-12-09: keep the general trader, add what adventurers need):
+        // bandages and travel gear, travel food, basic arms. Base-game lists only (rebirth.mod is the base game's), so any mod list works and
+        // mods that change those lists reach the guild too.
+        var vendors = quartermaster.References.TryGetValue("vendors", out var had) ? had.ToList() : [];
+        foreach (var (list, weight) in new[] { ("44862-rebirth.mod", 100), ("50980-rebirth.mod", 100), ("2235-gamedata.base", 100) })
+            if (db.Find(list) is not null && !vendors.Any(v => v.TargetStringId == list)) vendors.Add(new FcsReference(list, weight, 0, 0));
+        quartermaster.References["vendors"] = vendors;
 
         // The cage keeper: one guard in the cage shack (its "Cages" layout), where capture quests' prisoners will be locked up.
         var cageKeeper = Copy(db, SlaveCageShack, CageKeeperId, "Guild Cage Keeper");

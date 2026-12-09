@@ -148,6 +148,18 @@ if (args.Contains("--doors"))
     }
     return 0;
 }
+// "--vendors": the guild quartermaster's shop squad's stock lists, and the base game's vendor lists by name. Prints only.
+if (args.Contains("--vendors"))
+{
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    var vdb = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.FromInstall(inst));
+    if (vdb.Find("44855-rebirth.mod") is { } qm)
+        foreach (var k in qm.ReferenceLists)
+            Console.WriteLine($"quartermaster {k}: {string.Join(", ", qm.GetReferences(k).Select(x => $"{x.TargetStringId} {vdb.Find(x.TargetStringId)?.Name?.Trim()} ({x.Values.Value0})"))}");
+    foreach (var v in vdb.OfType(FcsRecordType.VendorList).OrderBy(r => r.Name, StringComparer.Ordinal))
+        Console.WriteLine($"vendor list {v.StringId}: {v.Name.Trim()}");
+    return 0;
+}
 // "--modfile <path>": every record of one .mod file with its own fields (what a patch changes). Prints only.
 if (args.Contains("--modfile"))
 {

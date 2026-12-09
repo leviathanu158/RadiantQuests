@@ -91,6 +91,8 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public IReadOnlyList<RewardChoice> RewardChoices { get; init; } = [];
     /// <summary>Factions (indices) your fight quests are after: their people are never asked for rumours (his rule, 2026-11-25).</summary>
     public IReadOnlySet<int> TargetFactions { get; init; } = new HashSet<int>();
+    /// <summary>The town barmen who can still point you to the nearest guild hall (empty once one has: his rule, 2026-12-09).</summary>
+    public IReadOnlySet<CharacterId> HallPointers { get; init; } = new HashSet<CharacterId>();
     /// <summary>Courier recipients placed in the world now (person to quest id): the right-click "Deliver the guild parcel" row.</summary>
     public IReadOnlyDictionary<CharacterId, int> Recipients { get; init; } = new Dictionary<CharacterId, int>();
     /// <summary>The rep store of the clerk the window last opened it at (null: not opened, or a new period not rolled yet).</summary>
@@ -667,6 +669,9 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
 
     /// <summary>The town's representative now, or null (then its clerk gives the faction's work).</summary>
     /// <summary>A town's barman (or its trader or headquarters' man, as the clerk scan finds them): a courier's fallback recipient.</summary>
+    /// <summary>A town's barman (or trader / headquarters' man), as the clerk scan found them: no guild hall's people.</summary>
+    static bool IsTownKeeper(ClerkInfo c) => (!c.Rep || c.Keeper) && c.Faction != Halls.HallsPhase.FactionId;
+
     public ClerkInfo? TownKeeper(int site) =>
         _clerks.Values.Where(c => (!c.Rep || c.Keeper) && c.Site == site && c.Faction != Halls.HallsPhase.FactionId).OrderBy(c => c.Id.Slot).FirstOrDefault();
 
@@ -1982,6 +1987,7 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
             RewardsDue = [.. _s.RewardsDue],
             RewardChoices = _s.RewardsDue.Count > 0 ? (_rewardChoices ??= RewardChoices()) : [],
             TargetFactions = TargetFactionSet(),
+            HallPointers = _s.HallPointed ? new HashSet<CharacterId>() : _clerks.Values.Where(IsTownKeeper).Select(c => c.Id).ToHashSet(),
             Recipients = new Dictionary<CharacterId, int>(_recipients),
             Store = _storeClerk != CharacterId.None && _clerks.TryGetValue(_storeClerk, out var storeClerk) ? StoreViewOf(world, storeClerk) : null,
             TalkTexts = _talkTexts,
@@ -2047,6 +2053,8 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
             _s.RemoveNow ??= [];
             _s.Hits ??= [];
             _s.LastParty ??= [];
+            _s.Shown ??= [];
+            foreach (var sb in _s.Shown.Values) { sb.Keys ??= []; sb.PrevKeys ??= []; }
             _s.SpawnChecks ??= [];
             _s.SpawnStrikes = new Dictionary<string, int>(_s.SpawnStrikes ?? [], StringComparer.Ordinal);
             _s.Stores = new Dictionary<string, Store>(_s.Stores ?? [], StringComparer.Ordinal);

@@ -474,6 +474,15 @@ public sealed partial class GuildSystem
         string name = world.Characters.NameOf(a.Npc);
         if (name.Length == 0) name = "They";
         var here = Access.At(world, a.Npc) ?? Vector2.Zero;
+        // The first barman asked points you to the nearest guild hall and it goes on your map (his rule, 2026-12-09: once per game).
+        if (!_s.HallPointed && _clerks.TryGetValue(a.Npc, out var keeper) && IsTownKeeper(keeper) && NearestHall(here) is { } hall)
+        {
+            _s.HallPointed = true;
+            world.Player.Know(hall.Site, Meitou.Simulation.Player.TownKnowledge.Discovered | Meitou.Simulation.Player.TownKnowledge.Recent);
+            Notices.Post($"{name}: \"The Adventurers' Guild? They keep a {hall.What} {Way(hall.At, here)} of here, {Far(hall.At, here)}{InRegion(hall.At)}. "
+                + "Can't miss it. I've marked it on your map.\"");
+            _dirty = true;
+        }
         var told = new List<string>();
         foreach (var q in _s.Quests.Where(q => !q.Done && HasRumours(q)).OrderBy(q => q.Id))
         {
@@ -503,6 +512,25 @@ public sealed partial class GuildSystem
         // Each answer names its quest and goes to the message log too, where it stays (his report, 2026-11-29); the journal keeps it.
         if (told.Count == 0) Notices.Post($"{name} hasn't heard anything about your work.");
         else foreach (var t in told) Notices.Post($"{name} on {t}");
+    }
+
+    /// <summary>The guild hall or outpost nearest to <paramref name="at"/> (the guild's own towns on the map), or null.</summary>
+    (int Site, Vector2 At, string What)? NearestHall(Vector2 at)
+    {
+        (int Site, Vector2 At, string What)? best = null;
+        float bestD = float.MaxValue;
+        for (int i = 0; i < _data.Sites.Count; i++)
+        {
+            var site = _data.Sites[i];
+            var town = site.Replacement ?? site.Town;
+            if (town.Faction != Halls.HallsPhase.FactionId) continue;
+            var p = new Vector2(site.Position.X, site.Position.Z);
+            float d = Vector2.Distance(p, at);
+            if (d >= bestD) continue;
+            bestD = d;
+            best = (i, p, town.Name.Contains("Outpost", StringComparison.OrdinalIgnoreCase) ? "small outpost" : "hall");
+        }
+        return best;
     }
 
     /// <summary>How likely a townsperson is to have heard anything of one of your quests (the rest know nothing).</summary>

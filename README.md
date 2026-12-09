@@ -1,4 +1,4 @@
-# Radiant Quests for Meitou (v0.25.8)
+# Radiant Quests for Meitou (v0.25.9)
 
 Repeatable guild work for Kenshi on **Meitou** (the open-source Kenshi engine). The **Adventurers' Guild** is a faction of its own with
 halls and outposts across the map. Talk to a guild clerk, take a job, do it, and get paid in cats and guild rep. Rep raises your guild rank

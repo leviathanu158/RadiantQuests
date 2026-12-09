@@ -140,6 +140,14 @@ public sealed class Offer
         + Quest.Describe(Kind, Need, TargetName, Group, GroupSize, StartsWar, Dangerous, Age, Strays, MinWorth);
 }
 
+/// <summary>A board's memory: its day, the jobs it showed that day, and those of the day before (KeyOf).</summary>
+public sealed class ShownBoard
+{
+    public long Day;
+    public List<string> Keys = [];
+    public List<string> PrevKeys = [];
+}
+
 /// <summary>One town's board for one day.</summary>
 public sealed class Board
 {
@@ -421,7 +429,8 @@ public sealed class Quest
             _ => $"{kind} {need} {target}",
         };
         if (dangerous) text += " (dangerous area)";
-        return startsWar ? $"{text} - makes {target} hostile to you" : text;
+        // (His call, 2026-12-09: the quest itself doesn't start the war, your attack does.)
+        return startsWar ? $"{text} - attacking them turns {target} against you" : text;
     }
 
     /// <summary>One piece of a gear group: "a katana", "a pair of light boots", "a piece of heavy body armour".</summary>
@@ -628,6 +637,11 @@ public sealed class GuildState
     public Dictionary<ulong, double> Hits = [];
     /// <summary>The last squad that took a job together (lasting ids): "The usual crew." in the talk (his design, 2026-12-07).</summary>
     public List<ulong> LastParty = [];
+    /// <summary>What each board showed on its last day and the day before (site -> memory): a real job up yesterday may make way today for
+    /// another real job of its rank that didn't fit (his rule, 2026-12-09).</summary>
+    public Dictionary<int, ShownBoard> Shown = [];
+    /// <summary>A barman has pointed you to the nearest guild hall (once per game: his rule, 2026-12-09).</summary>
+    public bool HallPointed;
     /// <summary>
     /// Brought-in groups to take out of the world at the next cleanup whatever is near (a capture handed in: "taken away"). Removal is only
     /// allowed in the world's slow step, not where a hand-in runs (step 7 of the audit, 2026-12-08: he stayed lying there for hours).
@@ -661,6 +675,9 @@ public sealed class GuildState
 
     public void Hash(ref StateHasher h)
     {
+        h.Add(HallPointed);
+        h.Add(Shown.Count);
+        foreach (var (site, sb) in Shown.OrderBy(kv => kv.Key)) { h.Add(site); h.Add(sb.Day); foreach (var k in sb.Keys) h.Add(Rng.StableHash(k)); foreach (var k in sb.PrevKeys) h.Add(Rng.StableHash(k)); }
         h.Add(LastParty.Count);
         foreach (var x in LastParty) h.Add(x);
         h.Add(Hits.Count);

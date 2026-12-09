@@ -198,6 +198,9 @@ public sealed class GuildUi : IUiExtension
     static string? TalkText(Meitou.Localisation.ShownTextContext t)
     {
         if (t.Kind != Meitou.Localisation.ShownTextKind.DialogueLine) return null;
+        // A member is greeted by their guild title (his wish, 2026-12-09: titles people use); others get the data file's welcome.
+        if (t.Key == Talk.TalkIds.Greeting)
+            return GuildSystem.View is { Member: true } gv ? $"Welcome back, {GuildSystem.Title(gv.Rank)}. Looking for work?" : null;
         int k = Array.IndexOf(Talk.TalkIds.Offers, t.Key);
         if (k < 0) k = Array.IndexOf(Talk.TalkIds.SquadOffers, t.Key);
         return k >= 0 && GuildSystem.View is { } v && k < v.TalkTexts.Count ? v.TalkTexts[k] : null;
@@ -549,8 +552,10 @@ public sealed class GuildUi : IUiExtension
         if (!v.Clerks.ContainsKey(m.Target.Id))
         {
             var t = m.Target;
-            if (t.IsPlayer || t.Animal || t.HostileToPlayer || t.Down || v.TargetFactions.Contains(t.Faction) || !Askable(v)
-                || !WillTalk(t.Id, v.Hours)) return [];
+            // (A barman who can still point you to the nearest guild hall is always asked, quests or not: his rule, 2026-12-09.)
+            bool pointer = v.HallPointers.Contains(t.Id);
+            if (t.IsPlayer || t.Animal || t.HostileToPlayer || t.Down || v.TargetFactions.Contains(t.Faction)
+                || !pointer && (!Askable(v) || !WillTalk(t.Id, v.Hours))) return [];
             var who = m.Selected.ToList();
             return [new UiMenuVerb("Ask about guild work", () =>
             {

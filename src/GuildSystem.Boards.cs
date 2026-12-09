@@ -164,12 +164,20 @@ public sealed partial class GuildSystem
                 (dice.Chance(GeneralShare) ? notFaction : notGeneral).Add(key);
         }
         var brought = new int[Ranks.Top + 1];   // brought-in (spawned) offers per rank on this board, both tabs
+        // Yesterday's jobs on this board (a reroll the same day looks at the day before, as the first board did).
+        var memory = _s.Shown.GetValueOrDefault(board.Site);
+        var yesterday = new HashSet<string>(memory is null ? [] : memory.Day == board.Day ? memory.PrevKeys : memory.Day == board.Day - 1 ? memory.Keys : [],
+            StringComparer.Ordinal);
         board.FactionOffers = factionPools is not null
-            ? MakeTab(world, survey, Tab.Faction, giver, board.GiverFaction, RankWith(board.GiverFaction), dice, used, factionPools, notFaction, brought)
+            ? MakeTab(world, survey, Tab.Faction, giver, board.GiverFaction, RankWith(board.GiverFaction), dice, used, factionPools, notFaction, brought, yesterday)
             : [];
         board.Offers = generalPools is not null
-            ? MakeTab(world, survey, Tab.General, giver, board.GiverFaction, Rank, dice, used, generalPools, notGeneral, brought)
+            ? MakeTab(world, survey, Tab.General, giver, board.GiverFaction, Rank, dice, used, generalPools, notGeneral, brought, yesterday)
             : [];
+        // Remember today's jobs (and keep the day before's for a reroll today).
+        var today = board.Offers.Concat(board.FactionOffers).Select(KeyOf).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
+        if (memory is { } m && m.Day == board.Day) m.Keys = today;
+        else _s.Shown[board.Site] = new ShownBoard { Day = board.Day, Keys = today, PrevKeys = memory?.Day == board.Day - 1 ? memory.Keys : [] };
         RadiantQuestsMod.Detail($"board for {TownName(board.Site)} (period {board.Day}, reroll {board.Rerolls}): {survey.Groups.Count} groups near, "
             + $"{survey.Regions.Count} regions | " + string.Join("; ", board.Offers.Select(o => $"{Ranks.Name(o.Rank)} {o.Describe()}"
                 + $" [score {o.Score:0}{(o.Far > 0 ? $", far {o.Far:0}{(o.HasAt ? " real" : "")}" : "")}{(Math.Abs(o.Age - 1) > 0.01 ? $", mean age {o.Age:0.00}" : "")}]"))
@@ -185,6 +193,7 @@ public sealed partial class GuildSystem
         if (!_clerks.TryGetValue(clerk, out var info)) { RadiantQuestsMod.Log("variety: no such clerk"); return; }
         long period = Period(world);
         var all = new List<(string Tab, Offer O)>();
+        var kept = _s.Shown.TryGetValue(info.Site, out var realMemory) ? realMemory : null;   // (the survey's made-up days are not kept)
         for (int k = 0; k < Math.Clamp(days, 1, 60); k++)
         {
             var b = new Board { Site = info.Site, Day = period + 1000 + k, GiverFaction = info.Faction };
@@ -192,6 +201,7 @@ public sealed partial class GuildSystem
             all.AddRange(b.Offers.Select(o => ("General", o)));
             all.AddRange(b.FactionOffers.Select(o => ("Faction", o)));
         }
+        if (kept is null) _s.Shown.Remove(info.Site); else _s.Shown[info.Site] = kept;
         RadiantQuestsMod.Log($"variety at {info.TownName} ({info.FactionName}), {days} boards, your rank {Ranks.Name(Rank)}:");
         foreach (var tab in new[] { "General", "Faction" })
             for (int r = 0; r <= Ranks.Top; r++)
@@ -233,7 +243,7 @@ public sealed partial class GuildSystem
     }
 
     List<Offer> MakeTab(World world, Survey survey, Tab tab, int giver, string giverId, int myRank, Dice dice, HashSet<string> used,
-        List<Candidate>[] pools, HashSet<string> banned, int[] brought)
+        List<Candidate>[] pools, HashSet<string> banned, int[] brought, HashSet<string>? yesterday = null)
     {
         var offers = new List<Offer>();
         var byRank = pools.Select(p => p.Where(c => !banned.Contains(KeyOf(c.Offer))).ToList()).ToArray();
@@ -254,6 +264,11 @@ public sealed partial class GuildSystem
             var local = byRank[b].Where(c => !c.Present && !c.Offer.Stray && !IsItemKind(c.Offer.Kind)).ToList();
             var stray = byRank[b].Where(c => c.Offer.Stray && !IsItemKind(c.Offer.Kind)).ToList();
             int have = offers.Count(o => o.Rank == b), itemsUp = 0;
+            // More real jobs than slots (his rule, 2026-12-09): one that was up yesterday may make way for another real job of this rank. Never
+            // when the rank has no other real job, so a lone real target stays while it lives.
+            if (yesterday is { Count: > 0 } && present.Count > cap - have)
+                foreach (var c in present.Where(c => yesterday.Contains(KeyOf(c.Offer))).OrderBy(c => KeyOf(c.Offer), StringComparer.Ordinal).ToList())
+                    if (present.Count > cap - have && dice.Chance(SwapChance)) present.Remove(c);
             // Real fights around: each slot rolls fight or item work (real fights weigh RealFightWeight to 1); a fight while real ones last.
             if (present.Count > 0)
                 while (have < cap)
@@ -491,6 +506,9 @@ public sealed partial class GuildSystem
         offers.Add(Clone(o));
         return true;
     }
+
+    /// <summary>The chance a real job up yesterday makes way for another real job of its rank that didn't fit (his rule, 2026-12-09).</summary>
+    const double SwapChance = 0.5;
 
     /// <summary>The share of the board's turns item work gets when fights are on offer too.</summary>
     const double ItemShare = 0.33;
