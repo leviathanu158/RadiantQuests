@@ -422,6 +422,20 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   HIS CALL (2026-12-08): LEAVE AS IS (the 10% base share applies to animals and item work too; reps keep some of each).
 - H5c CHECKED 2026-12-08 on a save copy (C:\Kenshi_Meitou\saveqh5ctest, made for the test, his OK; can be deleted): a moved hall's
   old buildings are NOT brought back by a save (Meitou drops building states whose ids left the level). Not a problem; picks restored.
+- DESIGN ANSWERS (2026-12-09, after Claude's design questions; NOT BUILT yet):
+  1 VARIETY: real targets stay while they exist (fine), but a real job that sits on the board day after day within its rank should have a
+    daily chance to be swapped for ANOTHER REAL job of that rank in the area; if the rank has no other real job there, it stays.
+  2 STORY TEXT: likes the idea, but worried text clashes with other mods' stories; keep it neutral (no lore claims). Not planned yet.
+  3 WORLD CHANGES: already happen for real targets (the game does it); spawned ones mattering less is fine. Nothing to do.
+  4 FINDABILITY: YES: a bartender (any town) points you to the nearest hall once and marks it; the dialogue line is seen/usable ONE time
+    only. The hall map stays too.
+  5 RANKS: agrees they mean little beyond job difficulty. Wants: titles (discussed before, immersion), rank-gated rep store (exists), and
+    RECRUITABLE PEOPLE locked behind rank (e.g. a strong unique adventurer recruitable for rep at A). Wants to tie in The Wasteland
+    Remembers (LivingWasteland) somehow. Asked Claude for more ideas within the pillars (see the next answer in the chat).
+  6 FAILURE STORIES: unsure they fit the pillars. Not planned.
+  7 NEW JOB TYPES: YES to escort (trader/traveller), rescue a prisoner, defend an outpost from a raid. NO to scouting a ruin.
+  8 "STARTS A WAR" label: change it to say attacking them turns the faction against you. QUARTERMASTER: keep the general trader stock
+    but add guild-themed goods (bandages, food, basic arms) on top.
 - WORKSHOP UPLOADS (his request, 2026-12-09): the uploader (C:\KenshiDev\kenshi-workshop-pipeline, workshop-radiantquests.toml) copies
   the INSTALLED mod folder Kenshi\mods\RadiantQuests, which never holds AUDIT/HANDOVER/DESIGN (they live only in this repo). Its
   exclude list now also leaves out leveldata\ (each player's game makes it from their own mod list: shipping ours would give everyone
