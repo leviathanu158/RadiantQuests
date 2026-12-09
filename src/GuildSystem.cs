@@ -105,6 +105,9 @@ public sealed record GuildView(long Tick, double Hours, long Lifetime, long Bala
     public (CharacterId Clerk, int Site, int Slot) PartyPick { get; init; }
     public long PartyPickStamp { get; init; }
     public long TalkStamp { get; init; }
+    /// <summary>A goods job picked to hand in by talk: the clerk and the quest the pick window opens for, and its counter.</summary>
+    public (CharacterId Clerk, int QuestId) TalkHandIn { get; init; }
+    public long TalkHandInStamp { get; init; }
 }
 
 public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IStateHashed, IModSaveData, ICharacterDeathObserver, IWorldReady
@@ -1994,6 +1997,8 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
             TalkStamp = _talkStamp,
             PartyPick = _partyPick,
             PartyPickStamp = _partyPickStamp,
+            TalkHandIn = _talkHandIn,
+            TalkHandInStamp = _talkHandInStamp,
         });
     }
 

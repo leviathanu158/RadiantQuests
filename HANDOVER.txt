@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-09, version 0.25.10)
+RADIANT QUESTS - HANDOVER (updated 2026-12-09, version 0.26.0)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-09, version 0.25.10 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-09, version 0.26.0 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -436,6 +436,17 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   7 NEW JOB TYPES: YES to escort (trader/traveller), rescue a prisoner, defend an outpost from a raid. NO to scouting a ruin.
   8 "STARTS A WAR" label: change it to say attacking them turns the faction against you. QUARTERMASTER: keep the general trader stock
     but add guild-themed goods (bandages, food, basic arms) on top.
+- 0.26.0 (2026-12-09): HAND-INS BY TALK (his decision #1) + decision 8 done. Hall/outpost clerks' greeting offers "I've finished some
+  work." (every finished general non-goods job handed in at once via HandInQuest; answer "Good work. Here's what the guild owes you.
+  Anything else?" back to the greeting choices) and up to 4 goods lines "About the job: <job> (have/need)" (general goods jobs with
+  Have > Delivered, by id; the UI's text hook lists the same) that answer "Let's see what you've brought." and open the guild window
+  with that job's pick window + inventory (view TalkHandIn/TalkHandInStamp, GuildUi.Frame). The injected "I'm looking for guild work"
+  line is gone at halls/outposts (reps keep theirs; the right-click row still opens the window). Ids 205-219 (TalkIds.LastId 219), codes
+  GoodsReady 47309, WorkDone 47321, HandInGoods 47319, HandInWork 47320; data file remade.
+  TESTED (feature.ps1 dialogue,talkhandin): take by talk PASS, talk stays open PASS, "I've finished some work." paid PASS, goods line
+  opened the hand-in and the goods were handed in (log). Faction work is still handed in at its rep through the window.
+  Test kit: the test channel is read in the frame hook (the overlay isn't drawn during a conversation: tests went deaf); feature.ps1 waits
+  for a closing game and stops if none starts; EndTalk helper. Players: no change (Poll returns at once without the test variable).
 - 0.25.10 (2026-12-09): HIS TITLES (GuildSystem.Titles): E Rookie, D Drifter, C Outrider, B Sellsword, A Veteran, S Guild Champion,
   SS Living Legend (replaced Dust Walker ... Legend of the Wastes). mod-check PASS.
 - 0.25.9 (2026-12-09): FIVE LIGHT DESIGN ITEMS BUILT:

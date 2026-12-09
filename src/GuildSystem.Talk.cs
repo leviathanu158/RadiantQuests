@@ -42,6 +42,8 @@ public sealed partial class GuildSystem
     /// <summary>"All of us.": the clerk, site and board slot for the portrait picker, and a counter the interface watches (display only).</summary>
     (CharacterId Clerk, int Site, int Slot) _partyPick;
     long _partyPickStamp;
+    (CharacterId Clerk, int QuestId) _talkHandIn;
+    long _talkHandInStamp;
 
     /// <summary>Condition: the take just made went through.</summary>
     public static bool TookIt(DialogueCheck check) => check.Matches(Of(check.World)?._tookIt == true);
@@ -105,6 +107,60 @@ public sealed partial class GuildSystem
             g.Publish(act.World);
         }
         catch (Exception e) { RadiantQuestsMod.LogException("talk: take chosen", e); }
+    }
+
+    /// <summary>A goods job (bring, find, gear).</summary>
+    static bool IsGoods(Quest q) => q.Kind is ItemQuestKinds.Supply or ItemQuestKinds.Gear or ItemQuestKinds.Find;
+
+    /// <summary>
+    /// The goods jobs a hall clerk can take in by talk, in reply-slot order (his decision #1, 2026-12-07): guild work whose goods you carry
+    /// (all, or part of an order: as the window's Hand in). The interface lists the same jobs by the same rule for the lines' texts.
+    /// </summary>
+    List<Quest> TalkGoods() =>
+        [.. _s.Quests.Where(q => q.General && IsGoods(q) && q.Have > q.Delivered).OrderBy(q => q.Id).Take(TalkIds.GoodsReplies.Length)];
+
+    /// <summary>Finished guild work handed in by "I've finished some work." (fights, camps, captures, a courier's last failsafe).</summary>
+    List<Quest> TalkDoneWork() => [.. _s.Quests.Where(q => q.General && q.Done && !IsGoods(q)).OrderBy(q => q.Id)];
+
+    /// <summary>Condition: goods job slot <c>tag</c> can be handed in.</summary>
+    public static bool GoodsReady(DialogueCheck check) =>
+        check.Matches(Of(check.World) is { } g && g.TalkClerk(check.Subject, check.Speaker) is { Rep: false } && check.Condition.Tag >= 0
+            && check.Condition.Tag < g.TalkGoods().Count);
+
+    /// <summary>Condition: some finished guild work can be handed in here.</summary>
+    public static bool WorkDone(DialogueCheck check) =>
+        check.Matches(Of(check.World) is { } g && g.TalkClerk(check.Subject, check.Speaker) is { Rep: false } && g.TalkDoneWork().Count > 0);
+
+    /// <summary>Effect: a goods line was picked: the interface opens the pick window for that job when the talk ends.</summary>
+    public static void HandInGoods(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g || g.TalkClerk(act.Speaker, act.Target) is not { } clerk) return;
+        var goods = g.TalkGoods();
+        int k = act.Effect.Value;
+        if (k < 0 || k >= goods.Count) return;
+        g._talkHandIn = (clerk.Id, goods[k].Id);
+        g._talkHandInStamp++;
+        g._talkStamp++;   // (the reply texts are asked again: the jobs changed)
+        g.Publish(act.World);
+    }
+
+    /// <summary>Effect: "I've finished some work." - every finished job handed in, as the window's Hand in does each (all its rules and pay).</summary>
+    public static void HandInWork(DialogueAct act)
+    {
+        if (Of(act.World) is not { } g) return;
+        try
+        {
+            g._tookIt = false;
+            if (g.TalkClerk(act.Speaker, act.Target) is not { } clerk) return;
+            foreach (var q in g.TalkDoneWork())
+            {
+                g.HandInQuest(act.World, new HandIn(clerk.Id, q.Id) { Tick = act.World.Tick });
+                if (!g._s.Quests.Contains(q)) g._tookIt = true;
+            }
+            g._talkStamp++;
+            g.Publish(act.World);
+        }
+        catch (Exception e) { RadiantQuestsMod.LogException("talk: hand in work", e); }
     }
 
     /// <summary>Last time's squad, every one of them standing by <paramref name="clerk"/> now; null when not (or none remembered).</summary>

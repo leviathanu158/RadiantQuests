@@ -41,9 +41,27 @@ static class Talk
         root.References["lines"] = [new FcsReference(TalkIds.Greeting, 0, 0, 0)];
         records.Add(root);
 
-        // The greeting and its choices.
-        Line(TalkIds.Greeting, "RQ greeting", Me, "Welcome to the Adventurers' Guild. Looking for work?",
-            TalkIds.AskWork, TalkIds.JoinReply, TalkIds.RankTrialReply, TalkIds.GiveUpReply, TalkIds.Goodbye);
+        // The greeting and its choices (hand-ins first: his decision #1, 2026-12-07).
+        string[] greetChoices = [TalkIds.WorkDoneReply, .. TalkIds.GoodsReplies, TalkIds.AskWork, TalkIds.JoinReply, TalkIds.RankTrialReply,
+            TalkIds.GiveUpReply, TalkIds.Goodbye];
+        Line(TalkIds.Greeting, "RQ greeting", Me, "Welcome to the Adventurers' Guild. Looking for work?", greetChoices);
+
+        // Hand-ins by talk: every finished fight and courier job at once ("I've finished some work."), and one line per goods job ready
+        // ("About the job: Bring 5 Hemp (5/5)", the text from the game) that opens the inventory pick window for it.
+        var workDone = Line(TalkIds.WorkDoneReply, "RQ work done", Target, "I've finished some work.", TalkIds.WorkPaid, TalkIds.WorkNotPaid);
+        When(workDone, TalkIds.CondWorkDone);
+        Does(workDone, TalkIds.ActHandInWork);
+        records.Add(Condition(TalkIds.CondWorkDone, "RQ work done", TalkIds.WorkDone, tag: 0));
+        When(Line(TalkIds.WorkPaid, "RQ work paid", Me, "Good work. Here's what the guild owes you. Anything else?", greetChoices), TalkIds.CondTookIt, 1);
+        When(Line(TalkIds.WorkNotPaid, "RQ work not paid", Me, "Not so fast. That isn't finished.", greetChoices), TalkIds.CondRefused, 0);
+        for (int k = 0; k < TalkIds.GoodsReplies.Length; k++)
+        {
+            var goods = Line(TalkIds.GoodsReplies[k], $"RQ hand in goods {k + 1}", Target, $"(goods {k + 1})", TalkIds.HandInShow);
+            When(goods, TalkIds.GoodsConditions[k]);
+            Does(goods, TalkIds.ActHandInGoods, k);
+            records.Add(Condition(TalkIds.GoodsConditions[k], $"RQ goods {k + 1} ready", TalkIds.GoodsReady, tag: k));
+        }
+        Line(TalkIds.HandInShow, "RQ hand in show", Me, "Let's see what you've brought.");
 
         // Work: which rank, then that rank's offers.
         Does(Line(TalkIds.AskWork, "RQ ask work", Target, "What work do you have?", TalkIds.WorkIntro), TalkIds.ActOpenWork, 1);
@@ -128,6 +146,8 @@ static class Talk
         records.Add(Action(TalkIds.ActTakeChosen, "RQ take chosen", effect: TalkIds.TakeChosen));
         records.Add(Action(TalkIds.ActPartyPick, "RQ party pick", effect: TalkIds.PartyPick));
         records.Add(Action(TalkIds.ActTakeUsual, "RQ take usual crew", effect: TalkIds.TakeUsual));
+        records.Add(Action(TalkIds.ActHandInGoods, "RQ hand in goods", effect: TalkIds.HandInGoods));
+        records.Add(Action(TalkIds.ActHandInWork, "RQ hand in work", effect: TalkIds.HandInWork));
         return records;
     }
 

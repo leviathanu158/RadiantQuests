@@ -60,9 +60,17 @@ public static class TalkIds
     public const string SquadWho = "200-RadiantQuests.mod", UsualCrew = "201-RadiantQuests.mod", LetMeChoose = "202-RadiantQuests.mod",
         CondUsualHere = "203-RadiantQuests.mod", ActTakeUsual = "204-RadiantQuests.mod";
 
+    /// <summary>Hand-ins by talk (his decision #1, 2026-12-07): a line per goods job ready to hand in (the pick window opens for it), and one
+    /// line for every finished fight and courier job at once.</summary>
+    public static readonly string[] GoodsReplies = ["205-RadiantQuests.mod", "206-RadiantQuests.mod", "207-RadiantQuests.mod", "208-RadiantQuests.mod"];
+    public static readonly string[] GoodsConditions = ["209-RadiantQuests.mod", "210-RadiantQuests.mod", "211-RadiantQuests.mod", "212-RadiantQuests.mod"];
+    public const string ActHandInGoods = "213-RadiantQuests.mod", HandInShow = "214-RadiantQuests.mod", WorkDoneReply = "215-RadiantQuests.mod",
+        CondWorkDone = "216-RadiantQuests.mod", ActHandInWork = "217-RadiantQuests.mod", WorkPaid = "218-RadiantQuests.mod",
+        WorkNotPaid = "219-RadiantQuests.mod";
+
     /// <summary>The last record id used (the data file's NextId is this + 1). 93-95: the guild outpost (Halls.HallsPhase.Outpost*); 100-199 the
-    /// hall styles (HallRules.LastRecordId); 200-204 the remembered squad's lines.</summary>
-    public const int LastId = 204;
+    /// hall styles (HallRules.LastRecordId); 200-204 the remembered squad's lines; 205-219 hand-ins by talk.</summary>
+    public const int LastId = 219;
 
     /// <summary>
     /// Dialogue codes (Meitou: a code another mod already holds refuses this mod as a whole, so they sit in an unusual range).
@@ -71,7 +79,7 @@ public static class TalkIds
     /// Effects: put the clerk's work up; take the offer in slot val0; pick rank val0; take the trial due; give up the running trial.
     /// </summary>
     public const int OfferOpen = 47301, TookIt = 47302, RankOffered = 47303, RankAllowed = 47304, TrialDueKind = 47305, TrialRunning = 47306,
-        SquadPossible = 47307, UsualHere = 47308;
+        SquadPossible = 47307, UsualHere = 47308, GoodsReady = 47309, WorkDone = 47321;
     public const int OpenWork = 47310, TakeOffer = 47311, PickRank = 47312, TakeTrial = 47313, GiveUpTrial = 47314, PickOffer = 47315,
-        TakeChosen = 47316, PartyPick = 47317, TakeUsual = 47318;
+        TakeChosen = 47316, PartyPick = 47317, TakeUsual = 47318, HandInGoods = 47319, HandInWork = 47320;
 }

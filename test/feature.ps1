@@ -3,7 +3,7 @@
 # lines like scenario.ps1. Starts the game through quick.ps1 unless -NoStart; quits it at the end unless -KeepOpen.
 #   .\feature.ps1 -Parts capture,capturekill,courier
 #   .\feature.ps1 -Parts squad -NoStart -KeepOpen
-# Parts: boards, dialogue, usualcrew, capture, capturekill, group, lair, courier, ambush, squad (squad recruits up to 3 characters: keep it last).
+# Parts: boards, dialogue, talkhandin, usualcrew, capture, capturekill, group, lair, courier, ambush, squad (squad recruits up to 3 characters: keep it last).
 [CmdletBinding(PositionalBinding = $false)]
 param([string]$Save = "Newrqtest", [string[]]$Parts = @(), [switch]$NoStart, [switch]$KeepOpen)
 $ErrorActionPreference = "Continue"
@@ -16,7 +16,12 @@ $results = [System.Collections.Generic.List[string]]::new()
 $Parts = @($Parts | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 
 # (Manual Combat off for the run: it takes over the first character, who then won't fight on the test's orders.)
-if (-not $NoStart) { & "$here\quick.ps1" -Save $Save -KeepOpen -NoManualCombat | Out-Null }
+if (-not $NoStart) {
+    # (Wait for a game still closing; quick.ps1 refuses to start a second copy, and the test must not run on without a game.)
+    $t0 = Get-Date; while ((Get-Process MeitouClient -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 90) { Start-Sleep 3 }
+    & "$here\quick.ps1" -Save $Save -KeepOpen -NoManualCombat | Out-Null
+    if ($LASTEXITCODE -eq 2 -or -not (Get-Process MeitouClient -ErrorAction SilentlyContinue)) { Write-Host "No game started: test stopped." -ForegroundColor Red; exit 2 }
+}
 
 function Agent([string]$cmd, [double]$timeout = 15) { (& "$here\agent.ps1" -Timeout $timeout $cmd.Split(' ')) -join '' }
 function Rq([string[]]$lines) { & "$here\rq.ps1" -Timeout 15 @lines }
@@ -69,6 +74,19 @@ function SeekWanted([string]$id) {
     do { Run 4; $m0 = Mark; Rq @("wanted $id") | Out-Null; $w = WaitLog $m0 "test wanted #$id" 4 } while ($w -notmatch ': c:\d' -and ((Get-Date) - $t0).TotalSeconds -lt 60)
     return $w
 }
+# Ends an open conversation: a closing reply ("Nothing for me today.", "Goodbye.") until no reply is left (the talk stays open after a
+# take since 0.25.8, his design).
+function EndTalk {
+    for ($i = 0; $i -lt 4; $i++) {
+        $tree = Agent "ui-tree"
+        $end = [regex]::Matches($tree, '"label":"((?:[^"\\]|\\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') |
+            Where-Object { $_.Groups[1].Value -match 'Nothing for me|Goodbye' } | Select-Object -First 1
+        if (-not $end) { return }
+        Agent "ui-click --id $($end.Groups[2].Value)" | Out-Null
+        Run 2
+    }
+}
+
 function FinishAndHandIn([string]$id, [string]$what) {
     Rq @("finish $id") | Out-Null; Start-Sleep 1
     $rep0 = Rep
@@ -150,6 +168,7 @@ if ($Parts -contains "dialogue") {
     $after = Agent "ui-tree"
     $left = @([regex]::Matches($after, '"label":"((?:[^"\\]|\\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') | ForEach-Object { $_.Groups[1].Value })
     Check "dialogue: the talk stays open after a take (the rank's list again)" ($left.Count -gt 0 -and ($left -match 'Something else|Nothing for me')) ($left -join ' | ')
+    EndTalk
     foreach ($n in $new) { Rq @("abandon $n") | Out-Null }
 }
 
@@ -281,6 +300,40 @@ if ($Parts -contains "squad") {
     if ($sq) { Rq @("abandon $sq") | Out-Null; Start-Sleep 1 }
 }
 
+if ($Parts -contains "talkhandin") {
+    # His decision #1 (2026-12-07): hand-ins by talk. A finished fight job goes in with "I've finished some work."; a goods job's line opens
+    # the pick window for it.
+    Home
+    $hunt = TakeAny "take" "hunt" @(0, 1, 2)
+    if ($hunt) { Rq @("finish $hunt") | Out-Null; Start-Sleep 1 }
+    $sup = TakeAny "take" "supply" @(0, 1, 2)
+    if ($sup) { Rq @("giveq $sup 99") | Out-Null; Run 2 }
+    Rq @("close") | Out-Null
+    $rep0 = Rep
+    Agent "select c:0.0" | Out-Null; Agent "camera focus $clerkId" | Out-Null; Agent "look talk $clerkId" | Out-Null
+    $path = @(); $paid = $false; $picked = $false
+    for ($step = 0; $step -lt 8; $step++) {
+        Run 2
+        $tree = Agent "ui-tree"
+        $choices = @([regex]::Matches($tree, '"label":"((?:[^"\\]|\\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') | ForEach-Object { [pscustomobject]@{ Label = $_.Groups[1].Value; Id = $_.Groups[2].Value } })
+        if ($choices.Count -eq 0) { continue }
+        $pick = if (-not $paid) { $choices | Where-Object { $_.Label -match 'finished some work' } | Select-Object -First 1 } else { $null }
+        if ($pick) { $paid = $true }
+        elseif (-not $picked) { $pick = $choices | Where-Object { $_.Label -match 'About the job' } | Select-Object -First 1; if ($pick) { $picked = $true } }
+        if (-not $pick) { break }
+        $path += $pick.Label
+        Agent "ui-click --id $($pick.Id)" | Out-Null
+    }
+    Run 3
+    EndTalk
+    Check "talk hand-in: 'I've finished some work.' hands in the finished job and pays" ($hunt -and (Rep) -gt $rep0 -and -not (QuestLine $hunt)) ("clicked: " + ($path -join ' > ') + "; rep $rep0 -> $(Rep)")
+    # (The pick list may already be handed in and closed by now: the log says whether it opened for that job.)
+    $opened = LogAfter $start "command at tick \d+: ShowHandIn .*QuestId = $sup }" | Select-Object -Last 1
+    Check "talk hand-in: a goods line opens the pick list for that job" ($sup -and $opened) ("clicked: " + ($path -join ' > ') + "; $opened")
+    Rq @("close") | Out-Null
+    if ($sup -and (QuestLine $sup)) { Rq @("abandon $sup") | Out-Null }
+}
+
 if ($Parts -contains "usualcrew") {
     # His design (2026-12-07): "All of us." -> "The usual crew." takes the job with last time's squad when all are here.
     $m = Mark
@@ -295,7 +348,7 @@ if ($Parts -contains "usualcrew") {
     for ($step = 0; $step -lt 10; $step++) {
         Run 2
         $tree = Agent "ui-tree"
-        $choices = @([regex]::Matches($tree, '"label":"((?:[^"\]|\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') | ForEach-Object { [pscustomobject]@{ Label = $_.Groups[1].Value; Id = $_.Groups[2].Value } })
+        $choices = @([regex]::Matches($tree, '"label":"((?:[^"\\]|\\.)*)"[^{}]*?"id":"(dialogue/dialogue-choice-\d+)"') | ForEach-Object { [pscustomobject]@{ Label = $_.Groups[1].Value; Id = $_.Groups[2].Value } })
         if ($choices.Count -eq 0) { continue }
         $pick = $choices | Where-Object { $_.Label -match 'usual crew' } | Select-Object -First 1
         if (-not $pick) { $pick = $choices | Where-Object { $_.Label -match 'All of us' } | Select-Object -First 1 }
@@ -308,6 +361,7 @@ if ($Parts -contains "usualcrew") {
         Agent "ui-click --id $($pick.Id)" | Out-Null
     }
     Run 2
+    EndTalk
     $new = @(QuestIds | Where-Object { $before -notcontains $_ })
     $sl = LogAfter $m2 'taken by a squad of' | Select-Object -Last 1
     Check "remembered squad: 'The usual crew.' takes the job with last time's squad" ($new.Count -ge 1 -and $sl) ("clicked: " + ($path -join ' > ') + "; $sl")

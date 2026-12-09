@@ -60,6 +60,9 @@ public sealed class GuildUi : IUiExtension
     {
         try
         {
+            // (The test channel is read here, every frame: the overlay isn't drawn while a conversation is open, and a test talking to a clerk
+            // went deaf there.)
+            TestChannel.Poll();
             if (f.WorldNumber != s_world)
             {
                 s_world = f.WorldNumber;
@@ -92,6 +95,21 @@ public sealed class GuildUi : IUiExtension
             {
                 s_talkStamp = v.TalkStamp;
                 s_reg?.RefreshText();
+            }
+            // A goods line in the guild conversation (his decision #1): the guild window with that job's pick window and the inventory.
+            if (GuildSystem.View is { } hv2 && hv2.TalkHandInStamp != s_talkHandInStamp)
+            {
+                bool first = s_talkHandInStamp < 0;
+                s_talkHandInStamp = hv2.TalkHandInStamp;
+                if (!first && hv2.Clerks.TryGetValue(hv2.TalkHandIn.Clerk, out var handClerk))
+                {
+                    OpenAt(handClerk);
+                    s_picks.Clear();
+                    s_pickQuest = hv2.TalkHandIn.QuestId;
+                    s_pickClosed = -1;
+                    Send(new ShowHandIn(handClerk.Id, s_pickQuest) { Tick = Tick });
+                    Notices.OpenInventory();
+                }
             }
             // "All of us." in the guild conversation: the guild window with the portrait picker, everyone of yours nearby ticked.
             if (GuildSystem.View is { } pv && pv.PartyPickStamp != s_partyPickStamp)
@@ -156,6 +174,7 @@ public sealed class GuildUi : IUiExtension
         s_party.Clear();
         s_partySlot = -1;
         s_partyPickStamp = -1;
+        s_talkHandInStamp = -1;
         s_talkStamp = -1;
         s_hint = null;
         s_repMarkSite = -1;
@@ -190,6 +209,8 @@ public sealed class GuildUi : IUiExtension
 
     /// <summary>The last "All of us." the interface acted on (-1: none seen yet, so an old one from a load isn't acted on).</summary>
     static long s_partyPickStamp = -1;
+    /// <summary>The last talk hand-in seen (GuildView.TalkHandInStamp; -1: none yet, the first one seen is from before).</summary>
+    static long s_talkHandInStamp = -1;
 
     /// <summary>
     /// The guild conversation's offer replies (GuildSystem.Talk): their text is the offer, put in as shown (the data line says "(offer k)").
@@ -201,6 +222,11 @@ public sealed class GuildUi : IUiExtension
         // A member is greeted by their guild title (his wish, 2026-12-09: titles people use); others get the data file's welcome.
         if (t.Key == Talk.TalkIds.Greeting)
             return GuildSystem.View is { Member: true } gv ? $"Welcome back, {GuildSystem.Title(gv.Rank)}. Looking for work?" : null;
+        // A goods job to hand in by talk: the same jobs, in the same order, as the game's GuildSystem.TalkGoods.
+        int gk = Array.IndexOf(Talk.TalkIds.GoodsReplies, t.Key);
+        if (gk >= 0)
+            return GuildSystem.View is { } hv && hv.Quests.Where(q => q.General && q.Kind is ItemQuestKinds.Supply or ItemQuestKinds.Gear or ItemQuestKinds.Find
+                && q.Have > q.Delivered).OrderBy(q => q.Id).ElementAtOrDefault(gk) is { } gq ? $"About the job: {gq.Text} ({gq.Have}/{gq.Need})" : null;
         int k = Array.IndexOf(Talk.TalkIds.Offers, t.Key);
         if (k < 0) k = Array.IndexOf(Talk.TalkIds.SquadOffers, t.Key);
         return k >= 0 && GuildSystem.View is { } v && k < v.TalkTexts.Count ? v.TalkTexts[k] : null;
@@ -610,7 +636,10 @@ public sealed class GuildUi : IUiExtension
         if (!view.Clerks.ContainsKey(d.Conversation.Npc)) yield break;
         var clerk = view.Clerks[d.Conversation.Npc];
         if (s_walkingTo == clerk.Id && !s_open) yield break;
-        yield return new UiDialogueReply(clerk.Rep ? $"The guild sent me. I'm here for {clerk.FactionName} contracts." : "I'm looking for guild work. (Adventurers' Guild)", () =>
+        // (Hall and outpost clerks have the guild's own talk - work, hand-ins, trials - so their extra "I'm looking for guild work" line is gone:
+        // his decision 8, 2026-12-07. A faction rep keeps its line; the right-click "Adventurers' Guild" row still opens the window.)
+        if (!clerk.Rep) yield break;
+        yield return new UiDialogueReply($"The guild sent me. I'm here for {clerk.FactionName} contracts.", () =>
         {
             d.Leave();
             if (clerk.Rep) MeetRep(view, clerk);
@@ -683,7 +712,6 @@ public sealed class GuildUi : IUiExtension
         using var timed = Perf.Time("ui overlay");
         try
         {
-            TestChannel.Poll();
             while (RadiantQuestsMod.NextToast() is { } t)
             {
                 s_toasts.Add((t, Environment.TickCount64 + 6000));
