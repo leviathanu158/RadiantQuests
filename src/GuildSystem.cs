@@ -1040,8 +1040,7 @@ public sealed partial class GuildSystem : ITickSystem, IPausedCommandHandler, IS
     public static (List<(AllyKind Kind, int Count)> Plan, bool Enough) PlanAllies(List<AllyKind> kinds, double defUnit, int count, int cap = MostAllies)
     {
         var plan = new List<(AllyKind, int)>();
-        double goal = Math.Max(1, count), have = 0;
-        int bodies = 0;
+        double goal = Math.Max(1, count);
         // Never too strong (his Levi Ronin test: one of theirs could take the whole village): only kinds of which a small squad still fits
         // within the strength budget; weaker soldiers from any layer fill in. None fits anywhere (the last option, his rule): a couple of
         // the weakest kind's soldiers.

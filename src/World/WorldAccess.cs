@@ -124,7 +124,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
                 else if (firstStanding is { } fs) at = fs;
             }
             list.Add(new GroupInfo(p.Id, p.Key, p.TemplateId, p.Faction, p.Faction >= 0 ? data.FactionId(p.Faction) : null, at, Math.Max(1, p.Size),
-                standing, p.ModTag, p.ModSpawned, animals > 0 ? ages / animals : 1, animals > 0 ? MathF.Sqrt(strength / animals) : 1)
+                standing, TagOf(p), p.ModSpawned, animals > 0 ? ages / animals : 1, animals > 0 ? MathF.Sqrt(strength / animals) : 1)
             {
                 Pinned = p.Pinned,
                 Going = p.Point ?? (p.Target >= 0 && p.Target < data.Sites.Count
@@ -137,9 +137,9 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     /// <summary>Tags the living group with key <paramref name="key"/> for a quest (only an untagged group the game made); false if gone.</summary>
     public bool TagGroup(World world, ulong key, string tag) => Guard(Area.Groups, false, () =>
     {
-        var p = world.Platoons.All.FirstOrDefault(x => x.Key == key && !x.Dead && x.ModTag.Length == 0 && !x.ModSpawned);
+        var p = world.Platoons.All.FirstOrDefault(x => x.Key == key && !x.Dead && TagOf(x).Length == 0 && !x.ModSpawned);
         if (p is null) return false;
-        p.ModTag = tag;
+        SetTag(p, tag);
         Changed();
         return true;
     });
@@ -184,7 +184,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     public void ReleaseNatural(World world, string tag) => Guard(Area.Groups, 0, () =>
     {
         foreach (var p in world.Platoons.All)
-            if (p.ModTag == tag && !p.ModSpawned) p.ModTag = "";
+            if (TagOf(p) == tag && !p.ModSpawned) SetTag(p, "");
         Changed();
         return 0;
     });
@@ -212,7 +212,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         }
         if (!held) return false;   // being made, or a fight is being settled: try again later
         p.ModSpawned = false;
-        p.ModTag = "";
+        SetTag(p, "");
         // (Given back: the mod's hold goes too, or the game would never move or clear it - audit L18.)
         try { PopulationSystem.HoldPlatoon(world, p.Id, ModId, false); } catch (InvalidOperationException) { }
         Changed();
@@ -242,7 +242,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
             ? (int)capped.Invoke(population, [world, faction, template, homeSite, at, 0f, SpawnSpread, 0L, most])!
             : population.SpawnPlatoon(world, faction, template, homeSite, at, 0, SpawnSpread);
         if (id < 0 || world.Platoons.Find(id) is not { } p) return (0, 0UL);
-        p.ModTag = tag;
+        SetTag(p, tag);
         Changed();
         return (Math.Max(1, p.Size), p.Key);
     });
@@ -386,9 +386,9 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         if (cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { } squad)
         {
             home = squad.Town;
-            if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { } platoon && platoon.ModTag.StartsWith("radiantquests:", StringComparison.Ordinal))
+            if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { } platoon && TagOf(platoon).StartsWith("radiantquests:", StringComparison.Ordinal))
             {
-                tag = platoon.ModTag;
+                tag = TagOf(platoon);
                 groupKey = platoon.Key;
             }
         }
@@ -595,7 +595,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
 
     /// <summary>Whether <paramref name="item"/> counts for a hand-in: the record and tag, and not stolen from <paramref name="refuseStolenFrom"/>.</summary>
     static bool Counts(Meitou.Simulation.Items.ItemInstance item, string record, string tag, int refuseStolenFrom) =>
-        item.Record == record && item.ModTag == tag && (refuseStolenFrom < 0 || item.StolenFrom != refuseStolenFrom);
+        item.Record == record && TagOf(item) == tag && (refuseStolenFrom < 0 || item.StolenFrom != refuseStolenFrom);
 
     /// <summary>
     /// How many units of <paramref name="record"/> (with tag <paramref name="tag"/>, "" for ordinary ones) your characters within
@@ -647,7 +647,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         var table = world.Characters;
         if (!table.TryResolveNext(to, out int s) || table.Cold(s)?.Inventory is not { } inv) return false;
         if (data.Items.Create(record, Math.Max(1, quantity), Math.Max(0, level)) is not { } item) return false;
-        item.ModTag = tag;
+        SetTag(item, tag);
         if (level >= 0) item.Level = level;   // gear's grade (a rank reward)
         if (!inv.Add(item)) world.GroundItems.Drop(item, table.Next[s].Position, 0);
         return true;
@@ -660,7 +660,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     public bool PlaceItem(World world, string record, Vector2 at, string tag) => Guard(Area.Items, false, () =>
     {
         if (data.Items.Create(record, 1) is not { } item) return false;
-        item.ModTag = tag;
+        SetTag(item, tag);
         var w = world.Walkability;
         var spot = at;
         for (float r = 0; r <= 400; r += 50)
@@ -686,14 +686,6 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
             .Select(y => y.Id).DefaultIfEmpty(CharacterId.None).First();
     });
 
-    /// <summary>Who in group <paramref name="platoonId"/> carries a quest's item: its leader if standing, else its first standing member.</summary>
-    public CharacterId GroupHolder(World world, int platoonId) => Guard(Area.Items, CharacterId.None, () =>
-    {
-        if (world.Platoons.Find(platoonId) is not { } p || p.SquadId < 0 || world.Squads.Find(p.SquadId) is not { } squad) return CharacterId.None;
-        if (Person(world, squad.Leader) is { Down: false, Taken: false }) return squad.Leader;
-        return squad.Members.FirstOrDefault(m => Person(world, m) is { Down: false, Taken: false });
-    });
-
     /// <summary>Where an item tagged for a quest is now: who holds it (none on the ground), where, whether that is one of yours and alive.</summary>
     public readonly record struct TaggedItem(CharacterId Holder, Vector2 At, bool Yours, bool HolderAlive, bool OnGround);
 
@@ -707,7 +699,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         TaggedItem? other = null;
         for (int s = 0; s < table.Next.Length; s++)
         {
-            if (table.Cold(s) is not { Inventory: { } inv } cold || !inv.All().Any(i => i.ModTag == tag)) continue;
+            if (table.Cold(s) is not { Inventory: { } inv } cold || !inv.All().Any(i => TagOf(i) == tag)) continue;
             var at = new Vector2(table.Next[s].Position.X, table.Next[s].Position.Z);
             bool yours = cold.IsPlayer || (data.PlayerFaction >= 0 && cold.Faction == data.PlayerFaction);
             var found = new TaggedItem(table.IdOf(s), at, yours, table.Next[s].Alive, false);
@@ -716,14 +708,14 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         }
         if (other is not null) return other;
         foreach (var g in world.GroundItems.All)
-            if (g.Item.ModTag == tag) return new TaggedItem(CharacterId.None, new Vector2(g.Position.X, g.Position.Z), false, false, true);
+            if (TagOf(g.Item) == tag) return new TaggedItem(CharacterId.None, new Vector2(g.Position.X, g.Position.Z), false, false, true);
         // In a container (a chest, a storage box, a machine's storage; jail and shop stores too - audit M9): found, not in your hands, so
         // it is marked where it lies and never counted as lost.
         foreach (var f in world.Fixtures.All)
-            if (f.Contents is { } box && box.All().Any(i => i.ModTag == tag))
+            if (f.Contents is { } box && box.All().Any(i => TagOf(i) == tag))
                 return new TaggedItem(CharacterId.None, new Vector2(f.Position.X, f.Position.Z), false, false, false);
         foreach (var m in world.Machines.All)
-            if (m.Storage is { } store && store.All().Any(i => i.ModTag == tag))
+            if (m.Storage is { } store && store.All().Any(i => TagOf(i) == tag))
                 return new TaggedItem(CharacterId.None, new Vector2(m.Position.X, m.Position.Z), false, false, false);
         return null;
     });
@@ -741,7 +733,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
             int k = 0;
             foreach (var item in inv.All().ToList())
             {
-                if (item.ModTag.StartsWith(prefix, StringComparison.Ordinal) && !live.Contains(item.ModTag))
+                if (TagOf(item).StartsWith(prefix, StringComparison.Ordinal) && !live.Contains(TagOf(item)))
                 {
                     while (inv.RemoveOne(item)) k++;
                     if (inv.All().Contains(item) && inv.Remove(item)) k++;
@@ -759,7 +751,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     /// <summary>Debug: what became of the platoon with key <paramref name="key"/>.</summary>
     public string PlatoonState(World world, ulong key) => Guard(Area.Groups, "?", () =>
         world.Platoons.All.FirstOrDefault(p => p.Key == key) is { } p
-            ? $"id {p.Id} dead {p.Dead} tag '{p.ModTag}' spawned {p.ModSpawned} size {p.Size} squad {p.SquadId} at {p.Position.X:0},{p.Position.Y:0}"
+            ? $"id {p.Id} dead {p.Dead} tag '{TagOf(p)}' spawned {p.ModSpawned} size {p.Size} squad {p.SquadId} at {p.Position.X:0},{p.Position.Y:0}"
             : "no such platoon");
 
     /// <summary>A random name from the game's own name lists (null: the install has none).</summary>
@@ -780,9 +772,9 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         int n = 0;
         for (int s = 0; s < table.Next.Length; s++)
             if (table.Cold(s)?.Inventory is { } inv)
-                foreach (var item in inv.All().Where(i => i.ModTag == tag).ToList())
+                foreach (var item in inv.All().Where(i => TagOf(i) == tag).ToList())
                     if (inv.Remove(item)) n++;
-        foreach (var g in world.GroundItems.All.Where(g => g.Item.ModTag == tag).ToList())
+        foreach (var g in world.GroundItems.All.Where(g => TagOf(g.Item) == tag).ToList())
             if (world.GroundItems.Take(g.Id) is not null) n++;
         return n;
     });
@@ -808,7 +800,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     public sealed record ItemNeed(IReadOnlySet<string> Records, int MinWorth = 0, string Tag = "", int RefuseStolenFrom = -1);
 
     bool Fits(Meitou.Simulation.Items.ItemInstance item, ItemNeed need) =>
-        need.Records.Contains(item.Record) && item.ModTag == need.Tag && (need.RefuseStolenFrom < 0 || item.StolenFrom != need.RefuseStolenFrom)
+        need.Records.Contains(item.Record) && TagOf(item) == need.Tag && (need.RefuseStolenFrom < 0 || item.StolenFrom != need.RefuseStolenFrom)
         && (need.MinWorth <= 0 || WorthOf(item) >= need.MinWorth);
 
     /// <summary>How many units that fit <paramref name="need"/> your characters within <paramref name="reach"/> of <paramref name="at"/> carry.</summary>
@@ -889,7 +881,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
                 var cells = new Dictionary<Meitou.Simulation.Items.ItemInstance, int>(ReferenceEqualityComparer.Instance);
                 foreach (var (index, item) in inv.Shown()) cells.TryAdd(item, index);
                 // One line per item (a stack is one): each is picked on its own (partial hand-ins, his rule 2026-11-25).
-                foreach (var g in inv.All().Where(i => records.Contains(i.Record) && i.ModTag.Length == 0)
+                foreach (var g in inv.All().Where(i => records.Contains(i.Record) && TagOf(i).Length == 0 && i.ModTag.Length == 0)   // (not ours, nor another mod's marked item)
                     .GroupBy(i => (Item: i, i.Record, Worth: WorthOf(i), Worn: Worn(inv, i), i.StolenFrom)))
                     list.Add(new Offered(id, [.. g], data.Db.Find(g.Key.Record)?.Name?.Trim() ?? g.Key.Record, cold.Name, g.Key.Worth,
                         g.Sum(i => Math.Max(1, i.Quantity)), g.Key.Worn, g.Key.StolenFrom)
@@ -962,6 +954,32 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
 
     const string ModId = "radiantquests";
 
+    /// <summary>
+    /// The mod's own tag on a group (Meitou's per-mod tags, audit M29: the shared ModTag is every mod's, so another could overwrite ours); a
+    /// save from before keeps the shared tag, which counts while it is one of ours.
+    /// </summary>
+    static string TagOf(Meitou.Simulation.Factions.Platoon p) =>
+        p.ModTags.TryGetValue(ModId, out string? t) ? t : p.ModTag.StartsWith("radiantquests:", StringComparison.Ordinal) ? p.ModTag : "";
+
+    /// <summary>Sets the mod's own tag on a group ("" removes it), and clears an old shared tag of ours.</summary>
+    static void SetTag(Meitou.Simulation.Factions.Platoon p, string tag)
+    {
+        if (tag.Length == 0) p.ModTags.Remove(ModId);
+        else p.ModTags[ModId] = tag;
+        if (p.ModTag.StartsWith("radiantquests:", StringComparison.Ordinal)) p.ModTag = "";
+    }
+
+    /// <summary>The mod's own tag on an item (per-mod, audit M29); an old shared tag of ours still counts.</summary>
+    static string TagOf(Meitou.Simulation.Items.ItemInstance item) =>
+        item.TagOf(ModId) is { Length: > 0 } t ? t : item.ModTag.StartsWith("radiantquests:", StringComparison.Ordinal) ? item.ModTag : "";
+
+    /// <summary>Sets the mod's own tag on an item ("" removes it), and clears an old shared tag of ours.</summary>
+    static void SetTag(Meitou.Simulation.Items.ItemInstance item, string tag)
+    {
+        item.SetTag(ModId, tag);
+        if (item.ModTag.StartsWith("radiantquests:", StringComparison.Ordinal)) item.ModTag = "";
+    }
+
     Meitou.Simulation.Aggro.AggroSystem? _aggro;
 
     /// <summary>Takes or gives back the mod's hold on a group. True when done.</summary>
@@ -971,10 +989,6 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     /// <summary>Sends a held group's stand-in after <paramref name="c"/> (off screen; Meitou follows the character's last position).</summary>
     public bool SendAfter(World world, int platoonId, CharacterId c) => Guard(Area.Orders, false, () =>
         PopulationSystem.SendPlatoon(world, platoonId, ModId, c));
-
-    /// <summary>Sends a held group's stand-in to a point (off screen).</summary>
-    public bool SendTo(World world, int platoonId, Vector2 point) => Guard(Area.Orders, false, () =>
-        PopulationSystem.SendPlatoon(world, platoonId, ModId, point));
 
     /// <summary>The standing members of a group (not down, not carried), none when it is not loaded.</summary>
     public List<CharacterId> StandingIds(World world, int platoonId) => Guard(Area.Orders, new List<CharacterId>(), () =>
@@ -1039,7 +1053,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         var moved = new List<Meitou.Simulation.Items.ItemInstance>();
         for (int s = 0; s < table.Next.Length; s++)
             if (s != dest && table.Cold(s)?.Inventory is { } inv)
-                foreach (var item in inv.All().Where(i => i.ModTag == tag).ToList())
+                foreach (var item in inv.All().Where(i => TagOf(i) == tag).ToList())
                     if (inv.Remove(item)) moved.Add(item);
         foreach (var item in moved)
             if (!into.Add(item)) world.GroundItems.Drop(item, table.Next[dest].Position, 0);
@@ -1179,7 +1193,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         int n = 0;
         foreach (var p in world.Platoons.All)
         {
-            if (p.ModTag != tag || p.SquadId < 0 || world.Squads.Find(p.SquadId) is not { } squad) continue;
+            if (TagOf(p) != tag || p.SquadId < 0 || world.Squads.Find(p.SquadId) is not { } squad) continue;
             bool calmed = false;
             if (squad.Ai is { } board && Yours(board.MissionTarget))
             {
@@ -1226,7 +1240,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
     public void HoldTagged(World world, string tag, bool held) => Guard(Area.Groups, 0, () =>
     {
         string mod = RadiantQuestsMod.Context?.Id ?? "radiantquests";
-        foreach (var p in world.Platoons.All.Where(p => p.ModTag == tag).ToList())
+        foreach (var p in world.Platoons.All.Where(p => TagOf(p) == tag).ToList())
             PopulationSystem.HoldPlatoon(world, p.Id, mod, held);
         return 0;
     });
@@ -1244,7 +1258,7 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         var allies = new List<(CharacterId Id, int Slot, int Faction)>();
         foreach (var p in world.Platoons.All)
         {
-            if (p.ModTag != tag || p.SquadId < 0 || world.Squads.Find(p.SquadId) is not { } squad) continue;
+            if (TagOf(p) != tag || p.SquadId < 0 || world.Squads.Find(p.SquadId) is not { } squad) continue;
             foreach (var m in squad.Members)
                 if (table.TryResolveNext(m, out int s) && table.Next[s].Alive && table.Cold(s) is { IsPlayer: false, Medical.Incapacitated: false } c
                     && c.CarriedBy.IsNone)

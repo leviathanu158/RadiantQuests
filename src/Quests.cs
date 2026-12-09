@@ -278,8 +278,6 @@ public sealed class Quest
     public List<string> RumourLog = [];
     /// <summary>Fight quests: when one of yours last saw a target (game hours; below 0: never). The place is SeenX/SeenZ.</summary>
     public double SightHours = -1;
-    /// <summary>When townsfolk last told something of this quest (game hours; one answer per quest per few hours).</summary>
-    public double TownAskHours = -1;
     /// <summary>Supply quests: the town (site) and game hour of the last "for sale here" notice (a real shop's stock seen near your squad).</summary>
     public int StockNewsSite = -1;
     public double StockNewsHours = -1;
@@ -542,7 +540,6 @@ public sealed class Quest
         h.Add(RumourLog.Count);
         foreach (var line in RumourLog) h.Add(Rng.StableHash(line));
         h.Add(SightHours);
-        h.Add(TownAskHours);
         h.Add(StockNewsSite);
         h.Add(StockNewsHours);
         h.Add(StockSites.Count);

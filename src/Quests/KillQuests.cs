@@ -137,8 +137,6 @@ public abstract class CountQuest : IQuestType
 
     public static double Unit(Target t) => t.Kind == Catalog.Cull ? Cat.UnitOf.GetValueOrDefault(t.Id, t.Unit) : t.Unit;
 
-    /// <summary>How many of <paramref name="standing"/> a quest may ask for (the margin: not every last one must be found).</summary>
-    public static int Usable(int standing, SettingsCopy set) => standing;
 
     protected static Target? TargetOf(Quest q) => Cat.FindTarget(q.Kind, q.TargetId);
 

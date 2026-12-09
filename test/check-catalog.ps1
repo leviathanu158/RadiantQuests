@@ -3,7 +3,7 @@
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $launcher = Get-Content (Join-Path $env:LOCALAPPDATA "Meitou\launcher.json") -Raw | ConvertFrom-Json
-$version = Get-ChildItem (Join-Path $launcher.InstallFolder "versions") -Directory | Sort-Object Name -Descending | Select-Object -First 1
+$version = & (Join-Path $here "meitou-version.ps1")   # (the version build.ps1 builds against: audit L23)
 $proj = Join-Path $here "CatalogCheck\CatalogCheck.csproj"
 & dotnet build $proj -c Release -nologo -v quiet "-p:MeitouDir=$($version.FullName)" | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host "catalog check failed to build" -ForegroundColor Red; exit 1 }

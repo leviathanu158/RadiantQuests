@@ -96,6 +96,14 @@ save, the target falling after the load, is not counted as yours) is built in 0.
 matched back for a minute after a load). His call: keep it, no long test ("if what's implemented should work, leave it"); saving the
 blow was seen in a save file, the reload match was not seen. mod-check PASS. Next: step 10 (cleanup).
 
+**0.25.6-0.25.7 (2026-12-08): plan step 10 done.** M34 gameVersion ">=0.27.0" (his call; it compiles back to 0.24.5). M29 the mod's own
+per-mod tags (Platoon.ModTags, ItemInstance.TagOf/SetTag) instead of the shared ModTag; old saves' shared tags of ours still count and
+are moved over when touched. L23 the data tools use build.ps1's $wantVersion (test\meitou-version.ps1). L20 unused code removed (a
+timer field, two WorldAccess helpers, a no-op, two variables); kept on purpose: a dialogue record id's name (ids never reused), an item
+kind (enum values may be saved), the Keep/Share helpers (they name the rule). L22: the reused field names stay (renaming changes the
+save). L21 (copied Meitou formulas) left as it is. Tested: feature.ps1 capture, courier, group all PASS; mod-check PASS.
+THE AUDIT PLAN IS COMPLETE (steps 1-10), apart from what is listed as not done in each step.
+
 - NEW finding (not fixed): boards are kept one per place (Board.Site); two factions' reps in one town would share one board and its
   giver. Rare (reps are each faction's nearest town), noted for later. (some of step 4 and 5 can go ahead without them).
 
