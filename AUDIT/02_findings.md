@@ -67,7 +67,11 @@ from before these fixes.
 - M30: a setup whose building records are missing is never placed. M32 (part): a region not on the player's map gets no hall.
 - M33: the outposts no longer keep the Waystation's "default resident" (data file remade).
 - M35: no hall map when no hall or outpost stands.
-- NOT DONE: H5c (a moved or dropped hall's buildings in an old save) needs an in-game check that moves a hall on a save; M31 (merge other
+- H5c CHECKED, NOT A PROBLEM (2026-12-08, his OK, on a copy "rqh5ctest" of Newrqtest): the copy was saved at the Border Zone outpost
+  (its zone then held 16001/16002), the outpost was forced to be picked again as #31 on the same spot, and the copy loaded: only
+  31001 and 31002 stand there (agent "world --near"); Meitou does not bring back saved building states whose ids left the level.
+  With numbers never reused (H5b) a moved hall leaves nothing behind. His picks were restored after (#16 again, all 30 kept).
+- NOT DONE: M31 (merge other
   mods' level layers by id, as Meitou does) and M32's runtime spot fallback are bigger jobs that matter only with map overhaul mods.
 - Tested: game start keeps all 30 halls with their numbers, picks file survived the install (new format, next 31), hall map made, no
   errors; offline preview: 30 halls and outposts as before. mod-check PASS.
