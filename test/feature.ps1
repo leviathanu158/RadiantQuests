@@ -167,7 +167,11 @@ if ($Parts -contains "capture") {
             Home
             $rep0 = Rep
             for ($try = 0; $try -lt 4 -and (QuestLine $cap); $try++) { Rq @("handin $cap") | Out-Null; Start-Sleep 1; Run 4 }
-            Check "capture: handed in at the hall pays, and he is taken away" ((Rep) -gt $rep0 -and -not (QuestLine $cap)) "rep $rep0 -> $(Rep)"
+            Check "capture: handed in at the hall pays" ((Rep) -gt $rep0 -and -not (QuestLine $cap)) "rep $rep0 -> $(Rep)"
+            # "Has him taken away": out of the world at the next cleanup (every 10 s), even with you standing there (audit step 7).
+            Run 15
+            $still = Agent "world --near $wanted --radius 20 --kind character --limit 5"
+            Check "capture: the wanted man is taken away (gone from the world)" ($still -notmatch [regex]::Escape("`"$wanted`"")) ($still -replace '(.{300}).*', '$1...')
         }
         if (QuestLine $cap) { Rq @("abandon $cap") | Out-Null; Start-Sleep 1 }
     }

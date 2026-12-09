@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.25.1)
+RADIANT QUESTS - HANDOVER (updated 2026-12-08, version 0.25.2)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-08, version 0.25.1 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-08, version 0.25.2 on Meitou 0.27.1; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -422,6 +422,9 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   HIS CALL (2026-12-08): LEAVE AS IS (the 10% base share applies to animals and item work too; reps keep some of each).
 - H5c CHECKED 2026-12-08 on a save copy (C:\Kenshi_Meitou\saveqh5ctest, made for the test, his OK; can be deleted): a moved hall's
   old buildings are NOT brought back by a save (Meitou drops building states whose ids left the level). Not a problem; picks restored.
+- 0.25.2 AUDIT STEP 7 DONE (spawned-group cleanup; kill counting unchanged per his decision): capture hand-in queues the group for
+  removal (GuildState.RemoveNow, GuildSystem.RemoveSoon; removal only works in SlowWorld), the give-back drops the hold (L18), orphaned
+  natural tags released. Tested capture + capturekill PASS (wanted man gone after hand-in). Next: step 8 (interface polish).
 - 0.25.1 AUDIT STEP 6 (hall stability) DONE except M31 and M32's spot fallback (H5c checked: fine) (see AUDIT_findings.md "Progress"). New:
   GuildSystem.Sites.cs (GuildState.SiteKeys, saved only: positions mapped on load), picks file {Next, Picks}, HallsPhase.Placed,
   HallPlacer.MissingBuilding, build.ps1 keeps radiantquests-halls.picks.json on install, data file remade (outpost default resident).

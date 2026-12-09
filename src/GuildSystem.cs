@@ -1550,6 +1550,12 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         return true;
     }
 
+    /// <summary>A brought-in group to take out of the world at the next cleanup, whoever is near (removal can't happen where hand-ins run).</summary>
+    public void RemoveSoon(ulong key)
+    {
+        if (key != 0 && !_s.RemoveNow.Contains(key)) { _s.RemoveNow.Add(key); _dirty = true; _lastCleanup = long.MinValue / 2; }
+    }
+
     /// <summary>The world's slow step: the only serial step where groups may be removed (Meitou's rule).</summary>
     public void SlowWorld(World world)
     {
@@ -1620,6 +1626,21 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
         var groups = Access.Groups(world);
         var live = new HashSet<ulong>(groups.Select(g => g.Key));
         foreach (var key in _s.SpawnDefeats.Keys.Where(k => !live.Contains(k)).ToList()) _s.SpawnDefeats.Remove(key);
+        // Taken away now (a capture handed in), whoever stands near; gone from the list once gone from the world.
+        foreach (var key in _s.RemoveNow.ToList())
+        {
+            var g = groups.FirstOrDefault(x => x.Key == key);
+            if (g is null || Access.Despawn(world, g.Id)) { _s.RemoveNow.Remove(key); _dirty = true; }
+        }
+        // A group the game made, tagged for a quest the guild no longer has (it ended without its own ending): given back, so it can be a
+        // quest's target again. Not while the saved guild data couldn't be read (its quests are unknown then).
+        if (_unreadable is null)
+            foreach (var tag in groups.Where(g => !g.ModSpawned && g.Tag.StartsWith("radiantquests:", StringComparison.Ordinal)
+                         && !_s.Quests.Any(q => q.Tag == g.Tag)).Select(g => g.Tag).Distinct().OrderBy(t => t, StringComparer.Ordinal).ToList())
+            {
+                Access.ReleaseNatural(world, tag);
+                RadiantQuestsMod.Detail($"a group tagged {tag} (no such quest any more) given back to the game");
+            }
         foreach (var g in groups)
         {
             if (!g.ModSpawned || !g.Tag.StartsWith("radiantquests:", StringComparison.Ordinal)) continue;
@@ -1989,6 +2010,7 @@ public sealed partial class GuildSystem : ITickSystem, IStateHashed, IModSaveDat
             _s.RefusedAllies ??= [];
             _s.SeenDefenders = new Dictionary<int, int>(_s.SeenDefenders ?? []);
             _s.SpawnDefeats ??= [];
+            _s.RemoveNow ??= [];
             _s.SpawnChecks ??= [];
             _s.SpawnStrikes = new Dictionary<string, int>(_s.SpawnStrikes ?? [], StringComparer.Ordinal);
             _s.Stores = new Dictionary<string, Store>(_s.Stores ?? [], StringComparer.Ordinal);

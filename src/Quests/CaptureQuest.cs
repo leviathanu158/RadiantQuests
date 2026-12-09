@@ -201,7 +201,8 @@ public sealed class CaptureQuest : IQuestType
         }
         access.ClearBounty(world, c.Id, access.FactionIndex(q.GiverFaction));
         var group = access.Groups(world).Where(g => g.Tag == q.Tag).OrderBy(g => g.Id).FirstOrDefault();
-        if (group is not null) access.Despawn(world, group.Id);
+        // (Taken away at the world's next slow step: removal is refused where a hand-in runs.)
+        if (group is not null) guild.RemoveSoon(group.Key);
         RadiantQuestsMod.Toast($"{clerk.Name.Trim() switch { "" => "The clerk", var n => n }} has {q.Recipient} taken away.");
         return true;
     }

@@ -76,6 +76,15 @@ from before these fixes.
 - Tested: game start keeps all 30 halls with their numbers, picks file survived the install (new format, next 31), hall map made, no
   errors; offline preview: 30 halls and outposts as before. mod-check PASS.
 
+**0.25.2 (2026-12-08): plan step 7 done** (his decision 1: kill counting unchanged; spawned groups must always be cleaned up).
+- The capture hand-in's "taken away" now works: removal is refused where hand-ins run, so the group is queued (GuildState.RemoveNow,
+  hashed) and removed at the next cleanup (every 10 s) whoever is near. Tested: gone from the world right after ("no entity").
+- L18: a brought-in group given back to the game (one of yours carries a member) also loses the mod's hold.
+- A group the game made, still tagged for a quest the guild no longer has, is given back (not while the save's guild data is unreadable).
+- Checked, fine: every brought-in group carries its quest's tag and is removed once its quest ends or gives it up (3.5 game h after its
+  last fight, out of your sight); failed accepts release theirs (M1); removed quest types release theirs (M13).
+- Tested: feature.ps1 -Parts capture,capturekill all PASS. mod-check PASS.
+
 - NEW finding (not fixed): boards are kept one per place (Board.Site); two factions' reps in one town would share one board and its
   giver. Rare (reps are each faction's nearest town), noted for later. (some of step 4 and 5 can go ahead without them).
 

@@ -213,6 +213,8 @@ public sealed class WorldAccess(PopulationData data, PopulationSystem? populatio
         if (!held) return false;   // being made, or a fight is being settled: try again later
         p.ModSpawned = false;
         p.ModTag = "";
+        // (Given back: the mod's hold goes too, or the game would never move or clear it - audit L18.)
+        try { PopulationSystem.HoldPlatoon(world, p.Id, ModId, false); } catch (InvalidOperationException) { }
         Changed();
         return true;
     });

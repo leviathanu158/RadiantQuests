@@ -625,6 +625,11 @@ public sealed class GuildState
     /// <summary>Groups the mod brought in, by platoon key: the game hour of their last defeat (they leave some hours after it).</summary>
     public Dictionary<ulong, double> SpawnDefeats = [];
     /// <summary>
+    /// Brought-in groups to take out of the world at the next cleanup whatever is near (a capture handed in: "taken away"). Removal is only
+    /// allowed in the world's slow step, not where a hand-in runs (step 7 of the audit, 2026-12-08: he stayed lying there for hours).
+    /// </summary>
+    public List<ulong> RemoveNow = [];
+    /// <summary>
     /// Brought-in groups waiting for their first-spawn check (platoon key): checked once they are loaded (his rule, 2026-11-23: a spawn that
     /// comes out broken is replaced for its quest at once).
     /// </summary>
@@ -652,6 +657,8 @@ public sealed class GuildState
 
     public void Hash(ref StateHasher h)
     {
+        h.Add(RemoveNow.Count);
+        foreach (var k in RemoveNow) h.Add(k);
         h.Add(Lifetime);
         h.Add(Balance);
         h.Add(Member);

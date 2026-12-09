@@ -1,5 +1,6 @@
-PASS  boards: the hall has General work and no faction work  (general: [0] E Wipe out a group of 8 Starving Bandits 1190c 59r | [1] E Capture Bathum (Starving Bandits) alive 560c 45r | [2] E Deliver a guild parcel to Axe in Redin 1120c 57r | [3] E Bring 5 Hemp  (5 days) ...; faction: '')
-PASS  boards: a faction rep has faction work and no General tab  (1: REP Gref for Holy Nation Outlaws / The Hub (site 0) at -50909,3375 id c:21.0; faction: [0] C Clear Dust King Tower: defeat everyone at the camp (about 17) 8000c 217r +2rel | [1] C Recover the stolen Octopus Basket 8000c 230r +2rel | [2] C Recover the stolen Rusty Hydraulic Knight Helmet 8000c 221r +2rel | [3] C Wipe out a group of 4 The Holy Nation - makes The Holy Nation hostile to y...; general: '')
-PASS  boards: the rep's work includes general kinds, none the same as the hall's  (general kinds: Clear Dust King Tower: defeat everyone at the camp (about 17); Recover the stolen Octopus Basket; Recover the stolen Rusty Hydraulic Knight Helmet; Hunt 9 White Wolf; same as hall: )
-PASS  boards: a hall board made after the rep's leaves the rep's work (war first) to the rep  (on both: )
+PASS  capture: the wanted man is there and named  (test wanted #2: c:180.1 at -71522 -24195 alive True down False carried False jailed False)
+PASS  capture: knocked out and carried  (test wanted #2: c:180.1 at -71532 -24196 alive True down True carried True jailed False)
+PASS  capture: handed in at the hall pays  (rep 6000 -> 6096)
+PASS  capture: the wanted man is taken away (gone from the world)  ({"id":1796780389181,"ok":false,"error":"no entity \u0027c:180.1\u0027 (ids come from world: c:\u003Cslot\u003E.\u003Cgen\u003E or b:\u003Ckey\u003E)"})
+PASS  capture: killing the wanted man fails the quest  (message: Quest failed (it can't be done any more): Capture Fish (Dark Reavers) alive. -48 guild rep.; rep 6096 -> 6048)
 PASS  no mod errors in the log
