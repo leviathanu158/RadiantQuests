@@ -422,6 +422,12 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   HIS CALL (2026-12-08): LEAVE AS IS (the 10% base share applies to animals and item work too; reps keep some of each).
 - H5c CHECKED 2026-12-08 on a save copy (C:\Kenshi_Meitou\saveqh5ctest, made for the test, his OK; can be deleted): a moved hall's
   old buildings are NOT brought back by a save (Meitou drops building states whose ids left the level). Not a problem; picks restored.
+- WORKSHOP UPLOADS (his request, 2026-12-09): the uploader (C:\KenshiDev\kenshi-workshop-pipeline, workshop-radiantquests.toml) copies
+  the INSTALLED mod folder Kenshi\mods\RadiantQuests, which never holds AUDIT/HANDOVER/DESIGN (they live only in this repo). Its
+  exclude list now also leaves out leveldata\ (each player's game makes it from their own mod list: shipping ours would give everyone
+  our hall picks) and, as a safety net, the dev documents by name. Checked with the uploader's own exclude function: it sends 9 files
+  (dll, .mod, meitou.json, halls.json, overrides.json, pictures, _RadiantQuests.img). The toml change is in the pipeline folder (not
+  this repo; not committed anywhere).
 - 0.25.8 (2026-12-08): TWO LIGHT FEATURES from his list (his call: light ones today, heavier ones tomorrow):
   (a) BARTENDER FALLBACK REPS: ScanReps gives a guild-faction town with no suitable rep its barman (or trader / HQ man, as the clerk
   scan found them) as rep: ClerkInfo.Rep + Keeper (TownKeeper still finds them for couriers). Faction work only. NOT TESTED in game.
