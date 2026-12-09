@@ -459,7 +459,7 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   PLACER (HallPlacer): no regional votes; StylesFor spreads looks (MostSameStyle 3 halls, MostSameOutpost 5 outposts) and puts a look that
   one of the 2 nearest halls (outposts) has last; the look is picked first, then tried WALLED at every spot, then unwalled. Every look at
   every spot and turn. Result with his list: 15 halls (3 per look) + 15 outposts (5 per look); walled: Stockade, Dome, Swamp and Traders
-  mostly; the Keep's octagon (~1260 across) found no flat ground anywhere, so all Keeps are camps (open point: shrink it?). Old picks
+  mostly; the Keep's octagon (~1260 across) found no flat ground anywhere, so all Keeps are camps (HIS CALL 2026-12-09: leave it unwalled). Old picks
   whose setup name is gone are re-picked (names were changed so no old hall keeps an old crew in a new building).
   Screenshots: design\*.jpg (dome-fort, stockade-fort(-2), swamp-fort, keep-camp, traders-compound, swamp-camp, outpost-A/B/C).
   mod-check PASS. NOT checked: crews in every house (he checks in play), the new outposts' quartermaster stock.
