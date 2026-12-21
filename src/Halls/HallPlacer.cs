@@ -149,7 +149,7 @@ public sealed class HallPlacer
         var bigTowns = styles.Where(s => s.BigTownId != s.TownId).Select(s => s.BigTownId).ToHashSet(StringComparer.Ordinal);
         var order = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < plan.Regions.Count; i++) order.TryAdd(plan.Regions[i].Id, i);
-        foreach (var region in SpreadOrder(plan.Regions, halls, h => !h.Outpost, HallRules.HallRegionPool))
+        foreach (var region in SpreadOrder(plan.Regions, halls, h => !h.Outpost, HallRules.HallRegionPool, r => Calm(map, r)))
         {
             if (halls.Count >= HallRules.MostHalls) break;
             if (halls.Any(h => h.Region == region.Id)) continue;   // its hall stays as it was
@@ -159,8 +159,9 @@ public sealed class HallPlacer
                 continue;
             }
             // Big: among the BigHalls busiest regions with a hall (kept ones count where their region stands), while fewer than BigHalls are big.
-            int busier = halls.Count(h => order.GetValueOrDefault(h.Region, int.MaxValue) < order[region.Id]);
-            bool big = busier < HallRules.BigHalls && halls.Count(h => bigTowns.Contains(h.TownId)) < HallRules.BigHalls;
+            // (Since the spread order (2026-12-21) halls are no longer placed busiest first: a hall is big when its region is among the
+            // 2 x BigHalls busiest of the plan, while fewer than BigHalls are big.)
+            bool big = order[region.Id] < 2 * HallRules.BigHalls && halls.Count(h => bigTowns.Contains(h.TownId)) < HallRules.BigHalls;
             var reasons = new Dictionary<string, int>();
             HallToWrite? chosen = null;
             string chosenName = "";
@@ -232,15 +233,21 @@ public sealed class HallPlacer
     /// the busiest first when nothing counts yet, then always the one whose best spot is farthest from everything placed that counts, among the
     /// <paramref name="pool"/> busiest. Read lazily: what the caller placed since the last region counts for the next.
     /// </summary>
-    static IEnumerable<HallRegion> SpreadOrder(List<HallRegion> regions, List<HallToWrite> placed, Func<HallToWrite, bool> counts, int pool)
+    IEnumerable<HallRegion> SpreadOrder(List<HallRegion> regions, List<HallToWrite> placed, Func<HallToWrite, bool> counts, int pool, Func<HallRegion, float> calm)
     {
-        var left = regions.Take(pool).Where(r => r.Spots.Count > 0).ToList();
+        var left = regions.Take(pool).Where(r => r.Spots.Count > 0 && !HallRules.HallRegionsAvoid.Contains(r.Name)).ToList();
+        // (The regions that must have one go first - halls only, the pool is theirs.)
+        if (pool == HallRules.HallRegionPool)
+            foreach (var name in HallRules.HallRegionsFirst)
+                if (left.FirstOrDefault(r => r.Name == name) is { } must) { left.Remove(must); yield return must; }
         while (left.Count > 0)
         {
             var anchors = placed.Where(counts).Select(h => h.Centre).ToList();
+            // (Far from the rest, but a busier and calmer region counts for more (his rule: spots that make some sense, where people go): the
+            // distance is weighed from 1 for the busiest down to a third for the last of the pool, and down for a region's nests.)
             var next = anchors.Count == 0 ? left[0]
-                : left.Select((r, i) => (R: r, I: i, D: anchors.Min(a => Vector2.DistanceSquared(a, r.Spots[0].Centre))))
-                    .OrderByDescending(x => x.D).ThenBy(x => x.I).First().R;
+                : left.Select(r => (R: r, I: regions.IndexOf(r), D: MathF.Sqrt(anchors.Min(a => Vector2.DistanceSquared(a, r.Spots[0].Centre)))))
+                    .OrderByDescending(x => x.D * (1 - 0.67f * x.I / Math.Max(1, pool)) * calm(x.R)).ThenBy(x => x.I).First().R;
             left.Remove(next);
             yield return next;
         }
@@ -321,7 +328,7 @@ public sealed class HallPlacer
         int placed = halls.Count(h => h.Outpost);
         var used = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var h in halls.Where(h => h.Outpost)) used[h.Layout] = used.GetValueOrDefault(h.Layout) + 1;
-        foreach (var region in SpreadOrder(plan.Regions, halls, _ => true, plan.Regions.Count))
+        foreach (var region in SpreadOrder(plan.Regions, halls, _ => true, plan.Regions.Count, r => Calm(map, r)))
         {
             if (placed >= HallRules.MostOutposts) break;
             if (halls.Any(h => h.Outpost && h.Region == region.Id)) continue;   // its outpost stays as it was
@@ -384,13 +391,27 @@ public sealed class HallPlacer
         if (g < 0) return "the region is not on this map";
         if (!HallRules.WeatherAllows(weather, region.Id)) return "harmful weather";
 
+        double perCell = NestsPerCell(map, g);
+        return perCell > HallRules.MostNestsPerCell ? $"overrun, {perCell:0.00} nests a cell" : null;
+    }
+
+    /// <summary>A region's nests per land cell (its own nest count and the nest markers standing in it).</summary>
+    double NestsPerCell(BiomeMap map, int g)
+    {
         int cells = 0;
         for (int z = 0; z < WeatherAreas.Cells; z++)
             for (int x = 0; x < WeatherAreas.Cells; x++)
                 if (map.GroupOf(x, z) == g) cells++;
         int markers = _nestMarkers.Count(m => { var (cx, cz) = WeatherAreas.CellOf(m.X, m.Y); return map.GroupOf(cx, cz) == g; });
-        double perCell = (map.Groups[g].NumNests + markers) / (double)Math.Max(1, cells);
-        return perCell > HallRules.MostNestsPerCell ? $"overrun, {perCell:0.00} nests a cell" : null;
+        return (map.Groups[g].NumNests + markers) / (double)Math.Max(1, cells);
+    }
+
+    /// <summary>How much a region's nests count against a hall there (1 none, less the more nests): for the spread order.</summary>
+    float Calm(BiomeMap map, HallRegion region)
+    {
+        for (int i = 0; i < map.Groups.Count; i++)
+            if (map.Groups[i].Id == region.Id) return (float)(1 / (1 + 3 * NestsPerCell(map, i)));
+        return 1;
     }
 
     /// <summary>A spot's placed pieces, or why it won't do (near a hall or town, another building in the way, the ground).</summary>

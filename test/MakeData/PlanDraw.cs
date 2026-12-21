@@ -49,4 +49,30 @@ static class PlanDraw
         File.WriteAllText(path, sb.ToString());
         Console.WriteLine($"wrote {path}");
     }
+
+    /// <summary>The world from above (north up): towns as small grey dots with names, halls as big numbered dots with a list beside.</summary>
+    public static void WorldMap(string path, List<(Vector2 At, string Name)> towns, List<(Vector2 At, string Label, bool Outpost)> halls)
+    {
+        const float half = 140000, scale = 1000f / (2 * half);
+        float X(float x) => (x + half) * scale;
+        float Y(float z) => (half - z) * scale;
+        var sb = new StringBuilder("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Guild halls</title></head><body style=\"font-family:sans-serif;background:#f4efe4\">");
+        sb.Append("<h2>Guild halls on the map</h2><div style=\"display:flex;gap:20px\"><svg width=\"1000\" height=\"1000\" style=\"background:#d8c9a8\">");
+        foreach (var (at, name) in towns)
+        {
+            sb.Append($"<circle cx=\"{X(at.X):0}\" cy=\"{Y(at.Y):0}\" r=\"3\" fill=\"#555\"/>");
+            if (name.Length > 0) sb.Append($"<text x=\"{X(at.X) + 4:0}\" y=\"{Y(at.Y) + 3:0}\" font-size=\"8\" fill=\"#444\">{System.Net.WebUtility.HtmlEncode(name)}</text>");
+        }
+        for (int i = 0; i < halls.Count; i++)
+        {
+            var (at, _, outpost) = halls[i];
+            sb.Append($"<circle cx=\"{X(at.X):0}\" cy=\"{Y(at.Y):0}\" r=\"11\" fill=\"{(outpost ? "#4a6b8a" : "#b5651d")}\" stroke=\"#000\" stroke-width=\"2\"/>");
+            sb.Append($"<text x=\"{X(at.X):0}\" y=\"{Y(at.Y) + 4:0}\" font-size=\"11\" font-weight=\"bold\" text-anchor=\"middle\" fill=\"#fff\">{i + 1}</text>");
+        }
+        sb.Append("</svg><ol style=\"font-size:14px\">");
+        foreach (var (_, label, _) in halls) sb.Append($"<li>{System.Net.WebUtility.HtmlEncode(label)}</li>");
+        sb.Append("</ol></div></body></html>");
+        File.WriteAllText(path, sb.ToString());
+        Console.WriteLine($"wrote {path}");
+    }
 }

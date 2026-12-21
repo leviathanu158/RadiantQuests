@@ -41,19 +41,25 @@ public sealed record PlacedPiece(string Target, Vector2 At, float Y, Quaternion 
 public static class HallRules
 {
     /// <summary>The least distance between two halls (his rule: not too close) and the most halls (his rule, 2026-12-01: 15).</summary>
-    public const float HallSpacing = 60000;   // (2026-12-21, 6 halls: was 42000 for 15 - spread over the map)
+    public const float HallSpacing = 40000;   // (2026-12-21: 15 halls spread evenly by HallPlacer.SpreadOrder)
 
-    /// <summary>The most halls on the map (his rule 2026-12-21: 6, was 15; a guild HQ may come on top later).</summary>
-    public const int MostHalls = 6;
+    /// <summary>The most halls on the map (his rule 2026-12-21: 15 again, spread evenly; a guild HQ may come on top later).</summary>
+    public const int MostHalls = 15;
 
     /// <summary>Halls go to the busiest regions only, this many (the spread order picks among them: his rule 2026-12-21).</summary>
-    public const int HallRegionPool = 24;
+    public const int HallRegionPool = 40;
+
+    /// <summary>Regions that always get a hall, placed first (his rule 2026-12-21), by their map names.</summary>
+    public static readonly string[] HallRegionsFirst = ["Border Zone", "The Great Desert"];
+
+    /// <summary>Regions that get no hall while another fits (2026-12-21: full of spider camps, which the nest count doesn't see), by map name.</summary>
+    public static readonly string[] HallRegionsAvoid = ["Spider Plains"];
 
     /// <summary>
     /// The outposts (his design, 2026-12-02: a clerk and a couple of guards filling the gaps; as many as the halls for now, more maybe later):
     /// at most MostOutposts, each at least OutpostGap from every hall and outpost. The plan's layout of this name is theirs.
     /// </summary>
-    public const int MostOutposts = 6;   // (his rule 2026-12-21: 6, was 15)
+    public const int MostOutposts = 0;   // (his rule 2026-12-21: no outposts - 15 halls instead)
     public const float OutpostGap = 35000;   // (2026-12-21, 6 outposts: was 25000)
     public const string OutpostLayout = "Outpost";
 
@@ -65,10 +71,10 @@ public static class HallRules
     public const int LastRecordId = 199;
 
     /// <summary>The busiest regions' halls are big (more guards, and an extra house where the setup has room).</summary>
-    public const int BigHalls = 2;   // (of 6 halls since 2026-12-21; was 5 of 15)
+    public const int BigHalls = 5;
 
     /// <summary>A style (or outpost look) used this often is passed over while another fits (his rule: not too many repeats).</summary>
-    public const int MostSameStyle = 2;   // (6 halls, 5 looks: each look once or twice)
+    public const int MostSameStyle = 3;   // (15 halls, 5 looks: 3 each)
 
     /// <summary>3 outpost looks x 2 = 6 outposts (his rule 2026-12-21; was x 5 = 15).</summary>
     public const int MostSameOutpost = 2;

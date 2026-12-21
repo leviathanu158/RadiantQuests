@@ -56,6 +56,27 @@ public sealed class GuildUi : IUiExtension
     /// <summary>The world the interface state belongs to (ModFrame.WorldNumber): a load or new game starts it afresh (audit M22).</summary>
     static int s_world = -1;
 
+    static string? s_journalKey;
+
+    /// <summary>
+    /// Binds the journal to the settings' Journal key when that changes (his request 2026-12-21), on the host's thread like the Controls page.
+    /// At start the default (G) is left alone, so a key chosen on the Controls page stays; a choice made here is bound once, and Meitou keeps it
+    /// with the other keys. Before the game takes the mods' keys Rebind says no: tried again next frame.
+    /// </summary>
+    static void ApplyJournalKey()
+    {
+        string want = RadiantQuestsMod.Settings.JournalKey;
+        if (want == s_journalKey || RadiantQuestsMod.JournalKey is not { } action) return;
+        if (s_journalKey is null && want == "G") { s_journalKey = want; return; }
+        if (!Enum.TryParse<Meitou.Game.Host.Input.Key>(want, out var key)) { s_journalKey = want; return; }
+        if (action.Keys.Count == 1 && action.Keys[0] == Meitou.Game.Host.Input.Binding.Of(key)) { s_journalKey = want; return; }
+        if (action.Rebind(Meitou.Game.Host.Input.Binding.Of(key)))
+        {
+            s_journalKey = want;
+            RadiantQuestsMod.Log($"journal key: {want}");
+        }
+    }
+
     internal static void Frame(Meitou.Modding.ModFrame f)
     {
         try
@@ -63,6 +84,7 @@ public sealed class GuildUi : IUiExtension
             // (The test channel is read here, every frame: the overlay isn't drawn while a conversation is open, and a test talking to a clerk
             // went deaf there.)
             TestChannel.Poll();
+            ApplyJournalKey();
             if (f.WorldNumber != s_world)
             {
                 s_world = f.WorldNumber;

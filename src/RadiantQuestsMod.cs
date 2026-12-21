@@ -20,6 +20,9 @@ public sealed class RadiantQuestsMod : IMod, IModDataPhase
     /// <summary>The player's settings (the page writes them; the world copies what it needs each tick).</summary>
     public static GuildSettings Settings { get; } = new();
 
+    /// <summary>The journal's key action (GuildUi.ApplyJournalKey rebinds it from the settings).</summary>
+    internal static Meitou.Game.Host.Input.ModKeyAction? JournalKey { get; private set; }
+
     /// <summary>The quest targets read from the game data at start (every faction, animal and squad of the load order).</summary>
     public static Catalog Catalog { get; private set; } = Catalog.Empty;
 
@@ -75,8 +78,10 @@ public sealed class RadiantQuestsMod : IMod, IModDataPhase
         c.AddDialogueEffect(Talk.TalkIds.HandInWork, GuildSystem.HandInWork);
         c.AddUi(new GuildUi());
         c.AddFrame(GuildUi.Frame);
-        // The quest journal: G by default (free in Meitou's and the mods' keys), rebindable on the Controls page.
-        c.AddKeyAction("journal", "Guild quest journal", _ => GuildUi.ToggleJournal(), Meitou.Game.Host.Input.Key.G);
+        // The quest journal: G by default (free in Meitou's and the mods' keys), rebindable on the Controls page (its row follows the map's) and
+        // from the settings' Journal key (GuildUi.ApplyJournalKey).
+        JournalKey = c.AddKeyAction("journal", "Guild quest journal", _ => GuildUi.ToggleJournal(), Meitou.Game.Host.Input.Key.G);
+        JournalKey.After = Meitou.Game.Host.Input.InputAction.ToggleMap;
         // Testing high-rank work without the grind (his request, 2026-11-24): only while the Debug setting is on.
         c.AddKeyAction("debugrank", "Guild debug: rep to rank SS (Debug on)", _ =>
         {

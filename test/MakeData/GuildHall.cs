@@ -187,6 +187,14 @@ static class GuildHall
             Path.Combine(kenshiRoot, "mods", "RadiantQuests", "leveldata"));
         foreach (var line in report) Console.WriteLine("  in game: " + line);
         Console.WriteLine($"  in game with this mod list: {halls.Count} halls and outposts");
+        // A map of them over the base game's towns (his check: spread evenly, in spots that make sense): design\halls-map.html.
+        string mapPath = Path.GetFullPath(Path.Combine(dir, "..", "design", "halls-map.html"));
+        if (Directory.Exists(Path.GetDirectoryName(mapPath)))
+        {
+            var level = Meitou.Data.World.WorldLevelData.LoadBaseGame(install);
+            var towns = level.Towns().Select(t => (At: new System.Numerics.Vector2(t.Position.X, t.Position.Z), Name: modded.Find(t.TownId)?.Name ?? "")).ToList();
+            PlanDraw.WorldMap(mapPath, towns, halls.Select(h => (h.Centre, $"{h.Region}: {h.Style} {(h.Outpost ? "outpost" : h.Layout)}", h.Outpost)).ToList());
+        }
         if (!Environment.GetCommandLineArgs().Contains("--sticky-test")) return;
 
         // Sticky halls: again from the picks (all kept, same numbers); then with one hall's spot spoiled (moved into the sea far off).

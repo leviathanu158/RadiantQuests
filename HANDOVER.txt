@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-21, version 0.28.0)
+RADIANT QUESTS - HANDOVER (updated 2026-12-21, version 0.28.1)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-21, version 0.28.0 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-21, version 0.28.1 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -436,6 +436,20 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   7 NEW JOB TYPES: YES to escort (trader/traveller), rescue a prisoner, defend an outpost from a raid. NO to scouting a ruin.
   8 "STARTS A WAR" label: change it to say attacking them turns the faction against you. QUARTERMASTER: keep the general trader stock
     but add guild-themed goods (bandages, food, basic arms) on top.
+- 0.28.1 (2026-12-21): 15 HALLS, NO OUTPOSTS + JOURNAL KEY SETTING (his requests, same day as 0.28.0).
+  HALLS: MostHalls 15, MostOutposts 0 (kept outposts are dropped: KeepPrevious caps at 0), BigHalls 5, MostSameStyle 3, HallSpacing
+  40000, HallRegionPool 40. His rules: spread fairly evenly, one in the Border Zone and one in the Great Desert (HallRegionsFirst, placed
+  first), in spots that make some sense. SpreadOrder: after those, the region (of the 40 busiest) with the largest
+  (distance to the nearest placed hall) x busyness weight (1 for the busiest down to 0.33) x Calm (1 / (1 + 3 x nests per cell)).
+  HallRegionsAvoid ["Spider Plains"] (its spider camps are towns in the data, not nests: the nest count misses them). Big halls: the
+  region among the 10 busiest of the plan (the spread order no longer places busiest first). Preview with his list: Border Zone, Great
+  Desert, Stobe's Garden, Shun, Bonefields, The Hook, Dreg, Stobe's Gamble, The Outlands, Arm of Okran, Cannibal Plains, South Wetlands,
+  Okran's Pride, Shem, Vain (3 per look). MakeData's preview writes design\halls-map.html (towns + numbered halls; PlanDraw.WorldMap).
+  Open: Shun, The Hook and Vain sit on the far western edge - asked him whether they make sense.
+  JOURNAL KEY: he could not find the Controls page row. Settings > Mods > Radiant Quests now has "Journal key" (first row; list G J K L H
+  B N U Y F9 F11 Home End Insert); GuildUi.ApplyJournalKey rebinds the action (ModKeyAction.Rebind, host thread) when it changes; at start
+  the default G is left alone so a Controls-page key stays. The Controls row now follows the Map key (After = InputAction.ToggleMap).
+  Real start on 0.43.2: ready, no errors, 15 halls 0 outposts (6 kept from the 0.28.0 start). mod-check PASS. UI not checked (his).
 - 0.28.0 (2026-12-21): MEITOU 0.43.2 + 6 HALLS / 6 OUTPOSTS (his requests). Meitou: built against 0.43.2 (build.ps1 $wantVersion
   "0.43.2", KenshiRef at abe0941) with no code change; every by-name reach checked in the 0.43.2 source (PlayerInterface.TooltipRuntime,
   TooltipRuntime.ItemLines(ItemTip), UiPainter, ItemCells.ItemIcons, UiHost.Control, Steer(bool), Notice(string,bool,string),

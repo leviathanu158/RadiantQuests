@@ -7,6 +7,12 @@ namespace RadiantQuests;
 
 public sealed class GuildSettings
 {
+    // (His request 2026-12-21: rebind the journal from this page too - the Controls page's mod rows were hard to find. GuildUi.Frame binds
+    // the chosen key when this changes; a key another action has is taken from it, as the Controls page does.)
+    [Setting("Journal key", Options = new[] { "G", "J", "K", "L", "H", "B", "N", "U", "Y", "F9", "F11", "Home", "End", "Insert" },
+        Hint = "The key that opens the guild quest journal. It is also on Settings > Controls > Key bindings, at the bottom (Radiant Quests). A key another action has is taken from it.")]
+    public string JournalKey { get; set; } = "G";
+
     [Setting("Hunt quests", SubGroup = "Features", Hint = "Boards offer quests to hunt animals.")]
     public bool Hunts { get; set; } = true;
 
