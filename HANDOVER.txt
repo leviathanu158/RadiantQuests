@@ -445,7 +445,7 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   region among the 10 busiest of the plan (the spread order no longer places busiest first). Preview with his list: Border Zone, Great
   Desert, Stobe's Garden, Shun, Bonefields, The Hook, Dreg, Stobe's Gamble, The Outlands, Arm of Okran, Cannibal Plains, South Wetlands,
   Okran's Pride, Shem, Vain (3 per look). MakeData's preview writes design\halls-map.html (towns + numbered halls; PlanDraw.WorldMap).
-  Open: Shun, The Hook and Vain sit on the far western edge - asked him whether they make sense.
+  Shun, The Hook and Vain sit on the far western edge: HIS CALL 2026-12-21 - keep them. Pushed to GitHub with 0.28.1.
   JOURNAL KEY: he could not find the Controls page row. Settings > Mods > Radiant Quests now has "Journal key" (first row; list G J K L H
   B N U Y F9 F11 Home End Insert); GuildUi.ApplyJournalKey rebinds the action (ModKeyAction.Rebind, host thread) when it changes; at start
   the default G is left alone so a Controls-page key stays. The Controls row now follows the Map key (After = InputAction.ToggleMap).
