@@ -1,4 +1,4 @@
-RADIANT QUESTS - HANDOVER (updated 2026-12-09, version 0.27.1)
+RADIANT QUESTS - HANDOVER (updated 2026-12-21, version 0.28.0)
 For ANY assistant taking over (Claude, Gemini or another): read section 0 first, then the newest STATE entries (they come right after
 sections 1-4, newest first). Also DESIGN.md (full design), README.md (player features). KEEP THIS FILE CURRENT: he asks that every
 design decision, finding, version bump and commit is written here in the same turn, so nothing is lost when a chat ends.
@@ -60,7 +60,7 @@ HOW THE CODE IS BUILT (patterns to keep)
   home in the guild town made them all walk there); a crew is only housed in a building that offers its "layout interior"
   (interiors.level); houses inside walls stay at spots checked in game (nudged ones went into walls); Kenshi tents have no interior.
 
-WHERE WE ARE (2026-12-09, version 0.27.1 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
+WHERE WE ARE (2026-12-21, version 0.28.0 on Meitou 0.27.1-nightly.20261208.2; 0.24.3 and before pushed to github.com/leviathanu158/RadiantQuests)
 - Done (0.20.x-0.24.1, see the STATE entries below): dialogue at hall clerks (ranks, offers, trials, squad/solo with a member picker),
   staff job names, quartermaster store by talking; quests reach 30000 with a rolled distance and a travel bonus (max +15%); spawned
   groups get a local home (never a guild site); rumours give a heading (first rumour too); hall map item in shops; courier delivery
@@ -436,6 +436,21 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   7 NEW JOB TYPES: YES to escort (trader/traveller), rescue a prisoner, defend an outpost from a raid. NO to scouting a ruin.
   8 "STARTS A WAR" label: change it to say attacking them turns the faction against you. QUARTERMASTER: keep the general trader stock
     but add guild-themed goods (bandages, food, basic arms) on top.
+- 0.28.0 (2026-12-21): MEITOU 0.43.2 + 6 HALLS / 6 OUTPOSTS (his requests). Meitou: built against 0.43.2 (build.ps1 $wantVersion
+  "0.43.2", KenshiRef at abe0941) with no code change; every by-name reach checked in the 0.43.2 source (PlayerInterface.TooltipRuntime,
+  TooltipRuntime.ItemLines(ItemTip), UiPainter, ItemCells.ItemIcons, UiHost.Control, Steer(bool), Notice(string,bool,string),
+  ExecuteUiAction, FaithfulScreens.IsOpen) - all there. gameVersion ">=0.43.0" (built against it). Real start: ready, no exceptions;
+  Meitou leaves out debugrank's default F10 (now ToggleDebugMenu's; debug only, rebindable). mod-check PASS on 0.43.2.
+  JOURNAL KEY (G): already rebindable - Meitou lists mod key actions on Settings > Controls > Key bindings, after the game's rows
+  ("Guild quest journal", Radiant Quests); G is held by no game action in 0.43.2. No change made.
+  HALL COUNT (his rule): MostHalls 6, MostOutposts 6, BigHalls 2, MostSameStyle 2, MostSameOutpost 2; HallSpacing 60000 (was 42000),
+  OutpostGap 35000 (was 25000). SPREAD ORDER (HallPlacer.SpreadOrder): the busiest region first, then always the region (of the
+  HallRegionPool 24 busiest; outposts: all) whose best spot is farthest from what is placed - before, busiest-first bunched the 6 in the
+  west. StylesFor ranks "look used its share" before "look next door". Preview with his list: halls Border Zone, Outlands, Cannibal
+  Plains, Shun, Great Desert, Royal Valley; outposts Dreg, Shem, Darkfinger, Okran's Pride, South Wetlands, Stobe's Gamble (2 per look).
+  Existing worlds: the sticky picks keep the first 6 halls / 6 outposts by number from last time (his old 15 - not re-spread).
+  Scenario test fixes (from the 0.27.1 run, 33/36): faction board opens the rep's board (hall boards are general only since 0.25.0),
+  the knockout target is wounded first (a D poacher outlasted 2 min). The dialogue fail was not reproduced alone (PASS); rerun pending.
 - HALLS ACROSS UPDATES (his view 2026-12-09): the one-time move from the redesign is fine. Picks live in the mod folder
   (leveldata\radiantquests-halls.picks.json), not in the save; if a Workshop update wipes it, the same mod list must give the same
   halls again (the placer is deterministic: same plan + same mod list = same spots). A player who changes the mod list drastically

@@ -141,7 +141,9 @@ if ($dust) {
     $spawn = Agent "spawn-at -66440 20500 $record --aggro" 20
     $bandit = if ($spawn -match '"id":"(c:[\d.]+)"') { $Matches[1] } else { "" }
     Agent "select c:0.0" | Out-Null
-    if ($bandit) { Agent "order attack $bandit" | Out-Null }
+    # (Wounded first: a tough target - a D poacher - and the test character can trade blows for minutes; the knockout must still be
+    # landed by our side.)
+    if ($bandit) { Agent "hurt 60 --id $bandit" | Out-Null; Agent "order attack $bandit" | Out-Null }
     $t0 = Get-Date; $counted = $null
     do {
         Run 5
@@ -229,13 +231,17 @@ if ($next) {
 
 # 8b. Faction tab: a quest against the clerk's faction's enemies pays faction points and a little real relation. Faction work opens at
 # guild rank C (his rule, 2026-11-24): reach it first, then the board is made again so the Faction tab has C work.
+# (Since 0.25.0 a hall's board has general work only and faction work is at the faction reps (his rule): the rep's board is opened.)
+$repIdx = if ($clerks -match '(\d+): REP ') { $Matches[1] } else { $idx }
 Rq @("rep 2500") | Out-Null; Start-Sleep 1
+Rq @("open $repIdx") | Out-Null; Start-Sleep 1
 Rq @("reroll") | Out-Null; Start-Sleep 1
 $frep = Report
 $fboard = FactionPart $frep
 # Offers on the Faction tab carry " +Nrel" (the relation they give: none at E and D, his rule).
 $foffers = [regex]::Matches($fboard, '\[(\d+)\] (\w+) ([^|]+?) (\d+)c (\d+)r(?: \+(\d+)rel)?( taken)?( locked)?')
 Check "faction board offers quests against the faction's enemies" ($foffers.Count -gt 0) $(if ($foffers.Count -gt 0) { $fboard } else { "report: $frep" })
+Rq @("open $idx") | Out-Null; Start-Sleep 1
 # A fight (the test finishes it with "finish"; an item quest recounts what you carry, so "finish" can't complete one).
 # Defeat/Hunt first: a Wipe out needs a live group, and the accept is rightly refused when none can be found (2026-12-08 run).
 $fo = $foffers | Where-Object { -not $_.Groups[7].Success -and -not $_.Groups[8].Success -and $_.Groups[3].Value -match '^(Defeat|Hunt|Wipe)' } |

@@ -41,17 +41,20 @@ public sealed record PlacedPiece(string Target, Vector2 At, float Y, Quaternion 
 public static class HallRules
 {
     /// <summary>The least distance between two halls (his rule: not too close) and the most halls (his rule, 2026-12-01: 15).</summary>
-    public const float HallSpacing = 42000;
+    public const float HallSpacing = 60000;   // (2026-12-21, 6 halls: was 42000 for 15 - spread over the map)
 
-    /// <summary>The most halls on the map (a guild HQ may come on top later).</summary>
-    public const int MostHalls = 15;
+    /// <summary>The most halls on the map (his rule 2026-12-21: 6, was 15; a guild HQ may come on top later).</summary>
+    public const int MostHalls = 6;
+
+    /// <summary>Halls go to the busiest regions only, this many (the spread order picks among them: his rule 2026-12-21).</summary>
+    public const int HallRegionPool = 24;
 
     /// <summary>
     /// The outposts (his design, 2026-12-02: a clerk and a couple of guards filling the gaps; as many as the halls for now, more maybe later):
     /// at most MostOutposts, each at least OutpostGap from every hall and outpost. The plan's layout of this name is theirs.
     /// </summary>
-    public const int MostOutposts = 15;
-    public const float OutpostGap = 25000;
+    public const int MostOutposts = 6;   // (his rule 2026-12-21: 6, was 15)
+    public const float OutpostGap = 35000;   // (2026-12-21, 6 outposts: was 25000)
     public const string OutpostLayout = "Outpost";
 
     /// <summary>
@@ -62,13 +65,13 @@ public static class HallRules
     public const int LastRecordId = 199;
 
     /// <summary>The busiest regions' halls are big (more guards, and an extra house where the setup has room).</summary>
-    public const int BigHalls = 5;
+    public const int BigHalls = 2;   // (of 6 halls since 2026-12-21; was 5 of 15)
 
     /// <summary>A style (or outpost look) used this often is passed over while another fits (his rule: not too many repeats).</summary>
-    public const int MostSameStyle = 3;
+    public const int MostSameStyle = 2;   // (6 halls, 5 looks: each look once or twice)
 
-    /// <summary>His decision #8: 3 outpost looks x 5 = 15 outposts.</summary>
-    public const int MostSameOutpost = 5;
+    /// <summary>3 outpost looks x 2 = 6 outposts (his rule 2026-12-21; was x 5 = 15).</summary>
+    public const int MostSameOutpost = 2;
 
     /// <summary>How far round a spot towns vote for its style.</summary>
     public const float StyleReach = 40000;

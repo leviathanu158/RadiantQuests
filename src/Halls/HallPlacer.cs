@@ -149,7 +149,7 @@ public sealed class HallPlacer
         var bigTowns = styles.Where(s => s.BigTownId != s.TownId).Select(s => s.BigTownId).ToHashSet(StringComparer.Ordinal);
         var order = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < plan.Regions.Count; i++) order.TryAdd(plan.Regions[i].Id, i);
-        foreach (var region in plan.Regions)
+        foreach (var region in SpreadOrder(plan.Regions, halls, h => !h.Outpost, HallRules.HallRegionPool))
         {
             if (halls.Count >= HallRules.MostHalls) break;
             if (halls.Any(h => h.Region == region.Id)) continue;   // its hall stays as it was
@@ -228,6 +228,25 @@ public sealed class HallPlacer
     }
 
     /// <summary>
+    /// The regions in spread order (his rule 2026-12-21: 6 halls and 6 outposts over the whole map, not bunched where the busiest regions lie):
+    /// the busiest first when nothing counts yet, then always the one whose best spot is farthest from everything placed that counts, among the
+    /// <paramref name="pool"/> busiest. Read lazily: what the caller placed since the last region counts for the next.
+    /// </summary>
+    static IEnumerable<HallRegion> SpreadOrder(List<HallRegion> regions, List<HallToWrite> placed, Func<HallToWrite, bool> counts, int pool)
+    {
+        var left = regions.Take(pool).Where(r => r.Spots.Count > 0).ToList();
+        while (left.Count > 0)
+        {
+            var anchors = placed.Where(counts).Select(h => h.Centre).ToList();
+            var next = anchors.Count == 0 ? left[0]
+                : left.Select((r, i) => (R: r, I: i, D: anchors.Min(a => Vector2.DistanceSquared(a, r.Spots[0].Centre))))
+                    .OrderByDescending(x => x.D).ThenBy(x => x.I).First().R;
+            left.Remove(next);
+            yield return next;
+        }
+    }
+
+    /// <summary>
     /// Sticky halls (his OK, 2026-12-02): last time's halls and outposts, each kept exactly as it was (number, spot, turn, setup, town) while
     /// its region still takes one and its spot still passes every check (towns, other buildings, the ground); a spoiled one is dropped and
     /// its region picked again. So a mod list change moves only what it breaks.
@@ -283,8 +302,8 @@ public sealed class HallPlacer
         var list = outpost ? styles.DistinctBy(s => s.OutpostLayout).ToList() : styles;
         LastVotes = "next to: " + string.Join(", ", near);
         return list.Select((s, i) => (Style: s, Order: i))
-            .OrderBy(x => near.Contains(Key(x.Style)) ? 1 : 0)
-            .ThenBy(x => used.GetValueOrDefault(Key(x.Style)) >= most ? 1 : 0)
+            .OrderBy(x => used.GetValueOrDefault(Key(x.Style)) >= most ? 1 : 0)
+            .ThenBy(x => near.Contains(Key(x.Style)) ? 1 : 0)
             .ThenBy(x => used.GetValueOrDefault(Key(x.Style)))
             .ThenBy(x => x.Order)
             .Select(x => x.Style)
@@ -302,7 +321,7 @@ public sealed class HallPlacer
         int placed = halls.Count(h => h.Outpost);
         var used = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var h in halls.Where(h => h.Outpost)) used[h.Layout] = used.GetValueOrDefault(h.Layout) + 1;
-        foreach (var region in plan.Regions)
+        foreach (var region in SpreadOrder(plan.Regions, halls, _ => true, plan.Regions.Count))
         {
             if (placed >= HallRules.MostOutposts) break;
             if (halls.Any(h => h.Outpost && h.Region == region.Id)) continue;   // its outpost stays as it was
