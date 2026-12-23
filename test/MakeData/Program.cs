@@ -163,6 +163,30 @@ if (args.Contains("--wallcheck"))
     }
     return 0;
 }
+// "--sunk id,id": every base-game placement of these buildings: its height against the ground at its centre and the lowest / highest
+// ground under its footprint (how the game sets sunk domes on slopes). Prints only.
+if (args.Contains("--sunk"))
+{
+    var inst = Meitou.Content.GameInstall.Open(args[0]);
+    string root = Path.GetDirectoryName(inst.DataDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
+    var sdb = Meitou.Data.GameDatabase.Load(Meitou.Data.LoadOrder.BaseGame(inst));
+    var level = Meitou.Data.World.WorldLevelData.LoadBaseGame(inst);
+    using var ground = Meitou.Data.World.TerrainHeightmap.Open(inst);
+    foreach (var id in args[Array.IndexOf(args, "--sunk") + 1].Split(','))
+    {
+        var f = HallSites.FootprintOf(sdb, root, id);
+        Console.WriteLine($"{sdb.Find(id)?.Name} ({id}) footprint x {f.Min(p => p.X):0}..{f.Max(p => p.X):0} z {f.Min(p => p.Y):0}..{f.Max(p => p.Y):0}");
+        foreach (var b in level.Buildings().Where(b => b.BuildingId == id))
+        {
+            float c = ground.BuildingGroundAt(b.Position.X, b.Position.Z);
+            var pts = f.Select(p => { var w = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(p.X, 0, p.Y), b.Rotation); return (P: p, G: ground.BuildingGroundAt(b.Position.X + w.X, b.Position.Z + w.Z) - c); }).ToList();
+            var lo = pts.MinBy(x => x.G); var hi = pts.MaxBy(x => x.G);
+            Console.WriteLine($"  Y {b.Position.Y,7:0}  low {lo.G,5:0} at ({lo.P.X:0},{lo.P.Y:0})  high {hi.G,5:0} at ({hi.P.X:0},{hi.P.Y:0})  " +
+                string.Join(" ", pts.Select(x => $"{x.G:0}")));
+        }
+    }
+    return 0;
+}
 // "--pitch": for each wall/gate kind, how far the base game sets the next piece along the piece's own +Z (its step), from every placement
 // whose next piece lies straight ahead. Prints only.
 if (args.Contains("--pitch"))

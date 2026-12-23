@@ -225,7 +225,11 @@ public static class HallRules
                     if (PlaceHouse(G, piece, pos, foot, houses, wallBody, roads) is not { } s) return (null, "house on a slope or crowded", 0);
                     houses.Add((s.P, foot.Max(f => f.Length()) * 0.75f));
                     worst = MathF.Max(worst, s.Rise * 0.25f);
-                    placed.Add(new PlacedPiece(piece.Target, s.P, MathF.Max(0, s.Hi - G(s.P) - 5) - piece.Sink, rotation, piece.Name));
+                    // A sunk building (the domes) is set by the ground at its centre, as the base game does whatever the slope (--sunk:
+                    // Outpost s-III at ~158 below its centre's ground on slopes of up to ~100). Raising it to the uphill side as a house
+                    // left the entrance in the air on a slope (a player's report, 2026-12-23: a dome hall SW of World's End).
+                    float y = piece.Sink > 0 ? -piece.Sink : MathF.Max(0, s.Hi - G(s.P) - 5);
+                    placed.Add(new PlacedPiece(piece.Target, s.P, y, rotation, piece.Name));
                     break;
             }
         }
