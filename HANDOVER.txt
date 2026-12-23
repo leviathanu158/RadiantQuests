@@ -441,6 +441,7 @@ STATE 0.24.6 (2026-12-08, audit plan steps 1-3; his go "Go ahead and continue" a
   MakeData --sunk shows the base game sets Outpost s-III at ~158 below its CENTRE's ground whatever the slope. Fix: a piece with
   Sink > 0 is placed at -Sink (centre ground); other houses unchanged. Spots and fit checks unchanged, so no hall moves; only dome
   heights change (the hall files are rewritten at the next start, the version is in the stamp). Dome look only (Dome fort/camp).
+  Pushed to GitHub 2026-12-23 at his request (ad79e8f). Workshop upload not done.
 - 0.28.1 (2026-12-21): 15 HALLS, NO OUTPOSTS + JOURNAL KEY SETTING (his requests, same day as 0.28.0).
   HALLS: MostHalls 15, MostOutposts 0 (kept outposts are dropped: KeepPrevious caps at 0), BigHalls 5, MostSameStyle 3, HallSpacing
   40000, HallRegionPool 40. His rules: spread fairly evenly, one in the Border Zone and one in the Great Desert (HallRegionsFirst, placed
